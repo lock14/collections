@@ -7,6 +7,7 @@ import (
 )
 
 func TestDefaultConstruction(t *testing.T) {
+	t.Parallel()
 	s := New[int]()
 	if size := s.Size(); size != 0 {
 		t.Errorf("new stack has non-zero size: %d", size)
