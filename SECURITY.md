@@ -1,32 +1,33 @@
-# Security Policy
+# Security policy
 
-## Supported Versions
+## Supported versions
 
-We support security updates for the following versions of `collections`:
+Security updates apply to the following revisions of `collections`:
 
-| Version | Supported          |
-| ------- | ------------------ |
-| Latest  | :white_check_mark: |
-| < 1.0   | :x:                |
+| Version | Supported |
+| :--- | :--- |
+| `main` branch | Yes |
+| Earlier revisions | No |
 
-## Reporting a Vulnerability
+## Reporting a vulnerability
 
-We take the security of `collections` seriously. If you discover a security vulnerability, please report it responsibly by following these steps:
+Report suspected security vulnerabilities privately rather than opening public GitHub issues or discussions:
 
-1. **Do not** report security vulnerabilities through public GitHub issues or discussions.
-2. Please use the [GitHub Private Vulnerability Reporting](https://github.com/lock14/collections/security/advisories/new) feature on this repository.
-3. If private vulnerability reporting is unavailable, email the maintainer directly.
+1. Submit a private report through
+   [GitHub Private Vulnerability Reporting](https://github.com/lock14/collections/security/advisories/new).
+2. If private vulnerability reporting is unavailable, email the repository maintainer directly.
 
-### What to Include in Your Report
+### What to include in a report
 
-To help us triage and resolve the issue quickly, please include:
-* A detailed description of the vulnerability.
-* Steps to reproduce the issue or a minimal Go code reproducer.
-* Impact assessment (e.g. denial of service, memory corruption, unexpected data exposure).
-* Any suggested fixes or mitigations.
+Include the following details to help triage and resolve the issue quickly:
 
-### Response Timeline
+- A clear description of the vulnerability and affected packages.
+- Steps to reproduce the issue or a minimal Go code reproducer.
+- An impact assessment such as denial of service, memory corruption, or unexpected data exposure.
+- Any suggested fixes or mitigations.
 
-* We will acknowledge receipt of your vulnerability report within 48 hours.
-* We will provide a status update and estimated timeline for a fix within 7 days.
-* Once a fix is verified, a patch release and security advisory will be published.
+### Response timeline
+
+- **Acknowledgment**: Maintainers acknowledge vulnerability reports within 48 hours.
+- **Status update**: Maintainers provide a status update and estimated fix timeline within 7 days.
+- **Disclosure**: After verifying a fix, maintainers publish a patch release alongside a security advisory.

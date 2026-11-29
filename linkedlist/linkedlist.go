@@ -1,4 +1,4 @@
-// Package linkedlist provides a doubly-linked list implementation.
+// Package linkedlist provides a doubly linked list implementation.
 package linkedlist
 
 import (
@@ -15,7 +15,7 @@ var (
 	_ fmt.Stringer                  = (*LinkedList[int])(nil)
 )
 
-// LinkedList is a doubly-linked list implementation.
+// LinkedList is a doubly linked list implementation.
 // The zero value for LinkedList is an empty list ready to use.
 type LinkedList[T any] struct {
 	list node[T]

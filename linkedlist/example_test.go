@@ -8,7 +8,7 @@ import (
 )
 
 func ExampleLinkedList() {
-	// LinkedList is a doubly-linked list, providing fast O(1) insertions
+	// LinkedList is a doubly linked list, providing fast O(1) insertions
 	// and deletions at the front and back.
 	list := linkedlist.New[string]()
 
