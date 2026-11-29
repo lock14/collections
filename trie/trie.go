@@ -1,4 +1,4 @@
-// Package trie provides Trie backed map and set implementations.
+// Package trie provides trie-backed map and set implementations.
 package trie
 
 import (
@@ -7,7 +7,7 @@ import (
 	"github.com/lock14/collections"
 )
 
-// Map is a Trie that implements collections.MutableMap and provides prefix operations.
+// Map is a trie that implements collections.MutableMap and provides prefix operations.
 type Map[K any, V any] interface {
 	collections.MutableMap[K, V]
 
@@ -36,7 +36,7 @@ type Map[K any, V any] interface {
 	PrefixesOf(query K) iter.Seq2[K, V]
 }
 
-// Set is a Trie that implements collections.MutableSet and provides prefix operations.
+// Set is a trie that implements collections.MutableSet and provides prefix operations.
 type Set[K any] interface {
 	collections.MutableSet[K]
 
@@ -59,22 +59,22 @@ type Set[K any] interface {
 	PrefixesOf(query K) iter.Seq[K]
 }
 
-// NewMap creates an empty Trie map for string keys.
+// NewMap creates an empty trie map for string keys.
 func NewMap[V any]() Map[string, V] {
 	return newStringMap[V]()
 }
 
-// NewSet creates an empty Trie set for string elements.
+// NewSet creates an empty trie set for string elements.
 func NewSet() Set[string] {
 	return newStringSet()
 }
 
-// NewSliceMap creates an empty Trie map for slice keys of any comparable element type.
+// NewSliceMap creates an empty trie map for slice keys of any comparable element type.
 func NewSliceMap[E comparable, V any]() Map[[]E, V] {
 	return newSliceMap[E, V]()
 }
 
-// NewSliceSet creates an empty Trie set for slice elements of any comparable element type.
+// NewSliceSet creates an empty trie set for slice elements of any comparable element type.
 func NewSliceSet[E comparable]() Set[[]E] {
 	return newSliceSet[E]()
 }

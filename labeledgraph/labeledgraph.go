@@ -26,7 +26,7 @@ func WithDirected() Option {
 	}
 }
 
-// WithCapacity configures New to pre-allocate the graph with the given vertex capacity.
+// WithCapacity configures New to preallocate the graph with the given vertex capacity.
 // Panics in New if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {

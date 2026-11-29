@@ -67,7 +67,7 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// LinkedHashMap is a hash map backed by a doubly-linked list that preserves
+// LinkedHashMap is a hash map backed by a doubly linked list that preserves
 // insertion or access order and supports optional bounded-size eviction.
 type LinkedHashMap[K comparable, V any] struct {
 	hashtable   map[K]*node[K, V]

@@ -146,8 +146,8 @@ jobs:
              [ "${{ needs.test.result }}" != "success" ] || \
              [ "${{ needs.lint.result }}" != "success" ] || \
              [ "${{ needs.govulncheck.result }}" != "success" ]; then
-            echo "❌ CI Gatekeeper failed: One or more upstream checks did not succeed."
+            echo "ERROR: CI Gatekeeper failed: one or more upstream checks did not succeed."
             exit 1
           fi
 
-          echo "✅ All required CI checks passed successfully!"
+          echo "OK: All required CI checks passed."

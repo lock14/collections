@@ -1,26 +1,26 @@
-name: 💡 Feature Request
+name: Feature request
 description: Propose a new data structure, collection method, or architectural enhancement
 title: "[Feature]: "
 labels: ["enhancement"]
 body:
   - type: markdown
     attributes:
-      value: |
-        Thank you for suggesting a feature! Please describe the use case and API proposal in detail.
+      value: >-
+        Describe the use case and proposed API in detail.
 
   - type: textarea
     id: problem
     attributes:
-      label: Problem or Use Case
-      description: Is your feature request related to a specific problem or missing collection type?
-      placeholder: I need a data structure that...
+      label: Problem or use case
+      description: Describe the concrete problem or missing collection capability.
+      placeholder: Describe the workflow or constraint.
     validations:
       required: true
 
   - type: textarea
     id: proposal
     attributes:
-      label: Proposed Solution / API Design
+      label: Proposed solution and API design
       description: Describe the proposed API, types, constructors, and method signatures.
       placeholder: |
         ```go
@@ -34,18 +34,18 @@ body:
   - type: textarea
     id: performance
     attributes:
-      label: Performance & Complexity Characteristics
+      label: Performance and complexity characteristics
       description: Describe expected time and space complexity, allocation profile, and growth strategy.
       placeholder: |
         - Read operations (Get, Contains, Peek): O(1) time, 0 allocations
-        - Insertions / Deletions: Amortized O(1)
+        - Insertions and deletions: Amortized O(1)
     validations:
       required: false
 
   - type: textarea
     id: alternatives
     attributes:
-      label: Alternatives Considered
-      description: Describe any alternative solutions or workarounds you have considered.
+      label: Alternatives considered
+      description: Describe any alternative solutions or workarounds considered.
     validations:
       required: false
