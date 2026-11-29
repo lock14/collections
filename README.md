@@ -1,4 +1,4 @@
-# collections
+# Collections
 
 [![Go Version](https://img.shields.io/github/go-mod/go-version/lock14/collections)](https://go.dev/)
 [![CI](https://img.shields.io/github/actions/workflow/status/lock14/collections/ci.yml?branch=main&label=CI)](https://github.com/lock14/collections/actions/workflows/ci.yml)
@@ -8,13 +8,19 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/lock14/collections.svg)](https://pkg.go.dev/github.com/lock14/collections)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Generic data structures for Go 1.23+. Focuses on type safety, minimal allocations, and predictable performance.
+Generic data structures and collection interfaces for Go 1.23 and later with zero external runtime dependencies. Every
+package avoids interface boxing and runtime type assertions while providing zero-allocation read paths and standard Go
+range-over-function iterators.
 
-## Usage
+## Quick start
+
+Install the module with `go get`:
 
 ```bash
 go get github.com/lock14/collections
 ```
+
+Create a sorted `TreeSet` and iterate over its elements in ascending order:
 
 ```go
 package main
@@ -38,51 +44,70 @@ func main() {
 }
 ```
 
-## Data Structures
+## Core usage patterns
 
-Implementations leverage Go generics to eliminate `interface{}` boxing and runtime type assertions. Configurable collections accept functional options (`Option`) such as `WithCapacity`, `WithDegree`, `WithAccessOrder`, `WithMaxElements`, and `WithDirected`.
+Configurable collections accept functional options (`Option`) and expose standard Go 1.23 `iter` iterators for
+traversal:
 
-*   **Maps**
-    *   `hashmap`: Map backed by a hash table.
-    *   `linkedhashmap`: Hash map preserving insertion or access order.
-    *   `treemap`: Sorted map backed by a B-Tree.
-*   **Sets**
-    *   `hashset`: Set backed by a hash table.
-    *   `linkedhashset`: Hash set preserving insertion or access order.
-    *   `treeset`: Sorted set backed by a B-Tree.
-    *   `bitset`: Word-aligned dense integer set.
-*   **Lists, Queues, & Stacks**
-    *   `arraylist`: Dynamically resizing array.
-    *   `linkedlist`: Doubly-linked list.
-    *   `arraydeque`: Double-ended queue backed by a ring buffer.
-    *   `heap`: Priority queue.
-*   **Strings & Prefixes**
-    *   `trie`: String and generic slice (`[]E`) prefix trees with prefix queries (`KeysWithPrefix`, `LongestPrefixOf`, etc.).
-*   **Graphs**
-    *   `graph`: Directed and undirected graphs.
-    *   `labeledgraph`: Graphs with labeled edges.
-*   **Comparators**
-    *   `comparator`: Type-safe element comparison functions (`NaturalOrder`, `Reverse`).
+- **Preallocate capacity**: Pass `WithCapacity(n)` to `New` on slice-backed, map-backed, or graph collections (such as
+  `arraydeque.New`, `hashmap.New`, or `graph.New`) to avoid resize allocations.
+- **Configure custom ordering**: Use `NewOrdered` for `cmp.Ordered` types, or pass `WithComparator` to `New` on
+  `treemap`, `treeset`, and `heap` with helpers from `comparator`. `heap.Min` and `heap.Max` also accept `Option`
+  arguments.
+- **Query ranges and neighbors**: Call `From`, `To`, and `Between` for range iteration on `treemap.TreeMap`,
+  `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity lookups.
+- **Match prefixes**: Use `trie.NewMap`, `trie.NewSet`, `trie.NewSliceMap`, and `trie.NewSliceSet` for prefix lookups.
+  Supported operations include `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `ShortestPrefixOf`.
+- **Bound cache size**: Pass `WithAccessOrder()` and `WithMaxElements(n)` to `linkedhashmap.New` or `linkedhashset.New`
+  to evict least recently used entries automatically.
 
-## Performance & Testing
+## Package reference
 
-Design prioritizes mechanical sympathy and GC pressure reduction.
+The root `collections` package defines composable read-only and mutable interfaces across sequence, set, and map
+families (including sequenced, sorted, and navigable extensions). Concrete implementations live in dedicated
+subpackages:
 
-*   **Zero-Allocation Reads**: Read paths (`Get`, `Contains`, etc.) bypass heap allocations.
-*   **Continuous Benchmarking**: CI evaluates PRs via `benchdiff` (powered by `benchstat`), performing statistical comparisons across allocation metrics and execution times against `main`.
-*   **Test Coverage**: Table-driven tests are mandatory. Edge cases, bounds checks, and generic fallback paths must be explicitly exercised.
+| Package | Category | Primary type | Description |
+| :--- | :--- | :--- | :--- |
+| `arraydeque` | Queue and deque | `ArrayDeque[T]` | Double-ended queue backed by a dynamic ring buffer |
+| `arraylist` | List and stack | `SliceWrapper[T]` | Slice-backed list and stack wrapper (`New` and `Wrap`) |
+| `bitset` | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` |
+| `comparator` | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
+| `graph` | Graph | `Graph[V]` | Directed and undirected graphs without edge labels (`WithDirected`) |
+| `hashmap` | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
+| `hashset` | Set | `HashSet[T]` | Hash-backed unique element set |
+| `heap` | Priority queue | `Heap[T]` | Binary heap supporting `Min`, `Max`, `NewOrdered`, and custom comparators |
+| `labeledgraph` | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`WithDirected`) |
+| `linkedhashmap` | Map | `LinkedHashMap[K, V]` | Hash map preserving insertion or access order with optional bounded eviction |
+| `linkedhashset` | Set | `LinkedHashSet[T]` | Hash set preserving insertion or access order with optional bounded eviction |
+| `linkedlist` | List and deque | `LinkedList[T]` | Doubly linked list implementing `MutableList` and `MutableDeque` |
+| `treemap` | Sorted map | `TreeMap[K, V]` | Sorted map backed by a B-tree (`WithDegree`) implementing `MutableNavigableMap` |
+| `treeset` | Sorted set | `TreeSet[T]` | Sorted set backed by a B-tree (`WithDegree`) implementing `MutableNavigableSet` |
+| `trie` | Prefix tree | `Map[K, V]`, `Set[K]` | Prefix maps and sets for `string` and generic `[]E` slice keys |
 
-## Concurrency
+## Runtime behavior and concurrency
 
-Implementations in this library are **not thread-safe** by design, matching Go standard library types like slices and maps. If a collection is accessed concurrently by multiple goroutines and at least one modifies it, access must be synchronized externally (e.g. using `sync.RWMutex` or `sync.Mutex`).
+Collections align with Go's built-in slice and map semantics for allocation efficiency, error handling, and
+concurrency:
+
+- **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` perform zero heap
+  allocations.
+- **Idiomatic panic and lookup semantics**: Out-of-bounds indexing (`Get` and `Set`) and empty-collection extraction
+  (such as `Remove`, `Pop`, or `First`) panic, as do invalid constructor options (such as negative capacity or degree
+  less than 2). Missing-key lookups return `(zero, false)`, and targeted removals (`Map.Remove` and
+  `Set.RemoveElement`) act as silent no-ops when absent.
+- **External synchronization**: Collections aren't thread-safe by design, matching Go's built-in slices and maps.
+  Protect concurrent access across goroutines with an external lock such as `sync.Mutex` or `sync.RWMutex` whenever any
+  goroutine modifies the collection.
 
 ## Contributing
 
-We welcome contributions! Please review our [Contributing Guidelines](CONTRIBUTING.md) for architectural invariants, testing standards, and pull request verification instructions.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for architecture principles, local verification commands, and pull request
+requirements.
 
 ## Security
 
-Please report security issues responsibly according to our [Security Policy](SECURITY.md).
+Report security vulnerabilities privately according to [SECURITY.md](SECURITY.md).
 
 ## License
 

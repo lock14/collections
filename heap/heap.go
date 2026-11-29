@@ -39,7 +39,7 @@ func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 	}
 }
 
-// WithCapacity configures the initial pre-allocated capacity of the Heap.
+// WithCapacity configures the initial preallocated capacity of the Heap.
 // Passing a negative capacity causes New to panic.
 func WithCapacity[T any](capacity int) Option[T] {
 	return func(cfg *config[T]) {

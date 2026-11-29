@@ -5,10 +5,9 @@ import (
 	"iter"
 )
 
-// Iterable denotes a type that can be iterated over
-// by using the Iterator supplied using the All method.
+// Iterable denotes a type that supports range-over-function iteration via All.
 type Iterable[T any] interface {
-	// All returns an Iterator over all the elements of this Iterable.
+	// All returns an iterator over all elements of this iterable.
 	All() iter.Seq[T]
 }
 
@@ -26,7 +25,7 @@ type MutableCollection[T any] interface {
 	Collection[T]
 	// Add inserts the specified element into the collection.
 	Add(t T)
-	// Remove removes and returns a single element from the collection.
+	// Remove removes and returns a single element from the collection. Panics if empty.
 	Remove() T
 	// AddAll inserts all elements from the given sequence into the collection.
 	AddAll(iter.Seq[T])
@@ -37,7 +36,7 @@ type MutableCollection[T any] interface {
 // List represents an ordered collection (also known as a sequence).
 type List[T any] interface {
 	Collection[T]
-	// Get returns the element at the specified index.
+	// Get returns the element at the specified index. Panics if idx is out of bounds.
 	Get(idx int) T
 }
 
@@ -45,14 +44,14 @@ type List[T any] interface {
 type MutableList[T any] interface {
 	List[T]
 	MutableCollection[T]
-	// Set replaces the element at the specified index with the given element.
+	// Set replaces the element at the specified index with the given element. Panics if idx is out of bounds.
 	Set(idx int, t T)
 }
 
 // Queue represents a collection designed for holding elements prior to processing.
 type Queue[T any] interface {
 	Collection[T]
-	// Peek returns the element at the front of the queue without removing it.
+	// Peek returns the element at the front of the queue without removing it. Panics if empty.
 	Peek() T
 }
 
@@ -62,10 +61,10 @@ type MutableQueue[T any] interface {
 	MutableCollection[T]
 }
 
-// Stack represents a last-in-first-out (LIFO) stack of objects.
+// Stack represents a last-in, first-out (LIFO) stack of elements.
 type Stack[T any] interface {
 	Collection[T]
-	// Peek returns the element at the top of the stack without removing it.
+	// Peek returns the element at the top of the stack without removing it. Panics if empty.
 	Peek() T
 }
 
@@ -75,7 +74,7 @@ type MutableStack[T any] interface {
 	MutableCollection[T]
 	// Push adds the specified element to the top of the stack.
 	Push(t T)
-	// Pop removes and returns the element at the top of the stack.
+	// Pop removes and returns the element at the top of the stack. Panics if empty.
 	Pop() T
 }
 
@@ -83,9 +82,9 @@ type MutableStack[T any] interface {
 type Deque[T any] interface {
 	Stack[T]
 	Queue[T]
-	// PeekFront returns the element at the front of the deque without removing it.
+	// PeekFront returns the element at the front of the deque without removing it. Panics if empty.
 	PeekFront() T
-	// PeekBack returns the element at the back of the deque without removing it.
+	// PeekBack returns the element at the back of the deque without removing it. Panics if empty.
 	PeekBack() T
 }
 
@@ -97,11 +96,11 @@ type MutableDeque[T any] interface {
 	MutableQueue[T]
 	// AddFront inserts the specified element at the front of the deque.
 	AddFront(t T)
-	// RemoveFront removes and returns the element at the front of the deque.
+	// RemoveFront removes and returns the element at the front of the deque. Panics if empty.
 	RemoveFront() T
 	// AddBack inserts the specified element at the back of the deque.
 	AddBack(t T)
-	// RemoveBack removes and returns the element at the back of the deque.
+	// RemoveBack removes and returns the element at the back of the deque. Panics if empty.
 	RemoveBack() T
 }
 
@@ -118,7 +117,7 @@ type Set[T any] interface {
 type MutableSet[T any] interface {
 	MutableCollection[T]
 	Set[T]
-	// RemoveElement removes the specified element from the set.
+	// RemoveElement removes the specified element from the set if present.
 	RemoveElement(T)
 	// RemoveAll removes all elements of the specified collection from this set.
 	RemoveAll(Collection[T])
@@ -128,7 +127,7 @@ type MutableSet[T any] interface {
 
 // Map represents a collection of key-value pairs where each key is unique.
 type Map[K any, V any] interface {
-	// Get returns the value associated with the specified key, and a boolean indicating if it was found.
+	// Get returns the value associated with the specified key and reports whether the key was found.
 	Get(K) (V, bool)
 	// Size returns the number of key-value pairs in the map.
 	Size() int
@@ -212,11 +211,11 @@ type MutableSequencedMap[K any, V any] interface {
 // SortedSet represents a set that maintains its elements in ascending order.
 type SortedSet[T any] interface {
 	SequencedSet[T]
-	// From returns an iterator over the elements greater than or equal to the given element.
+	// From returns an iterator over the elements greater than or equal to from.
 	From(from T) iter.Seq[T]
-	// To returns an iterator over the elements less than the given element.
+	// To returns an iterator over the elements strictly less than to.
 	To(to T) iter.Seq[T]
-	// Between returns an iterator over the elements greater than or equal to 'from' and less than 'to'.
+	// Between returns an iterator over the elements in the half-open interval [from, to).
 	Between(from, to T) iter.Seq[T]
 }
 
@@ -233,11 +232,11 @@ type MutableSortedSet[T any] interface {
 // SortedMap represents a map that maintains its entries in ascending order of keys.
 type SortedMap[K any, V any] interface {
 	SequencedMap[K, V]
-	// From returns an iterator over the entries whose keys are greater than or equal to the given key.
+	// From returns an iterator over the entries whose keys are greater than or equal to from.
 	From(from K) iter.Seq2[K, V]
-	// To returns an iterator over the entries whose keys are less than the given key.
+	// To returns an iterator over the entries whose keys are strictly less than to.
 	To(to K) iter.Seq2[K, V]
-	// Between returns an iterator over the entries whose keys are greater than or equal to 'from' and less than 'to'.
+	// Between returns an iterator over the entries whose keys fall in the half-open interval [from, to).
 	Between(from, to K) iter.Seq2[K, V]
 }
 
@@ -251,16 +250,16 @@ type MutableSortedMap[K any, V any] interface {
 	PollLast() (K, V)
 }
 
-// NavigableSet represents a sorted set with routing methods for finding closest matches.
+// NavigableSet represents a sorted set with navigation methods for finding closest matches.
 type NavigableSet[T any] interface {
 	SortedSet[T]
-	// Lower returns the greatest element strictly less than the given element.
+	// Lower returns the greatest element strictly less than the given element and reports whether one exists.
 	Lower(T) (T, bool)
-	// Floor returns the greatest element less than or equal to the given element.
+	// Floor returns the greatest element less than or equal to the given element and reports whether one exists.
 	Floor(T) (T, bool)
-	// Ceiling returns the least element greater than or equal to the given element.
+	// Ceiling returns the least element greater than or equal to the given element and reports whether one exists.
 	Ceiling(T) (T, bool)
-	// Higher returns the least element strictly greater than the given element.
+	// Higher returns the least element strictly greater than the given element and reports whether one exists.
 	Higher(T) (T, bool)
 }
 
@@ -270,16 +269,16 @@ type MutableNavigableSet[T any] interface {
 	MutableSortedSet[T]
 }
 
-// NavigableMap represents a sorted map with routing methods for finding closest key matches.
+// NavigableMap represents a sorted map with navigation methods for finding closest key matches.
 type NavigableMap[K any, V any] interface {
 	SortedMap[K, V]
-	// Lower returns the key-value pair for the greatest key strictly less than the given key.
+	// Lower returns the entry for the greatest key strictly less than the given key and reports whether one exists.
 	Lower(K) (K, V, bool)
-	// Floor returns the key-value pair for the greatest key less than or equal to the given key.
+	// Floor returns the entry for the greatest key less than or equal to the given key and reports whether one exists.
 	Floor(K) (K, V, bool)
-	// Ceiling returns the key-value pair for the least key greater than or equal to the given key.
+	// Ceiling returns the entry for the least key greater than or equal to the given key and reports whether one exists.
 	Ceiling(K) (K, V, bool)
-	// Higher returns the key-value pair for the least key strictly greater than the given key.
+	// Higher returns the entry for the least key strictly greater than the given key and reports whether one exists.
 	Higher(K) (K, V, bool)
 }
 

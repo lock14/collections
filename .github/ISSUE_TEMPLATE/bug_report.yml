@@ -1,28 +1,28 @@
-name: 🐛 Bug Report
+name: Bug report
 description: Report a bug, panic, incorrect behavior, or unexpected allocation
 title: "[Bug]: "
 labels: ["bug"]
 body:
   - type: markdown
     attributes:
-      value: |
-        Thank you for reporting an issue! Please provide as much detail as possible to help us diagnose and fix the problem.
+      value: >-
+        Provide enough detail to diagnose and reproduce the problem.
 
   - type: textarea
     id: description
     attributes:
       label: Description
-      description: A clear and concise description of what the bug is.
-      placeholder: Describe what happened...
+      description: Clear, concise description of the bug.
+      placeholder: Describe what happened.
     validations:
       required: true
 
   - type: textarea
     id: reproduction
     attributes:
-      label: Minimal Reproducible Example
-      description: |
-        Please provide a short, self-contained Go code snippet that reproduces the issue.
+      label: Minimal reproducible example
+      description: >-
+        Provide a short, self-contained Go snippet that reproduces the issue.
       placeholder: |
         ```go
         package main
@@ -33,7 +33,7 @@ body:
         )
 
         func main() {
-            // Your code here
+            // Reproducer code
         }
         ```
       render: go
@@ -43,17 +43,17 @@ body:
   - type: textarea
     id: expected
     attributes:
-      label: Expected Behavior
-      description: What did you expect to happen?
-      placeholder: Explain what behavior was expected...
+      label: Expected behavior
+      description: What should happen instead?
+      placeholder: Describe the expected behavior.
     validations:
       required: true
 
   - type: textarea
     id: actual
     attributes:
-      label: Actual Behavior & Output
-      description: What actually happened? Include error messages or stack traces if applicable.
+      label: Actual behavior and output
+      description: Include error messages, panic output, or stack traces if applicable.
       placeholder: |
         panic: runtime error...
     validations:
@@ -62,17 +62,17 @@ body:
   - type: input
     id: go-version
     attributes:
-      label: Go Version
+      label: Go version
       description: Output of `go version`
-      placeholder: e.g. go version go1.27.0 windows/amd64
+      placeholder: "For example: go version go1.27.0 linux/amd64"
     validations:
       required: true
 
   - type: input
     id: environment
     attributes:
-      label: Operating System & Architecture
-      description: OS and Architecture (e.g. macOS arm64, Linux amd64, Windows amd64)
-      placeholder: e.g. Linux amd64
+      label: Operating system and architecture
+      description: OS and architecture (such as macOS arm64, Linux amd64, or Windows amd64)
+      placeholder: "For example: Linux amd64"
     validations:
       required: true
