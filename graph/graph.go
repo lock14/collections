@@ -19,8 +19,8 @@
 // Construct an undirected graph with [New], or pass [WithDirected] for a
 // directed graph and [WithCapacity] to preallocate vertex storage.
 // [Graph.AddEdge] inserts missing endpoints automatically. On undirected
-// graphs, [Graph.Edges] yields each non-loop edge in both directions while
-// [Graph.Size] counts each edge once and [Graph.String] deduplicates edges.
+// graphs, [Graph.Edges], [Graph.Size], and [Graph.String] each count or yield
+// every edge (including self-loops) once.
 //
 // [New] panics if capacity is negative. Do not use a zero-value [Graph]
 // directly.
@@ -200,30 +200,36 @@ func (g *Graph[V]) Predecessors(v V) iter.Seq[V] {
 }
 
 // Edges returns an iterator over all edges in the graph.
+//   - For directed graphs, each directed edge (u, v) is yielded once.
+//   - For undirected graphs, each edge is yielded once (including self-loops)
+//     with unspecified endpoint order.
 func (g *Graph[V]) Edges() iter.Seq2[V, V] {
 	return g.delegate.Edges()
 }
 
-// IncidentEdges returns an iterator over all edges incident to the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, IncidentEdges is the union of InIncidentEdges and OutIncidentEdges.
-//   - For undirected graphs, IncidentEdges, InIncidentEdges, and OutIncidentEdges are all synonymous.
+// IncidentEdges returns an iterator over all edges incident to the given
+// vertex, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, IncidentEdges yields incoming edges as (u, v) and
+//     outgoing edges as (v, w), yielding any self-loop (v, v) once.
+//   - For undirected graphs, each incident edge is yielded once as (v, w).
 func (g *Graph[V]) IncidentEdges(v V) iter.Seq2[V, V] {
 	return g.delegate.IncidentEdges(v)
 }
 
-// InIncidentEdges returns an iterator over the edges coming into the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, this is the set of edges terminating at the given vertex.
-//   - For undirected graphs, IncidentEdges, InIncidentEdges, and OutIncidentEdges are all synonymous.
+// InIncidentEdges returns an iterator over the edges coming into the given
+// vertex, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, each incoming edge terminating at v is yielded
+//     once as (u, v).
+//   - For undirected graphs, each incident edge is yielded once as (u, v).
 func (g *Graph[V]) InIncidentEdges(v V) iter.Seq2[V, V] {
 	return g.delegate.InIncidentEdges(v)
 }
 
-// OutIncidentEdges returns an iterator over the edges going out of the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, this is the set of edges originating at the given vertex.
-//   - For undirected graphs, IncidentEdges, InIncidentEdges, and OutIncidentEdges are all synonymous.
+// OutIncidentEdges returns an iterator over the edges going out of the given
+// vertex, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, each outgoing edge originating at u is yielded
+//     once as (u, v).
+//   - For undirected graphs, each incident edge is yielded once as (u, v).
 func (g *Graph[V]) OutIncidentEdges(u V) iter.Seq2[V, V] {
 	return g.delegate.OutIncidentEdges(u)
 }
@@ -262,13 +268,7 @@ func (g *Graph[V]) String() string {
 
 	sb.WriteString("graph[")
 	first := true
-	type edgePair struct{ u, v V }
-	seen := make(map[edgePair]struct{}, g.Size())
 	for u, v := range g.Edges() {
-		if _, ok := seen[edgePair{v, u}]; ok {
-			continue
-		}
-		seen[edgePair{u, v}] = struct{}{}
 		if !first {
 			sb.WriteString(", ")
 		}

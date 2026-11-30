@@ -273,6 +273,21 @@ func ExampleGraph_Edges() {
 	// 2 -> 3
 }
 
+func ExampleGraph_Edges_undirected() {
+	g := graph.New[int]()
+	g.AddEdge(1, 2)
+	g.AddEdge(2, 3)
+
+	count := 0
+	for range g.Edges() {
+		count++
+	}
+	fmt.Println(count, g.Size())
+
+	// Output:
+	// 2 2
+}
+
 func ExampleGraph_IncidentEdges() {
 	g := graph.New[int](graph.WithDirected())
 	g.AddEdge(1, 2)

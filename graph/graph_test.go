@@ -25,6 +25,24 @@ func collectEdges(seq func(func(int, int) bool)) []edgePair {
 	return out
 }
 
+func collectUndirectedEdges(seq func(func(int, int) bool)) []edgePair {
+	var out []edgePair
+	seq(func(u, v int) bool {
+		if u > v {
+			u, v = v, u
+		}
+		out = append(out, edgePair{u: u, v: v})
+		return true
+	})
+	slices.SortFunc(out, func(a, b edgePair) int {
+		if a.u != b.u {
+			return a.u - b.u
+		}
+		return a.v - b.v
+	})
+	return out
+}
+
 func assertPanicsWithValue(t *testing.T, want string, fn func()) {
 	t.Helper()
 	defer func() {
@@ -351,7 +369,7 @@ func TestGraph_Iterators(t *testing.T) {
 					t.Errorf("Predecessors(1) = %v, want [2 3]", preds)
 				}
 
-				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {1, 3}, {2, 1}, {3, 1}}; !slices.Equal(got, want) {
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() = %v, want %v", got, want)
 				}
 				if got, want := collectEdges(g.IncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
@@ -366,6 +384,55 @@ func TestGraph_Iterators(t *testing.T) {
 			},
 		},
 		{
+			name: "undirected edge deduplication with self-loops, mutations, and clone",
+			check: func(t *testing.T, g *Graph[int]) {
+				g.AddVertex(10)
+				g.AddVertex(5)
+				g.AddEdge(5, 10)
+				g.AddEdge(5, 5)
+				g.AddEdge(10, 20)
+
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 5}, {5, 10}, {10, 20}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() = %v, want %v", got, want)
+				}
+				if got := len(collectUndirectedEdges(g.Edges())); got != g.Size() {
+					t.Errorf("len(Edges()) = %d, want Size() %d", got, g.Size())
+				}
+				if got, want := collectEdges(g.IncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("IncidentEdges(5) = %v, want %v", got, want)
+				}
+				if got, want := collectEdges(g.OutIncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("OutIncidentEdges(5) = %v, want %v", got, want)
+				}
+				if got, want := collectEdges(g.InIncidentEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
+					t.Errorf("InIncidentEdges(5) = %v, want %v", got, want)
+				}
+
+				g.RemoveVertex(5)
+				g.AddEdge(5, 10)
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() after remove/re-add = %v, want %v", got, want)
+				}
+
+				cloned := g.Clone()
+				cloned.AddEdge(10, 30)
+				g.AddEdge(20, 40)
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}, {20, 40}}; !slices.Equal(got, want) {
+					t.Errorf("orig Edges() after clone mutation = %v, want %v", got, want)
+				}
+				if got, want := collectUndirectedEdges(cloned.Edges()), []edgePair{{5, 10}, {10, 20}, {10, 30}}; !slices.Equal(got, want) {
+					t.Errorf("cloned Edges() after clone mutation = %v, want %v", got, want)
+				}
+
+				g.Clear()
+				g.AddEdge(1, 2)
+				g.AddEdge(2, 2)
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() after Clear = %v, want %v", got, want)
+				}
+			},
+		},
+		{
 			name: "directed iterators including self-loop deduplication",
 			opts: []Option{WithDirected()},
 			check: func(t *testing.T, g *Graph[int]) {
@@ -373,6 +440,9 @@ func TestGraph_Iterators(t *testing.T) {
 				g.AddEdge(2, 2)
 				g.AddEdge(2, 3)
 
+				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}, {2, 3}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() = %v, want %v", got, want)
+				}
 				if got, want := collectEdges(g.IncidentEdges(2)), []edgePair{{1, 2}, {2, 2}, {2, 3}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(2) = %v, want %v", got, want)
 				}
@@ -381,6 +451,11 @@ func TestGraph_Iterators(t *testing.T) {
 				}
 				if got, want := collectEdges(g.OutIncidentEdges(2)), []edgePair{{2, 2}, {2, 3}}; !slices.Equal(got, want) {
 					t.Errorf("OutIncidentEdges(2) = %v, want %v", got, want)
+				}
+
+				g.AddEdge(3, 2)
+				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}, {2, 3}, {3, 2}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() with anti-parallel = %v, want %v", got, want)
 				}
 			},
 		},
@@ -406,6 +481,7 @@ func TestGraph_String(t *testing.T) {
 		wantExact  string
 		wantPrefix string
 		wantParts  []string
+		wantCount  int
 	}{
 		{
 			name:      "empty undirected",
@@ -429,6 +505,7 @@ func TestGraph_String(t *testing.T) {
 			},
 			wantPrefix: "digraph[",
 			wantParts:  []string{"1 -> 2", "2 -> 3", "10", "20"},
+			wantCount:  4,
 		},
 		{
 			name: "directed only isolated vertices",
@@ -439,17 +516,20 @@ func TestGraph_String(t *testing.T) {
 			},
 			wantPrefix: "digraph[",
 			wantParts:  []string{"10", "20"},
+			wantCount:  2,
 		},
 		{
-			name: "undirected multiple edges and isolated vertices",
+			name: "undirected multiple edges, self-loop, and isolated vertices",
 			setup: func(g *Graph[int]) {
 				g.AddEdge(1, 2)
 				g.AddEdge(2, 3)
+				g.AddEdge(1, 1)
 				g.AddVertex(10)
 				g.AddVertex(20)
 			},
 			wantPrefix: "graph[",
-			wantParts:  []string{"10", "20"},
+			wantParts:  []string{"1 - 1", "10", "20"},
+			wantCount:  5,
 		},
 		{
 			name: "undirected only isolated vertices",
@@ -459,6 +539,7 @@ func TestGraph_String(t *testing.T) {
 			},
 			wantPrefix: "graph[",
 			wantParts:  []string{"10", "20"},
+			wantCount:  2,
 		},
 	}
 
@@ -481,6 +562,9 @@ func TestGraph_String(t *testing.T) {
 			}
 			inner := strings.TrimSuffix(strings.TrimPrefix(got, tc.wantPrefix), "]")
 			tokens := strings.Split(inner, ", ")
+			if tc.wantCount > 0 && len(tokens) != tc.wantCount {
+				t.Errorf("String() token count = %d (%v), want %d", len(tokens), tokens, tc.wantCount)
+			}
 			for _, part := range tc.wantParts {
 				if !slices.Contains(tokens, part) {
 					t.Errorf("String() tokens %v missing %q", tokens, part)

@@ -244,6 +244,21 @@ func ExampleLabeledGraph_Edges() {
 	// 2->3: B
 }
 
+func ExampleLabeledGraph_Edges_undirected() {
+	g := labeledgraph.New[string, int]()
+	g.AddEdge("A", "B", 4)
+	g.AddEdge("B", "C", 6)
+
+	totalWeight := 0
+	for u, v := range g.Edges() {
+		w, _ := g.Label(u, v)
+		totalWeight += w
+	}
+	fmt.Println(totalWeight)
+	// Output:
+	// 10
+}
+
 func ExampleLabeledGraph_IncidentEdges() {
 	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
 	g.AddEdge(1, 2, "A")
