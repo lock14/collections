@@ -16,6 +16,26 @@ func canonicalPair(u, v int, directed bool) edgePair {
 	return edgePair{u: u, v: v}
 }
 
+func reachableSet[L any](g *LabeledGraph[int, L], start int) map[int]bool {
+	visited := make(map[int]bool)
+	if !g.ContainsVertex(start) {
+		return visited
+	}
+	queue := []int{start}
+	visited[start] = true
+	for len(queue) > 0 {
+		curr := queue[0]
+		queue = queue[1:]
+		for next := range g.Successors(curr) {
+			if !visited[next] {
+				visited[next] = true
+				queue = append(queue, next)
+			}
+		}
+	}
+	return visited
+}
+
 func assertLabeledGraphInvariants[V comparable, L comparable](t *rapid.T, g *LabeledGraph[V, L]) {
 	t.Helper()
 	ids := make(map[uint64]struct{}, len(g.nodes))
@@ -82,7 +102,6 @@ func assertGraphMatchesModel(
 	proptest.Equal(t, "Order", g.Order(), len(verts))
 	proptest.Equal(t, "Size", g.Size(), len(edgeMap))
 
-	// Vertices iterator matches model.
 	gotVerts := proptest.CollectSeq(g.Vertices())
 	proptest.Equal(t, "len(Vertices)", len(gotVerts), len(verts))
 	for _, v := range gotVerts {
@@ -91,7 +110,6 @@ func assertGraphMatchesModel(
 		proptest.True(t, "ContainsVertex", g.ContainsVertex(v))
 	}
 
-	// Edges iterator yields exactly Size() unique edges with matching labels.
 	seenEdges := make(map[edgePair]struct{}, len(edgeMap))
 	for u, v := range g.Edges() {
 		key := canonicalPair(u, v, directed)
@@ -108,7 +126,6 @@ func assertGraphMatchesModel(
 	}
 	proptest.Equal(t, "len(Edges) == Size", len(seenEdges), len(edgeMap))
 
-	// Handshaking lemma and degree/incident consistency.
 	degSum := 0
 	inDegSum := 0
 	outDegSum := 0
@@ -134,12 +151,33 @@ func assertGraphMatchesModel(
 		incEdges := collectEdges(g.IncidentEdges(v))
 		proptest.Equal(t, "len(OutIncidentEdges) == OutDegree", len(outEdges), outDeg)
 		proptest.Equal(t, "len(InIncidentEdges) == InDegree", len(inEdges), inDeg)
-		for _, e := range outEdges {
+
+		// Verify exact set agreement between Neighbors/Successors/Predecessors
+		// and OutIncidentEdges/InIncidentEdges!
+		wantSuccs := make([]int, len(outEdges))
+		for i, e := range outEdges {
 			proptest.Equal(t, "OutIncidentEdges source", e.u, v)
+			wantSuccs[i] = e.v
 		}
-		for _, e := range inEdges {
+		slices.Sort(wantSuccs)
+
+		wantPreds := make([]int, len(inEdges))
+		for i, e := range inEdges {
 			proptest.Equal(t, "InIncidentEdges target", e.v, v)
+			wantPreds[i] = e.u
 		}
+		slices.Sort(wantPreds)
+
+		gotNeighbors := proptest.CollectSeq(g.Neighbors(v))
+		slices.Sort(gotNeighbors)
+		gotSuccs := proptest.CollectSeq(g.Successors(v))
+		slices.Sort(gotSuccs)
+		gotPreds := proptest.CollectSeq(g.Predecessors(v))
+		slices.Sort(gotPreds)
+
+		proptest.SliceEqual(t, "Neighbors == Successors", gotNeighbors, gotSuccs)
+		proptest.SliceEqual(t, "Successors == OutIncidentEdges targets", gotSuccs, wantSuccs)
+		proptest.SliceEqual(t, "Predecessors == InIncidentEdges sources", gotPreds, wantPreds)
 
 		if directed {
 			proptest.Equal(t, "directed Degree == In+Out", deg, inDeg+outDeg)
@@ -151,6 +189,7 @@ func assertGraphMatchesModel(
 		} else {
 			proptest.Equal(t, "undirected Degree == InDegree", deg, inDeg)
 			proptest.Equal(t, "undirected Degree == OutDegree", deg, outDeg)
+			proptest.SliceEqual(t, "undirected Predecessors == Neighbors", gotPreds, gotNeighbors)
 			proptest.SliceEqual(t, "undirected IncidentEdges == OutIncidentEdges", incEdges, outEdges)
 		}
 	}
@@ -161,7 +200,6 @@ func assertGraphMatchesModel(
 		proptest.Equal(t, "undirected handshaking", degSum+selfLoops, 2*len(edgeMap))
 	}
 
-	// String() exact token count: Size() edges + isolated vertices.
 	str := g.String()
 	wantPrefix := "graph["
 	if directed {
@@ -197,14 +235,35 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			g.AddVertex(v)
 			verts[v] = struct{}{}
 		},
-		"RemoveVertex": func(t *rapid.T) {
+		"RemoveVertex_exact_Size_delta": func(t *rapid.T) {
 			v := vGen.Draw(t, "v")
+			existed := g.ContainsVertex(v)
+			orderBefore := g.Order()
+			sizeBefore := g.Size()
+			var expectedDrop int
+			if existed {
+				if directed {
+					inD, _ := g.InDegree(v)
+					outD, _ := g.OutDegree(v)
+					expectedDrop = inD + outD
+					if g.ContainsEdge(v, v) {
+						expectedDrop--
+					}
+				} else {
+					expectedDrop, _ = g.Degree(v)
+				}
+			}
+
 			g.RemoveVertex(v)
 			delete(verts, v)
 			for e := range edgeMap {
 				if e.u == v || e.v == v {
 					delete(edgeMap, e)
 				}
+			}
+			if existed {
+				proptest.Equal(t, "Order - 1", g.Order(), orderBefore-1)
+				proptest.Equal(t, "exact Size delta", g.Size(), sizeBefore-expectedDrop)
 			}
 		},
 		"AddEdge": func(t *rapid.T) {
@@ -216,10 +275,12 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			verts[v] = struct{}{}
 			edgeMap[canonicalPair(u, v, directed)] = l
 		},
-		"RemoveEdge": func(t *rapid.T) {
+		"RemoveEdge_preserves_endpoints": func(t *rapid.T) {
 			u := vGen.Draw(t, "u")
 			v := vGen.Draw(t, "v")
+			orderBefore := g.Order()
 			g.RemoveEdge(u, v)
+			proptest.Equal(t, "RemoveEdge preserves Order", g.Order(), orderBefore)
 			delete(edgeMap, canonicalPair(u, v, directed))
 		},
 		"SetLabel": func(t *rapid.T) {
@@ -232,28 +293,50 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 				edgeMap[key] = l
 			}
 		},
-		"MissingVertex_queries_empty": func(t *rapid.T) {
+		"MissingVertex_full_contract": func(t *rapid.T) {
 			const missing = 999
-			_, ok := g.Degree(missing)
-			proptest.False(t, "Degree(missing)", ok)
-			proptest.SliceEqual(t, "Neighbors(missing)", proptest.CollectSeq(g.Neighbors(missing)), nil)
-			proptest.SliceEqual(t, "Predecessors(missing)", proptest.CollectSeq(g.Predecessors(missing)), nil)
-			k, _ := proptest.CollectSeq2(g.IncidentEdges(missing))
-			proptest.SliceEqual(t, "IncidentEdges(missing)", k, nil)
-		},
-		"EarlyBreak_all_iterators": func(t *rapid.T) {
 			v := vGen.Draw(t, "v")
-			proptest.True(t, "Vertices break", len(proptest.CollectSeqPrefix(g.Vertices(), 1)) <= 1)
-			proptest.True(t, "Neighbors break", len(proptest.CollectSeqPrefix(g.Neighbors(v), 1)) <= 1)
-			proptest.True(t, "Predecessors break", len(proptest.CollectSeqPrefix(g.Predecessors(v), 1)) <= 1)
+			proptest.False(t, "ContainsVertex(missing)", g.ContainsVertex(missing))
+			proptest.False(t, "ContainsEdge(missing, v)", g.ContainsEdge(missing, v))
+			proptest.False(t, "ContainsEdge(v, missing)", g.ContainsEdge(v, missing))
+			lbl, hasLbl := g.Label(missing, v)
+			proptest.False(t, "Label(missing, v) ok", hasLbl)
+			proptest.Equal(t, "Label(missing, v) zero", lbl, 0)
+			_, okD := g.Degree(missing)
+			_, okI := g.InDegree(missing)
+			_, okO := g.OutDegree(missing)
+			proptest.False(t, "Degrees(missing)", okD || okI || okO)
+
+			proptest.SliceEqual(t, "Neighbors(missing)", proptest.CollectSeq(g.Neighbors(missing)), nil)
+			proptest.SliceEqual(t, "Successors(missing)", proptest.CollectSeq(g.Successors(missing)), nil)
+			proptest.SliceEqual(t, "Predecessors(missing)", proptest.CollectSeq(g.Predecessors(missing)), nil)
+			ik, _ := proptest.CollectSeq2(g.IncidentEdges(missing))
+			ink, _ := proptest.CollectSeq2(g.InIncidentEdges(missing))
+			outk, _ := proptest.CollectSeq2(g.OutIncidentEdges(missing))
+			proptest.SliceEqual(t, "IncidentEdges(missing)", ik, nil)
+			proptest.SliceEqual(t, "InIncidentEdges(missing)", ink, nil)
+			proptest.SliceEqual(t, "OutIncidentEdges(missing)", outk, nil)
+
+			// Absent mutations are no-ops.
+			g.RemoveVertex(missing)
+			g.RemoveEdge(missing, v)
+			g.SetLabel(missing, v, 42)
+		},
+		"Iterator_contracts": func(t *rapid.T) {
+			v := vGen.Draw(t, "v")
+			proptest.AssertSeqContract(t, "Vertices", g.Vertices(), false)
+			proptest.AssertSeqContract(t, "Neighbors", g.Neighbors(v), false)
+			proptest.AssertSeqContract(t, "Successors", g.Successors(v), false)
+			proptest.AssertSeqContract(t, "Predecessors", g.Predecessors(v), false)
+			proptest.True(t, "Edges prefix(0)", len(func() []int { k, _ := proptest.CollectSeq2Prefix(g.Edges(), 0); return k }()) == 0)
 			ek, _ := proptest.CollectSeq2Prefix(g.Edges(), 1)
-			proptest.True(t, "Edges break", len(ek) <= 1)
+			proptest.True(t, "Edges prefix(1)", len(ek) <= 1)
 			ik, _ := proptest.CollectSeq2Prefix(g.IncidentEdges(v), 1)
-			proptest.True(t, "IncidentEdges break", len(ik) <= 1)
+			proptest.True(t, "IncidentEdges prefix(1)", len(ik) <= 1)
 			ink, _ := proptest.CollectSeq2Prefix(g.InIncidentEdges(v), 1)
-			proptest.True(t, "InIncidentEdges break", len(ink) <= 1)
-			ok, _ := proptest.CollectSeq2Prefix(g.OutIncidentEdges(v), 1)
-			proptest.True(t, "OutIncidentEdges break", len(ok) <= 1)
+			proptest.True(t, "InIncidentEdges prefix(1)", len(ink) <= 1)
+			outk, _ := proptest.CollectSeq2Prefix(g.OutIncidentEdges(v), 1)
+			proptest.True(t, "OutIncidentEdges prefix(1)", len(outk) <= 1)
 		},
 		"Clear": func(_ *rapid.T) {
 			g.Clear()
@@ -274,13 +357,86 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		runLabeledGraphStateMachine(t, true)
 	})
 
-	proptest.Check(t, "CloneAndEqual/Equivalence_isolation_and_order_independence", func(t *rapid.T) {
+	proptest.Check(t, "Labels/Directed_antiparallel_SetLabel_isolation_and_non_comparable_labels", func(t *rapid.T) {
+		// Directed anti-parallel SetLabel updates only the specified direction.
+		dg := New[int, string](WithDirected())
+		dg.AddEdge(1, 2, "fwd")
+		dg.AddEdge(2, 1, "rev")
+		dg.SetLabel(1, 2, "fwd-updated")
+		fwdL, _ := dg.Label(1, 2)
+		revL, _ := dg.Label(2, 1)
+		proptest.Equal(t, "directed forward updated", fwdL, "fwd-updated")
+		proptest.Equal(t, "directed reverse untouched", revL, "rev")
+
+		// Non-comparable []int labels with custom slices.Equal.
+		ug1 := New[int, []int]()
+		ug2 := New[int, []int]()
+		n := rapid.IntRange(0, 15).Draw(t, "n")
+		for range n {
+			u := rapid.IntRange(0, 6).Draw(t, "u")
+			v := rapid.IntRange(0, 6).Draw(t, "v")
+			lbl := rapid.SliceOfN(rapid.IntRange(0, 5), 0, 4).Draw(t, "lbl")
+			ug1.AddEdge(u, v, slices.Clone(lbl))
+			ug2.AddEdge(v, u, slices.Clone(lbl))
+		}
+		proptest.True(t, "non-comparable slice labels Equal", ug1.Equal(ug2, slices.Equal[[]int]))
+	})
+
+	proptest.Check(t, "Reachability/BFS_equivalence_monotonicity_and_Clone_SetLabel_invariance", func(t *rapid.T) {
+		ug := New[int, int]()
+		n := rapid.IntRange(0, 18).Draw(t, "n")
+		for range n {
+			u := rapid.IntRange(0, 8).Draw(t, "u")
+			v := rapid.IntRange(0, 8).Draw(t, "v")
+			ug.AddEdge(u, v, 1)
+		}
+
+		// On undirected graphs, reachability is an equivalence relation.
+		verts := proptest.CollectSeq(ug.Vertices())
+		reach := make(map[int]map[int]bool, len(verts))
+		for _, v := range verts {
+			reach[v] = reachableSet(ug, v)
+			proptest.True(t, "reachable reflexive", reach[v][v])
+		}
+		for _, u := range verts {
+			for _, v := range verts {
+				proptest.Equal(t, "reachable symmetric", reach[u][v], reach[v][u])
+				for _, w := range verts {
+					if reach[u][v] && reach[v][w] {
+						proptest.True(t, "reachable transitive", reach[u][w])
+					}
+				}
+			}
+		}
+
+		// SetLabel and Clone preserve reachability; AddEdge is monotonic.
+		cloned := ug.Clone()
+		for u, v := range ug.Edges() {
+			ug.SetLabel(u, v, 99)
+		}
+		for _, v := range verts {
+			proptest.Equal(t, "SetLabel preserves reachability", len(reachableSet(ug, v)), len(reach[v]))
+			proptest.Equal(t, "Clone preserves reachability", len(reachableSet(cloned, v)), len(reach[v]))
+		}
+		ug.AddEdge(0, 8, 5)
+		for _, u := range verts {
+			after := reachableSet(ug, u)
+			for w := range reach[u] {
+				proptest.True(t, "AddEdge monotonic on reachability", after[w])
+			}
+		}
+	})
+
+	proptest.Check(t, "CloneAndEqual/Equivalence_sensitivity_and_order_independence", func(t *rapid.T) {
 		directed := rapid.Bool().Draw(t, "directed")
 		var opts []Option
 		if directed {
 			opts = append(opts, WithDirected())
 		}
 		intEq := func(a, b int) bool { return a == b }
+
+		// Directedness mismatch is never Equal (even when empty).
+		proptest.False(t, "empty directed != undirected", New[int, int]().Equal(New[int, int](WithDirected()), intEq))
 
 		type rawEdge struct{ u, v, l int }
 		edgeGen := rapid.Custom(func(t *rapid.T) rawEdge {
@@ -292,8 +448,6 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		})
 		es := rapid.SliceOfN(edgeGen, 0, 20).Draw(t, "edges")
 
-		// Build g1 in forward order and g2 by deduplicating then inserting in
-		// reverse order so vertex IDs differ while structure is identical.
 		g1 := New[int, int](opts...)
 		finalEdges := make(map[edgePair]int, len(es))
 		for _, e := range es {
@@ -321,17 +475,35 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		proptest.True(t, "order independent g1==g2", g1.Equal(g2, intEq))
 		proptest.True(t, "symmetric g2==g1", g2.Equal(g1, intEq))
 
-		// Clone equals original and stays isolated under mutations.
 		cloned := g1.Clone()
 		assertLabeledGraphInvariants(t, cloned)
 		proptest.True(t, "g1.Equal(cloned)", g1.Equal(cloned, intEq))
-		cloned.AddEdge(100, 101, 7)
-		proptest.False(t, "mutation breaks equality", g1.Equal(cloned, intEq))
-		proptest.False(t, "original unaffected by clone mutation", g1.ContainsVertex(100))
-		assertLabeledGraphInvariants(t, cloned)
+
+		// Single-label mutation at identical topology breaks Equal.
+		if g1.Size() > 0 {
+			for u, v := range cloned.Edges() {
+				old, _ := cloned.Label(u, v)
+				cloned.SetLabel(u, v, old+1)
+				break
+			}
+			proptest.False(t, "SetLabel change breaks Equal", g1.Equal(cloned, intEq))
+		}
+
+		// Adding an isolated vertex breaks Equal.
+		cloned2 := g1.Clone()
+		cloned2.AddVertex(100)
+		proptest.False(t, "isolated vertex breaks Equal", g1.Equal(cloned2, intEq))
+		proptest.False(t, "original unaffected", g1.ContainsVertex(100))
 	})
 
-	proptest.Check(t, "Options/Negative_capacity_panics", func(t *rapid.T) {
+	proptest.Check(t, "Options/Capacity_equivalence_and_negative_panic", func(t *rapid.T) {
+		capVal := rapid.IntRange(0, 64).Draw(t, "capVal")
+		gCap := New[int, int](WithCapacity(capVal))
+		gDef := New[int, int]()
+		gCap.AddEdge(1, 2, 10)
+		gDef.AddEdge(1, 2, 10)
+		proptest.True(t, "WithCapacity equivalent", gCap.Equal(gDef, func(a, b int) bool { return a == b }))
+
 		neg := rapid.IntRange(-1000, -1).Draw(t, "neg")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New[int, int](WithCapacity(neg))

@@ -47,8 +47,9 @@ var (
 // LinkedList is a doubly linked list implementation.
 // The zero value for LinkedList is an empty list ready to use.
 type LinkedList[T any] struct {
-	list node[T]
-	size int
+	list      node[T]
+	size      int
+	iterDepth int
 }
 
 type node[T any] struct {
@@ -93,7 +94,17 @@ func (l *LinkedList[T]) Push(t T) {
 
 // AddAll appends all elements from the given sequence to the back of the list.
 func (l *LinkedList[T]) AddAll(sequence iter.Seq[T]) {
+	var buf []T
+	buffered := false
 	for t := range sequence {
+		if buffered || l.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		l.Add(t)
+	}
+	for _, t := range buf {
 		l.Add(t)
 	}
 }
@@ -202,11 +213,14 @@ func (l *LinkedList[T]) All() iter.Seq[T] {
 		if l.list.next == nil {
 			return
 		}
+		l.iterDepth++
 		for cur := l.list.next; cur != &l.list; cur = cur.next {
 			if !yield(cur.data) {
+				l.iterDepth--
 				return
 			}
 		}
+		l.iterDepth--
 	}
 }
 
@@ -216,11 +230,14 @@ func (l *LinkedList[T]) Backward() iter.Seq[T] {
 		if l.list.prev == nil {
 			return
 		}
+		l.iterDepth++
 		for cur := l.list.prev; cur != &l.list; cur = cur.prev {
 			if !yield(cur.data) {
+				l.iterDepth--
 				return
 			}
 		}
+		l.iterDepth--
 	}
 }
 

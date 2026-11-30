@@ -116,7 +116,9 @@ func (s *TreeSet[T]) Add(item T) {
 // AddAll inserts all elements from the given sequence into the set.
 func (s *TreeSet[T]) AddAll(sequence iter.Seq[T]) {
 	for t := range sequence {
-		s.Add(t)
+		if !s.Contains(t) {
+			s.Add(t)
+		}
 	}
 }
 

@@ -152,6 +152,19 @@ func TestHeap_AddRemoveAndSort(t *testing.T) {
 			},
 		},
 		{
+			name: "self_iteration_add_all_with_spare_capacity",
+			heap: func() *Heap[int] { return Min[int](WithCapacity[int](16)) },
+			check: func(t *testing.T, h *Heap[int]) {
+				h.AddAll(slices.Values([]int{3, 1, 2}))
+				h.AddAll(h.All())
+				for i, exp := range []int{1, 1, 2, 2, 3, 3} {
+					if val := h.Remove(); val != exp {
+						t.Errorf("at index %d: expected %d, got %d", i, exp, val)
+					}
+				}
+			},
+		},
+		{
 			name: "sort_1000_reverse_inputs",
 			heap: func() *Heap[int] { return Min[int]() },
 			check: func(t *testing.T, h *Heap[int]) {

@@ -193,6 +193,22 @@ func TestLinkedList_InterfacesIteratorsAndZeroValue(t *testing.T) {
 			},
 		},
 		{
+			name: "self_iteration_add_all_and_backward",
+			check: func(t *testing.T) {
+				l := New[int]()
+				l.AddAll(slices.Values([]int{1, 2, 3}))
+				l.AddAll(l.All())
+				if got := slices.Collect(l.All()); !slices.Equal(got, []int{1, 2, 3, 1, 2, 3}) {
+					t.Errorf("AddAll(All) = %v", got)
+				}
+				l.AddAll(l.Backward())
+				want := []int{1, 2, 3, 1, 2, 3, 3, 2, 1, 3, 2, 1}
+				if got := slices.Collect(l.All()); !slices.Equal(got, want) {
+					t.Errorf("AddAll(Backward) = %v, want %v", got, want)
+				}
+			},
+		},
+		{
 			name: "all_and_backward_with_early_break",
 			check: func(t *testing.T) {
 				l := New[int]()

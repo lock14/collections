@@ -65,7 +65,7 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		},
 	})
 
-	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model", func(t *rapid.T) {
+	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model_and_GC_node_unlinking", func(t *rapid.T) {
 		accessOrder := rapid.Bool().Draw(t, "accessOrder")
 		bounded := rapid.Bool().Draw(t, "bounded")
 		limit := 0
@@ -76,13 +76,13 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			opts = append(opts, WithInsertionOrder())
 		}
 		if bounded {
-			limit = rapid.IntRange(1, 8).Draw(t, "maxElements")
+			limit = rapid.IntRange(1, 6).Draw(t, "maxElements")
 			opts = append(opts, WithMaxElements(limit))
 		}
 
-		m := New[int, int](opts...)
+		m := New[int, *int](opts...)
 		var order []kvEntry
-		keyGen := rapid.IntRange(0, 12)
+		keyGen := rapid.IntRange(0, 10)
 		valGen := rapid.IntRange(-100, 100)
 
 		findIdx := func(k int) int {
@@ -101,22 +101,24 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 				for i, e := range order {
 					wantK[i], wantV[i] = e.k, e.v
 				}
-				gotK, gotV := proptest.CollectSeq2(m.All())
+				gotK, gotPtrs := proptest.CollectSeq2(m.All())
 				proptest.SliceEqual(t, "All keys", gotK, wantK)
-				proptest.SliceEqual(t, "All vals", gotV, wantV)
-				if len(order) > 0 {
-					fk, fv := m.First()
-					proptest.Equal(t, "First key", fk, order[0].k)
-					proptest.Equal(t, "First val", fv, order[0].v)
-					lk, lv := m.Last()
-					proptest.Equal(t, "Last key", lk, order[len(order)-1].k)
-					proptest.Equal(t, "Last val", lv, order[len(order)-1].v)
+				for i, p := range gotPtrs {
+					proptest.Equal(t, "All val", *p, wantV[i])
 				}
 			},
-			"Put": func(t *rapid.T) {
+			"Put_and_verify_evicted_unlink": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				m.Put(k, v)
+				var evictedNode *node[int, *int]
+				if bounded && len(order) == limit && findIdx(k) < 0 {
+					evictedNode = m.list.next
+				}
+				m.Put(k, &v)
+				if evictedNode != nil {
+					proptest.True(t, "evicted prev nil", evictedNode.prev == nil)
+					proptest.True(t, "evicted next nil", evictedNode.next == nil)
+				}
 				if idx := findIdx(k); idx >= 0 {
 					if accessOrder {
 						order = append(slices.Delete(order, idx, idx+1), kvEntry{k: k, v: v})
@@ -133,7 +135,15 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"PutFirst": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				m.PutFirst(k, v)
+				var evictedNode *node[int, *int]
+				if bounded && len(order) == limit && findIdx(k) < 0 {
+					evictedNode = m.list.prev
+				}
+				m.PutFirst(k, &v)
+				if evictedNode != nil {
+					proptest.True(t, "PutFirst evicted prev nil", evictedNode.prev == nil)
+					proptest.True(t, "PutFirst evicted next nil", evictedNode.next == nil)
+				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
 				}
@@ -145,7 +155,7 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"PutLast": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				m.PutLast(k, v)
+				m.PutLast(k, &v)
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
 				}
@@ -160,42 +170,62 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 				idx := findIdx(k)
 				proptest.Equal(t, "Get ok", ok, idx >= 0)
 				if idx >= 0 {
-					proptest.Equal(t, "Get val", gotV, order[idx].v)
+					proptest.Equal(t, "Get val", *gotV, order[idx].v)
 					if accessOrder {
 						e := order[idx]
 						order = append(slices.Delete(order, idx, idx+1), e)
 					}
 				}
 			},
-			"ContainsKey_never_reorders": func(t *rapid.T) {
+			"ReadOnly_never_reorders": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				proptest.Equal(t, "ContainsKey", m.ContainsKey(k), findIdx(k) >= 0)
+				_, _ = m.Get(999)
+				if len(order) > 0 {
+					_, _ = m.First()
+					_, _ = m.Last()
+				}
+				_, _ = proptest.CollectSeq2(m.All())
+				_ = proptest.CollectSeq(m.Keys())
+				_ = proptest.CollectSeq(m.Values())
+				_, _ = proptest.CollectSeq2(m.Backward())
+				_ = proptest.CollectSeq(m.BackwardKeys())
+				_ = proptest.CollectSeq(m.BackwardValues())
+				_ = m.String()
 			},
 			"PollFirst": func(t *rapid.T) {
 				if len(order) == 0 {
 					proptest.Panics(t, "PollFirst on empty", func() { m.PollFirst() })
 					return
 				}
+				victim := m.list.next
 				want := order[0]
 				order = order[1:]
 				gotK, gotV := m.PollFirst()
 				proptest.Equal(t, "PollFirst key", gotK, want.k)
-				proptest.Equal(t, "PollFirst val", gotV, want.v)
+				proptest.Equal(t, "PollFirst val", *gotV, want.v)
+				proptest.True(t, "PollFirst unlinked", victim.prev == nil && victim.next == nil)
 			},
 			"PollLast": func(t *rapid.T) {
 				if len(order) == 0 {
 					proptest.Panics(t, "PollLast on empty", func() { m.PollLast() })
 					return
 				}
+				victim := m.list.prev
 				want := order[len(order)-1]
 				order = order[:len(order)-1]
 				gotK, gotV := m.PollLast()
 				proptest.Equal(t, "PollLast key", gotK, want.k)
-				proptest.Equal(t, "PollLast val", gotV, want.v)
+				proptest.Equal(t, "PollLast val", *gotV, want.v)
+				proptest.True(t, "PollLast unlinked", victim.prev == nil && victim.next == nil)
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
+				victim := m.hashtable[k]
 				m.Remove(k)
+				if victim != nil {
+					proptest.True(t, "Remove unlinked", victim.prev == nil && victim.next == nil)
+				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
 				}
@@ -207,43 +237,119 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Iteration/Remove_current_key_during_iteration_safe", func(t *rapid.T) {
-		m := New[int, int]()
-		keys := rapid.SliceOfNDistinct(rapid.IntRange(-50, 50), 0, 25, rapid.ID[int]).Draw(t, "keys")
-		for _, k := range keys {
-			m.Put(k, k*2)
+	proptest.Check(t, "Iteration/Remove_current_key_across_all_6_iterators_safe", func(t *rapid.T) {
+		keys := rapid.SliceOfNDistinct(rapid.IntRange(-50, 50), 0, 18, rapid.ID[int]).Draw(t, "keys")
+		rev := slices.Clone(keys)
+		slices.Reverse(rev)
+
+		fill := func() *LinkedHashMap[int, int] {
+			m := New[int, int]()
+			for _, k := range keys {
+				m.Put(k, k)
+			}
+			return m
 		}
 
-		// Delete even keys during forward All() iteration.
-		var visited []int
-		for k := range m.All() {
-			visited = append(visited, k)
-			if k%2 == 0 {
-				m.Remove(k)
-			}
+		// 1. All()
+		m1 := fill()
+		var got1 []int
+		for k := range m1.All() {
+			got1 = append(got1, k)
+			m1.Remove(k)
 		}
-		proptest.SliceEqual(t, "forward visited all keys", visited, keys)
-		assertLinkedHashMapInvariants(t, m)
+		proptest.SliceEqual(t, "All delete-during-iter", got1, keys)
+		assertLinkedHashMapInvariants(t, m1)
 
-		// Delete remaining keys during BackwardKeys() iteration.
-		var remain []int
-		for _, k := range keys {
-			if k%2 != 0 {
-				remain = append(remain, k)
-			}
+		// 2. Keys()
+		m2 := fill()
+		var got2 []int
+		for k := range m2.Keys() {
+			got2 = append(got2, k)
+			m2.Remove(k)
 		}
-		slices.Reverse(remain)
-		var visitedBack []int
-		for k := range m.BackwardKeys() {
-			visitedBack = append(visitedBack, k)
-			m.Remove(k)
+		proptest.SliceEqual(t, "Keys delete-during-iter", got2, keys)
+		assertLinkedHashMapInvariants(t, m2)
+
+		// 3. Values()
+		m3 := fill()
+		var got3 []int
+		for v := range m3.Values() {
+			got3 = append(got3, v)
+			m3.Remove(v)
 		}
-		proptest.SliceEqual(t, "backward visited remaining keys", visitedBack, remain)
-		proptest.True(t, "empty after removing all", m.Empty())
-		assertLinkedHashMapInvariants(t, m)
+		proptest.SliceEqual(t, "Values delete-during-iter", got3, keys)
+		assertLinkedHashMapInvariants(t, m3)
+
+		// 4. Backward()
+		m4 := fill()
+		var got4 []int
+		for k := range m4.Backward() {
+			got4 = append(got4, k)
+			m4.Remove(k)
+		}
+		proptest.SliceEqual(t, "Backward delete-during-iter", got4, rev)
+		assertLinkedHashMapInvariants(t, m4)
+
+		// 5. BackwardKeys()
+		m5 := fill()
+		var got5 []int
+		for k := range m5.BackwardKeys() {
+			got5 = append(got5, k)
+			m5.Remove(k)
+		}
+		proptest.SliceEqual(t, "BackwardKeys delete-during-iter", got5, rev)
+		assertLinkedHashMapInvariants(t, m5)
+
+		// 6. BackwardValues()
+		m6 := fill()
+		var got6 []int
+		for v := range m6.BackwardValues() {
+			got6 = append(got6, v)
+			m6.Remove(v)
+		}
+		proptest.SliceEqual(t, "BackwardValues delete-during-iter", got6, rev)
+		assertLinkedHashMapInvariants(t, m6)
 	})
 
-	proptest.Check(t, "Options/Invalid_capacity_and_maxElements_panic", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue_and_Options/Safe_reads_iterators_and_precedence", func(t *rapid.T) {
+		var z LinkedHashMap[int, int]
+		k := rapid.IntRange(-20, 20).Draw(t, "k")
+		proptest.Equal(t, "untouched Size", z.Size(), 0)
+		proptest.True(t, "untouched Empty", z.Empty())
+		proptest.False(t, "untouched ContainsKey", z.ContainsKey(k))
+		_, ok := z.Get(k)
+		proptest.False(t, "untouched Get", ok)
+		z.Remove(k)
+		proptest.Equal(t, "untouched String", z.String(), "map[]")
+		ak, _ := proptest.CollectSeq2(z.All())
+		bk, _ := proptest.CollectSeq2(z.Backward())
+		proptest.SliceEqual(t, "untouched All", ak, nil)
+		proptest.SliceEqual(t, "untouched Backward", bk, nil)
+		proptest.SliceEqual(t, "untouched Keys", proptest.CollectSeq(z.Keys()), nil)
+		proptest.SliceEqual(t, "untouched Values", proptest.CollectSeq(z.Values()), nil)
+		proptest.SliceEqual(t, "untouched BackwardKeys", proptest.CollectSeq(z.BackwardKeys()), nil)
+		proptest.SliceEqual(t, "untouched BackwardValues", proptest.CollectSeq(z.BackwardValues()), nil)
+
+		// WithCapacity does not cap Size.
+		capOnly := New[int, int](WithCapacity(2))
+		for i := range 10 {
+			capOnly.Put(i, i)
+		}
+		proptest.Equal(t, "WithCapacity does not evict", capOnly.Size(), 10)
+
+		// Option override precedence.
+		mIns := New[int, int](WithAccessOrder(), WithInsertionOrder())
+		mIns.Put(1, 10)
+		mIns.Put(2, 20)
+		_, _ = mIns.Get(1)
+		proptest.SliceEqual(t, "WithInsertionOrder overrides", proptest.CollectSeq(mIns.Keys()), []int{1, 2})
+
+		mAcc := New[int, int](WithInsertionOrder(), WithAccessOrder())
+		mAcc.Put(1, 10)
+		mAcc.Put(2, 20)
+		_, _ = mAcc.Get(1)
+		proptest.SliceEqual(t, "WithAccessOrder overrides", proptest.CollectSeq(mAcc.Keys()), []int{2, 1})
+
 		negCap := rapid.IntRange(-1000, -1).Draw(t, "negCap")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New[int, int](WithCapacity(negCap))

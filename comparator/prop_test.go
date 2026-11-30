@@ -3,6 +3,7 @@ package comparator
 import (
 	"cmp"
 	"math"
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -38,6 +39,12 @@ func assertOrderAxioms[T any](t *rapid.T, cmpFn Comparator[T], a, b, c T) {
 	if ab == 0 && bc == 0 {
 		proptest.Equal(t, "equivalence transitivity", ac, 0)
 	}
+	// Strict weak ordering substitution under equivalence:
+	// if c(a,b) == 0, a and b compare identically against any third element c.
+	if ab == 0 {
+		proptest.Equal(t, "equivalence right substitution", sign(ac), sign(bc))
+		proptest.Equal(t, "equivalence left substitution", sign(cmpFn(c, a)), sign(cmpFn(c, b)))
+	}
 }
 
 func assertReverseLaws[T any](t *rapid.T, cmpFn Comparator[T], a, b, c T) {
@@ -58,6 +65,20 @@ func TestComparator_Properties(t *testing.T) {
 		b := rapid.Int().Draw(t, "b")
 		c := rapid.Int().Draw(t, "c")
 		nat := NaturalOrder[int]()
+		proptest.Equal(t, "matches cmp.Compare", nat(a, b), cmp.Compare(a, b))
+		assertOrderAxioms(t, nat, a, b, c)
+		assertReverseLaws(t, nat, a, b, c)
+	})
+
+	proptest.Check(t, "NaturalOrder/Uint64_boundary_values_no_wraparound", func(t *rapid.T) {
+		uGen := rapid.OneOf(
+			rapid.SampledFrom([]uint64{0, 1, 2, math.MaxUint64 - 1, math.MaxUint64}),
+			rapid.Uint64(),
+		)
+		a := uGen.Draw(t, "a")
+		b := uGen.Draw(t, "b")
+		c := uGen.Draw(t, "c")
+		nat := NaturalOrder[uint64]()
 		proptest.Equal(t, "matches cmp.Compare", nat(a, b), cmp.Compare(a, b))
 		assertOrderAxioms(t, nat, a, b, c)
 		assertReverseLaws(t, nat, a, b, c)
@@ -93,13 +114,46 @@ func TestComparator_Properties(t *testing.T) {
 		assertReverseLaws(t, nat, a, b, c)
 	})
 
+	proptest.Check(t, "StrictWeakOrder/Projection_equivalence_classes_and_Reverse", func(t *rapid.T) {
+		type record struct {
+			priority int
+			label    string
+		}
+		recGen := rapid.Custom(func(t *rapid.T) record {
+			return record{
+				priority: rapid.IntRange(-5, 5).Draw(t, "priority"),
+				label:    rapid.StringN(0, 4, 4).Draw(t, "label"),
+			}
+		})
+		byPriority := Comparator[record](func(a, b record) int {
+			return cmp.Compare(a.priority, b.priority)
+		})
+		a := recGen.Draw(t, "a")
+		b := recGen.Draw(t, "b")
+		c := recGen.Draw(t, "c")
+		assertOrderAxioms(t, byPriority, a, b, c)
+		assertReverseLaws(t, byPriority, a, b, c)
+	})
+
+	proptest.Check(t, "SortAgreement/Reverse_sort_reverses_distinct_elements", func(t *rapid.T) {
+		xs := rapid.SliceOfNDistinct(rapid.IntRange(-100, 100), 0, 30, rapid.ID[int]).Draw(t, "xs")
+		nat := NaturalOrder[int]()
+		rev := Reverse(nat)
+
+		asc := slices.Clone(xs)
+		slices.SortFunc(asc, nat)
+		desc := slices.Clone(xs)
+		slices.SortFunc(desc, rev)
+
+		slices.Reverse(asc)
+		proptest.SliceEqual(t, "SortFunc(Reverse) == Reverse(SortFunc)", desc, asc)
+	})
+
 	proptest.Check(t, "Reverse/No_signed_overflow_on_MinInt_return", func(t *rapid.T) {
 		a := rapid.IntRange(-50, 50).Draw(t, "a")
 		b := rapid.IntRange(-50, 50).Draw(t, "b")
 		c := rapid.IntRange(-50, 50).Draw(t, "c")
 
-		// Custom comparator returning math.MinInt / math.MaxInt would overflow
-		// if Reverse negated the return value instead of swapping operands.
 		extreme := func(x, y int) int {
 			if x < y {
 				return math.MinInt

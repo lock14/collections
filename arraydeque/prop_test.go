@@ -12,6 +12,7 @@ import (
 
 func assertRingInvariants[T comparable](t *rapid.T, d *ArrayDeque[T]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", d.iterDepth, 0)
 	proptest.True(t, "0 <= size <= len(slice)", d.size >= 0 && d.size <= len(d.slice))
 	if len(d.slice) == 0 {
 		proptest.Equal(t, "empty slice front", d.front, 0)
@@ -45,6 +46,14 @@ func TestArrayDeque_Properties(t *testing.T) {
 		Backward: func(d collections.MutableDeque[int]) iter.Seq[int] { return d.(*ArrayDeque[int]).Backward() },
 		CheckInternal: func(t *rapid.T, d collections.MutableDeque[int]) {
 			assertRingInvariants(t, d.(*ArrayDeque[int]))
+		},
+	})
+
+	proptest.MutableQueue(t, proptest.QueueSpec[int]{
+		New:  func() collections.MutableQueue[int] { return New[int]() },
+		Elem: rapid.IntRange(-50, 50),
+		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
+			assertRingInvariants(t, q.(*ArrayDeque[int]))
 		},
 	})
 
@@ -99,11 +108,19 @@ func TestArrayDeque_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "RingBuffer/WithCapacity_and_resize_thresholds", func(t *rapid.T) {
-		capVal := rapid.IntRange(0, 32).Draw(t, "capacity")
-		count := rapid.IntRange(0, 600).Draw(t, "count")
+	proptest.Check(t, "RingBuffer/Wrapped_growth_across_512_and_2048_thresholds", func(t *rapid.T) {
+		capVal := rapid.SampledFrom([]int{0, 1, 4, 16}).Draw(t, "capacity")
+		// Draw across all growth regimes (<512 2x, <2048 1.5x, >=2048 1.25x).
+		count := rapid.SampledFrom([]int{0, 17, 65, 520, 2100}).Draw(t, "count")
 		d := New[int](WithCapacity(capVal))
 		var model []int
+
+		// Rotate front before growing so resize() linearizes wrapped rings.
+		rotations := rapid.IntRange(0, 10).Draw(t, "rotations")
+		for r := range rotations {
+			d.AddBack(r)
+			_ = d.RemoveFront()
+		}
 		for i := range count {
 			if i%3 == 0 {
 				d.AddFront(i)
@@ -114,21 +131,59 @@ func TestArrayDeque_Properties(t *testing.T) {
 			}
 		}
 		assertRingInvariants(t, d)
-		proptest.SliceEqual(t, "All after growth", proptest.CollectSeq(d.All()), model)
+		proptest.SliceEqual(t, "All after multi-threshold growth", proptest.CollectSeq(d.All()), model)
 	})
 
-	proptest.Check(t, "ZeroValue/Matches_New_behavior", func(t *rapid.T) {
+	proptest.Check(t, "SelfAddAll/All_and_Backward_safe_self_concatenation", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
+
+		d1 := New[int](WithCapacity(4))
+		d1.AddAll(slices.Values(xs))
+		d1.AddAll(d1.All())
+		assertRingInvariants(t, d1)
+		proptest.SliceEqual(t, "AddAll(All)", proptest.CollectSeq(d1.All()), append(slices.Clone(xs), xs...))
+
+		d2 := New[int](WithCapacity(4))
+		d2.AddAll(slices.Values(xs))
+		d2.AddAll(d2.Backward())
+		assertRingInvariants(t, d2)
+		rev := slices.Clone(xs)
+		slices.Reverse(rev)
+		proptest.SliceEqual(t, "AddAll(Backward)", proptest.CollectSeq(d2.All()), append(slices.Clone(xs), rev...))
+	})
+
+	proptest.Check(t, "ZeroValue/Untouched_reads_panics_and_mutations", func(t *rapid.T) {
 		var d ArrayDeque[int]
-		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 30).Draw(t, "xs")
+		assertRingInvariants(t, &d)
+		proptest.Equal(t, "untouched Size", d.Size(), 0)
+		proptest.True(t, "untouched Empty", d.Empty())
+		proptest.Equal(t, "untouched String", d.String(), "[]")
+		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(d.All()), nil)
+		proptest.SliceEqual(t, "untouched Backward", proptest.CollectSeq(d.Backward()), nil)
+		proptest.Panics(t, "untouched Peek", func() { d.Peek() })
+		proptest.Panics(t, "untouched PeekBack", func() { d.PeekBack() })
+		proptest.Panics(t, "untouched RemoveFront", func() { d.RemoveFront() })
+		proptest.Panics(t, "untouched RemoveBack", func() { d.RemoveBack() })
+		d.Clear()
+		assertRingInvariants(t, &d)
+
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 25).Draw(t, "xs")
 		d.AddAll(slices.Values(xs))
 		assertRingInvariants(t, &d)
-		proptest.SliceEqual(t, "All", proptest.CollectSeq(d.All()), xs)
+		proptest.SliceEqual(t, "All after ZeroValue AddAll", proptest.CollectSeq(d.All()), xs)
 	})
 
-	proptest.Check(t, "Options/Negative_capacity_panics", func(t *rapid.T) {
+	proptest.Check(t, "Options/Capacity_precedence_and_negative_panic", func(t *rapid.T) {
 		neg := rapid.IntRange(-1000, -1).Draw(t, "neg")
+		pos := rapid.IntRange(0, 64).Draw(t, "pos")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New[int](WithCapacity(neg))
 		})
+		proptest.Panics(t, "last option negative panics", func() {
+			New[int](WithCapacity(pos), WithCapacity(neg))
+		})
+		// Later valid option overrides earlier negative option.
+		d := New[int](WithCapacity(neg), WithCapacity(pos))
+		proptest.Equal(t, "last option wins cap", len(d.slice), pos)
 	})
 }

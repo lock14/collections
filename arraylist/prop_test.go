@@ -40,8 +40,12 @@ func TestSliceWrapper_Properties(t *testing.T) {
 		},
 	})
 
-	proptest.Check(t, "SliceWrapper/Pointer_slots_zeroed_for_GC", func(t *rapid.T) {
-		l := New[*int]()
+	proptest.Check(t, "SliceWrapper/Pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
+		capVal := rapid.IntRange(0, 32).Draw(t, "capacity")
+		l := New[*int](WithCapacity(capVal))
+		proptest.Equal(t, "initial cap", cap(l.slice), capVal)
+		proptest.Equal(t, "initial Size", l.Size(), 0)
+
 		var model []*int
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
@@ -61,43 +65,76 @@ func TestSliceWrapper_Properties(t *testing.T) {
 				proptest.Equal(t, "Remove", l.Remove(), model[len(model)-1])
 				model = model[:len(model)-1]
 			},
-			"Clear": func(_ *rapid.T) {
+			"Clear_retains_capacity": func(t *rapid.T) {
+				capBefore := cap(l.slice)
 				l.Clear()
 				model = nil
+				proptest.Equal(t, "Clear retains cap", cap(l.slice), capBefore)
 			},
 		})
 	})
 
-	proptest.Check(t, "Wrap/Reflects_and_aliases_underlying_slice", func(t *rapid.T) {
-		raw := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, 25).Draw(t, "raw")
-		l := Wrap(raw)
+	proptest.Check(t, "SelfAddAll/Doubles_elements_with_and_without_spare_capacity", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
+		extraCap := rapid.IntRange(0, 30).Draw(t, "extraCap")
+		l := New[int](WithCapacity(len(xs) + extraCap))
+		l.AddAll(slices.Values(xs))
+		l.AddAll(l.All())
+		proptest.SliceEqual(t, "self AddAll", proptest.CollectSeq(l.All()), append(slices.Clone(xs), xs...))
+	})
+
+	proptest.Check(t, "Wrap/Aliasing_Remove_and_Clear_zero_underlying_backing_array", func(t *rapid.T) {
+		raw := rapid.SliceOfN(rapid.IntRange(1, 50), 0, 20).Draw(t, "raw")
+		backing := slices.Clone(raw)
+		l := Wrap(backing)
 		proptest.Equal(t, "Size", l.Size(), len(raw))
 		proptest.SliceEqual(t, "All", proptest.CollectSeq(l.All()), raw)
-		if len(raw) > 0 {
-			idx := rapid.IntRange(0, len(raw)-1).Draw(t, "idx")
-			v := rapid.Int().Draw(t, "v")
+
+		if len(backing) > 0 {
+			idx := rapid.IntRange(0, len(backing)-1).Draw(t, "idx")
+			v := rapid.IntRange(100, 200).Draw(t, "v")
 			l.Set(idx, v)
-			proptest.Equal(t, "underlying slice mutated by Set", raw[idx], v)
+			proptest.Equal(t, "Set mutates backing slice", backing[idx], v)
+
+			// Remove zeros the vacated slot in the shared backing array.
+			lastIdx := l.Size() - 1
+			_ = l.Remove()
+			proptest.Equal(t, "Remove zeroed backing slot", backing[lastIdx], 0)
 		}
 
-		// Wrap(nil) is empty and usable.
+		// Clear zeros all remaining elements in the shared backing array.
+		l.Clear()
+		for i := range backing {
+			proptest.Equal(t, "Clear zeroed backing array", backing[i], 0)
+		}
+
 		nilWrapped := Wrap[int](nil)
 		proptest.True(t, "Wrap(nil) empty", nilWrapped.Empty())
-		nilWrapped.Add(1)
-		proptest.Equal(t, "Wrap(nil) after Add", nilWrapped.Get(0), 1)
+		nilWrapped.Add(7)
+		proptest.Equal(t, "Wrap(nil) after Add", nilWrapped.Get(0), 7)
 	})
 
-	proptest.Check(t, "ZeroValue/Matches_New_behavior", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue_and_Options/Untouched_reads_panics_and_precedence", func(t *rapid.T) {
 		var l SliceWrapper[int]
-		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 25).Draw(t, "xs")
+		proptest.Equal(t, "untouched Size", l.Size(), 0)
+		proptest.True(t, "untouched Empty", l.Empty())
+		proptest.Equal(t, "untouched String", l.String(), "[]")
+		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(l.All()), nil)
+		proptest.Panics(t, "untouched Get(0)", func() { l.Get(0) })
+		proptest.Panics(t, "untouched Peek", func() { l.Peek() })
+		proptest.Panics(t, "untouched Pop", func() { l.Pop() })
+		l.Clear()
+
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
 		l.AddAll(slices.Values(xs))
 		proptest.SliceEqual(t, "All", proptest.CollectSeq(l.All()), xs)
-	})
 
-	proptest.Check(t, "Options/Negative_capacity_panics", func(t *rapid.T) {
 		neg := rapid.IntRange(-1000, -1).Draw(t, "neg")
+		pos := rapid.IntRange(0, 32).Draw(t, "pos")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New[int](WithCapacity(neg))
 		})
+		lOpt := New[int](WithCapacity(neg), WithCapacity(pos))
+		proptest.Equal(t, "last option wins", cap(lOpt.slice), pos)
 	})
 }
