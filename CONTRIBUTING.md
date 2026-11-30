@@ -111,6 +111,15 @@ shared suites in `internal/proptest`:
   every mutation.
 - Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification.
 - Keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
+- Run extended stress checks locally or replay a counterexample seed reported by the nightly workflow:
+
+```bash
+# Run extended checks and deeper state-machine trajectories on a package
+go test -race -shuffle=on -count=1 -run '_Properties' ./treemap -rapid.checks=50000 -rapid.steps=100 -rapid.shrinktime=2m
+
+# Replay a specific failing seed or failfile on a single package
+go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
+```
 
 ### Benchmarking and performance regression verification
 
