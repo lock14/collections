@@ -187,3 +187,106 @@ func TestArrayDeque_Properties(t *testing.T) {
 		proptest.Equal(t, "last option wins cap", len(d.slice), pos)
 	})
 }
+
+func TestArrayDeque_Complexity(t *testing.T) {
+	const n = 100_000
+	d := New[int](WithCapacity(n + 16))
+	for i := range n {
+		d.AddBack(i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink = d.PeekFront() })
+	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink = d.PeekBack() })
+	proptest.AssertZeroAllocs(t, "Size_and_Empty", func() { sink = d.Size(); sinkBool = d.Empty() })
+	proptest.AssertZeroAllocs(t, "Preallocated_AddBack_RemoveFront", func() {
+		d.AddBack(42)
+		sink = d.RemoveFront()
+	})
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range d.All() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+		for v := range d.Backward() {
+			sink = v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+
+	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
+		g := New[int]()
+		for i := range n {
+			g.AddBack(i)
+		}
+	})
+}
+
+func TestArrayDeque_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "AddBack_RemoveFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		d := New[int](WithCapacity(n * 2))
+		for i := range n {
+			d.AddBack(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				d.AddBack(i)
+				sink = d.RemoveFront()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "PeekFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		d := New[int](WithCapacity(n))
+		for i := range n {
+			d.AddBack(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sink = d.PeekFront()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		d := New[int](WithCapacity(n))
+		for i := range n {
+			d.AddBack(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range d.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+
+	// Clear zeroes only active elements (size=3), not unused capacity (n).
+	proptest.AssertBigOBatch(t, "Clear_SparseHighCapacity", proptest.BigO1, proptest.StandardSizes, 32, func(n, batch int) func() {
+		deques := make([]*ArrayDeque[*int], batch)
+		val := 7
+		for i := range deques {
+			dq := New[*int](WithCapacity(n))
+			dq.AddBack(&val)
+			dq.AddBack(&val)
+			dq.AddBack(&val)
+			deques[i] = dq
+		}
+		return func() {
+			for _, dq := range deques {
+				dq.Clear()
+			}
+		}
+	})
+	_ = sink
+}

@@ -12,14 +12,17 @@
 //
 // Let w = maxBit/64 + 1 be the number of active 64-bit words:
 //
-//   - SetBit, ClearBit, GetBit, Add, RemoveElement, Contains: O(1)
-//   - Empty, Length, Capacity: O(1)
+//   - SetBit, Add: O(1) within capacity; O(bit/64) when growing capacity
+//   - ClearBit, RemoveElement: O(1), or O(w) when clearing the highest set bit
+//   - GetBit, Contains, Last, Empty, Length, Capacity: O(1)
 //   - Size: O(1) when cached; O(w) on the first call after Flip, FlipRange,
 //     RemoveAll, or RetainAll
-//   - First, Last, PollFirst, PollLast, Lower, Floor, Ceiling, Higher: O(w)
-//     worst case
-//   - Flip, FlipRange, Clear, RemoveAll, RetainAll, ContainsAll, All, Backward:
-//     O(w)
+//   - First, PollFirst, PollLast, Lower, Floor, Ceiling, Higher: O(w) worst
+//     case
+//   - FlipRange, Clear, All, Backward: O(w)
+//   - Flip: O(Capacity/64)
+//   - RemoveAll, RetainAll, ContainsAll: O(w) when given a *BitSet; O(m) or
+//     O(w + n) for general collections of size m
 //
 // # Construction and behavior
 //
@@ -113,7 +116,7 @@ func FromBytes(data []byte) *BitSet {
 		s.bits[k] = word
 		k++
 	}
-	s.maxWordInUse = s.lastNonZeroWord() + 1
+	s.maxWordInUse = s.lastNonZeroWordFrom(len(s.bits)-1) + 1
 	s.recomputeSize()
 	return s
 }
@@ -147,7 +150,7 @@ func (s *BitSet) ClearBit(bit int) {
 		}
 		s.bits[index] &= ^(1 << shift)
 		if index == s.maxWordInUse-1 && s.bits[index] == 0 {
-			s.maxWordInUse = s.lastNonZeroWord() + 1
+			s.maxWordInUse = s.lastNonZeroWordFrom(index-1) + 1
 			if s.maxWordInUse == 0 {
 				s.size = 0
 			}
@@ -160,7 +163,7 @@ func (s *BitSet) Flip() {
 	for i := 0; i < len(s.bits); i++ {
 		s.bits[i] = ^s.bits[i]
 	}
-	s.invalidateSize()
+	s.invalidateSizeFrom(len(s.bits) - 1)
 }
 
 // FlipRange sets each bit in the half-open range [start, end) to the complement of its current value.
@@ -188,7 +191,7 @@ func (s *BitSet) FlipRange(start, end int) {
 		}
 		s.bits[lastIndex] ^= lastMask
 	}
-	s.invalidateSize()
+	s.invalidateSizeFrom(max(s.maxWordInUse-1, lastIndex))
 }
 
 // Add inserts the specified non-negative integer into the set.
@@ -223,7 +226,7 @@ func (s *BitSet) RemoveAll(col collections.Collection[int]) {
 		for i := 0; i < s.maxWordInUse && i < other.maxWordInUse; i++ {
 			s.bits[i] &= ^other.bits[i]
 		}
-		s.invalidateSize()
+		s.invalidateSizeFrom(s.maxWordInUse - 1)
 		return
 	}
 	for v := range col.All() {
@@ -241,7 +244,7 @@ func (s *BitSet) RetainAll(col collections.Collection[int]) {
 				s.bits[i] = 0
 			}
 		}
-		s.invalidateSize()
+		s.invalidateSizeFrom(min(s.maxWordInUse, other.maxWordInUse) - 1)
 		return
 	}
 	if set, ok := col.(collections.Set[int]); ok {
@@ -253,7 +256,7 @@ func (s *BitSet) RetainAll(col collections.Collection[int]) {
 		return
 	}
 
-	temp := New(WithCapacity(s.Capacity()))
+	temp := New(WithCapacity(s.maxWordInUse * wordSize))
 	for v := range col.All() {
 		if s.Contains(v) {
 			temp.SetBit(v)
@@ -288,7 +291,7 @@ func (s *BitSet) PollLast() int {
 
 // Clear sets all bits in the set to false while retaining allocated capacity.
 func (s *BitSet) Clear() {
-	clear(s.bits)
+	clear(s.bits[:s.maxWordInUse])
 	s.maxWordInUse = 0
 	s.size = 0
 }
@@ -646,8 +649,8 @@ func (s *BitSet) ensureSize(index int) {
 	}
 }
 
-func (s *BitSet) lastNonZeroWord() int {
-	for i := len(s.bits) - 1; i >= 0; i-- {
+func (s *BitSet) lastNonZeroWordFrom(top int) int {
+	for i := min(top, len(s.bits)-1); i >= 0; i-- {
 		if s.bits[i] != 0 {
 			return i
 		}
@@ -655,8 +658,8 @@ func (s *BitSet) lastNonZeroWord() int {
 	return -1
 }
 
-func (s *BitSet) invalidateSize() {
-	s.maxWordInUse = s.lastNonZeroWord() + 1
+func (s *BitSet) invalidateSizeFrom(top int) {
+	s.maxWordInUse = s.lastNonZeroWordFrom(top) + 1
 	if s.maxWordInUse == 0 {
 		s.size = 0
 	} else {

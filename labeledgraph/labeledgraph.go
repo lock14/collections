@@ -8,10 +8,9 @@
 //
 // # Complexity
 //
-//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge: average
-//     O(1)
-//   - Label, SetLabel, Degree, InDegree, OutDegree, Order, Size, Directed,
-//     Clear: O(1)
+//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge, Label,
+//     SetLabel, Degree, InDegree, OutDegree: average O(1)
+//   - Order, Size, Directed, Clear: O(1)
 //   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges:
 //     O(deg(v))
 //   - Vertices, Edges, Clone, Equal: O(V + E)
@@ -190,7 +189,7 @@ func (g *LabeledGraph[V, L]) SetLabel(u, v V, label L) {
 
 // Clear removes all vertices and edges from the graph.
 func (g *LabeledGraph[V, L]) Clear() {
-	clear(g.nodes)
+	g.nodes = make(map[V]edges[V, L])
 	g.edgeCount = 0
 	g.nextID = 0
 }

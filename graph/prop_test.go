@@ -420,3 +420,89 @@ func TestGraph_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestGraph_Complexity(t *testing.T) {
+	dg := New[int](WithDirected(), WithCapacity(512))
+	ug := New[int](WithCapacity(512))
+	for i := range 512 {
+		dg.AddEdge(i, (i+1)%512)
+		ug.AddEdge(i, (i+1)%512)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Contains_and_Degrees", func() {
+		sinkBool = dg.ContainsVertex(10) && dg.ContainsEdge(10, 11)
+		deg, _ := dg.Degree(10)
+		inD, _ := dg.InDegree(10)
+		outD, _ := dg.OutDegree(10)
+		sink = deg + inD + outD
+	})
+	proptest.AssertZeroAllocsIter(t, "Undirected_Edges_and_Neighbors", func() {
+		sum := 0
+		for v := range ug.Neighbors(10) {
+			sum += v
+		}
+		for u, v := range ug.Edges() {
+			sum += u + v
+			break
+		}
+		sink = sum
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestGraph_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+
+	proptest.AssertBigO(t, "ContainsEdge_Deg4", proptest.BigO1, proptest.GraphSizes, func(n int) func(int) {
+		g := New[int](WithDirected(), WithCapacity(n))
+		for i := range n {
+			g.AddEdge(i, (i+1)%n)
+			g.AddEdge(i, (i+2)%n)
+		}
+		return func(iters int) {
+			for i := range iters {
+				u := i % n
+				sinkBool = g.ContainsEdge(u, (u+1)%n)
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		graphs := make([]*Graph[int], batch)
+		for b := range graphs {
+			g := New[int](WithCapacity(n))
+			for i := range n {
+				g.AddEdge(i, (i+1)%n)
+			}
+			graphs[b] = g
+		}
+		return func() {
+			for _, g := range graphs {
+				g.Clear()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Edges_Undirected", proptest.BigON, proptest.GraphSizes, func(n int) func(int) {
+		g := New[int](WithCapacity(n))
+		for i := range n {
+			g.AddEdge(i, (i+1)%n)
+			g.AddEdge(i, (i+2)%n)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for u, v := range g.Edges() {
+					sum += u + v
+				}
+				sink = sum
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

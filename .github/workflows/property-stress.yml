@@ -153,12 +153,75 @@ jobs:
           if-no-files-found: ignore
           retention-days: 30
 
+  empirical-complexity:
+    name: Empirical Big-O Complexity
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+
+      - name: Run multi-scale Big-O curve fits
+        env:
+          RUN_EMPIRICAL_COMPLEXITY: '1'
+        run: |
+          LOG_FILE="${RUNNER_TEMP}/empirical-complexity.log"
+          EXCERPT_DIR="${RUNNER_TEMP}/excerpt"
+          mkdir -p "$EXCERPT_DIR"
+
+          set +e
+          go test -v -count=1 -timeout=20m -run 'Test.*_EmpiricalComplexity$' ./... 2>&1 | tee "$LOG_FILE"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          {
+            echo "## Empirical Big-O complexity check"
+            echo ""
+            echo "- **Commit**: \`$GITHUB_SHA\`"
+            if [ "$EXIT_CODE" -eq 0 ]; then
+              echo "- **Status**: Passed"
+            else
+              echo "- **Status**: Failed (exit code \`$EXIT_CODE\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            EXCERPT=$(grep -E '(--- FAIL:|FAIL[[:space:]]|\[BigO\]|exceeded )' "$LOG_FILE" | tail -n 50 || true)
+            if [ -z "$EXCERPT" ]; then
+              EXCERPT=$(tail -n 50 "$LOG_FILE")
+            fi
+            {
+              echo "### Empirical Big-O complexity"
+              echo ""
+              echo '```text'
+              echo "$EXCERPT"
+              echo '```'
+            } > "${EXCERPT_DIR}/empirical-complexity.md"
+          fi
+
+          exit "$EXIT_CODE"
+
+      - name: Upload empirical failure excerpt
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapid-failure-excerpt-empirical-complexity-${{ github.run_id }}
+          path: ${{ runner.temp }}/excerpt/empirical-complexity.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   report-failure:
     name: Report Failure Issue
     needs:
       - discover-packages
       - property-stress
-    if: always() && (needs.discover-packages.result == 'failure' || needs.property-stress.result == 'failure') && github.repository == 'lock14/collections'
+      - empirical-complexity
+    if: always() && (needs.discover-packages.result == 'failure' || needs.property-stress.result == 'failure' || needs.empirical-complexity.result == 'failure') && github.repository == 'lock14/collections'
     runs-on: ubuntu-latest
     permissions:
       contents: read

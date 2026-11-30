@@ -270,3 +270,80 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestLinkedHashSet_Complexity(t *testing.T) {
+	s := New[int](WithCapacity(1_000), WithAccessOrder())
+	other := New[int](WithCapacity(1_000))
+	for i := range 1_000 {
+		s.Add(i)
+		other.Add(i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Contains_AccessOrder", func() { sinkBool = s.Contains(500) })
+	proptest.AssertZeroAllocs(t, "First_and_Last", func() { sink = s.First() + s.Last() })
+	proptest.AssertZeroAllocs(t, "RetainAll_Set", func() { s.RetainAll(other) })
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range s.All() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+		for v := range s.Backward() {
+			sink = v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestLinkedHashSet_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertBigO(t, "Contains", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkBool = s.Contains(i % n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Add_RemoveElement", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n + 16))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := i % n
+				s.RemoveElement(k)
+				s.Add(k)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range s.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

@@ -7,9 +7,9 @@
 //
 // # Complexity
 //
-//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge: average
-//     O(1)
-//   - Degree, InDegree, OutDegree, Order, Size, Directed, Clear: O(1)
+//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge, Degree,
+//     InDegree, OutDegree: average O(1)
+//   - Order, Size, Directed, Clear: O(1)
 //   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges:
 //     O(deg(v))
 //   - Vertices, Edges, Clone, Equal: O(V + E)

@@ -201,7 +201,14 @@ func (d *ArrayDeque[T]) Pop() T {
 
 // Clear removes all elements from this deque and releases backing memory for garbage collection.
 func (d *ArrayDeque[T]) Clear() {
-	clear(d.slice)
+	if d.size > 0 {
+		if d.front < d.back {
+			clear(d.slice[d.front:d.back])
+		} else {
+			clear(d.slice[d.front:])
+			clear(d.slice[:d.back])
+		}
+	}
 	d.slice = nil
 	d.front = 0
 	d.back = 0

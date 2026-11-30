@@ -136,6 +136,17 @@ go install filippo.io/mostly-harmless/benchdiff@latest
 benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=6 ./...
 ```
 
+- Verify deterministic operation and allocation bounds, or run multi-scale empirical Big-O curve fits across all
+  packages:
+
+```bash
+# Run deterministic comparator, active-word, and allocation ceiling checks
+go test -race -v -run 'Test.*_Complexity$' ./...
+
+# Run multi-scale empirical Big-O curve fitting (without -race)
+RUN_EMPIRICAL_COMPLEXITY=1 go test -v -count=1 -run 'Test.*_EmpiricalComplexity$' ./...
+```
+
 ### Runnable examples
 
 Write consumer examples in `example_test.go` (`package <pkg>_test`) following these guidelines:

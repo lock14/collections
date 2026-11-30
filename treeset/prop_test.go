@@ -224,3 +224,87 @@ func TestTreeSet_Properties(t *testing.T) {
 		proptest.SliceEqual(t, "WithComparator overrides NewOrdered", proptest.CollectSeq(s.All()), []int{2, 1})
 	})
 }
+
+func TestTreeSet_Complexity(t *testing.T) {
+	const n = 100_000
+	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
+	s := New[int](WithComparator[int](cmpFn))
+	for i := range n {
+		s.Add(i * 2)
+	}
+
+	*calls = 0
+	_ = s.Contains(n - 2)
+	proptest.AssertMaxCalls(t, "Contains_100k", *calls, 35)
+
+	*calls = 0
+	for range s.Between(40_000, 40_040) {
+	}
+	proptest.AssertMaxCalls(t, "Between_k20_of_100k", *calls, 80)
+
+	// Verify AddAll performs a single B-tree pass per item (matching loop Add)
+	// rather than double-searching via Contains + Add.
+	cmp1, calls1 := proptest.CountingComparator(cmp.Compare[int])
+	cmp2, calls2 := proptest.CountingComparator(cmp.Compare[int])
+	s1 := New[int](WithComparator[int](cmp1))
+	s2 := New[int](WithComparator[int](cmp2))
+	batch := make([]int, 1_000)
+	for i := range batch {
+		batch[i] = i * 3
+	}
+	s1.AddAll(slices.Values(batch))
+	for _, v := range batch {
+		s2.Add(v)
+	}
+	if *calls1 != *calls2 {
+		t.Fatalf("AddAll comparisons (%d) != loop Add comparisons (%d)", *calls1, *calls2)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Contains", func() { sinkBool = s.Contains(1024) })
+	proptest.AssertZeroAllocs(t, "First_and_Last", func() { sink = s.First() + s.Last() })
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range s.All() {
+			sink = v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestTreeSet_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sinkBool bool
+	var sink int
+	proptest.AssertBigO(t, "Contains", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		s := NewOrdered[int]()
+		for i := range n {
+			s.Add(i * 2)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkBool = s.Contains((i % n) * 2)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Between_Window20", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		s := NewOrdered[int]()
+		for i := range n {
+			s.Add(i)
+		}
+		mid := n / 2
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range s.Between(mid, mid+20) {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

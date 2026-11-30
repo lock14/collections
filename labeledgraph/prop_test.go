@@ -510,3 +510,137 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestLabeledGraph_Complexity(t *testing.T) {
+	dg := New[int, int](WithDirected(), WithCapacity(512))
+	ug := New[int, int](WithCapacity(512))
+	for i := range 512 {
+		dg.AddEdge(i, (i+1)%512, i)
+		dg.AddEdge(i, (i+7)%512, i)
+		ug.AddEdge(i, (i+1)%512, i)
+		ug.AddEdge(i, (i+7)%512, i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Contains_Label_and_Degrees", func() {
+		sinkBool = dg.ContainsVertex(10) && dg.ContainsEdge(10, 11)
+		lbl, _ := dg.Label(10, 11)
+		deg, _ := dg.Degree(10)
+		inD, _ := dg.InDegree(10)
+		outD, _ := dg.OutDegree(10)
+		sink = lbl + deg + inD + outD
+	})
+	proptest.AssertZeroAllocsIter(t, "Neighbors_Successors_Predecessors", func() {
+		sum := 0
+		for v := range dg.Neighbors(10) {
+			sum += v
+		}
+		for v := range dg.Successors(10) {
+			sum += v
+		}
+		for v := range dg.Predecessors(10) {
+			sum += v
+		}
+		sink = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Directed_Edges_and_IncidentEdges", func() {
+		sum := 0
+		for u, v := range dg.Edges() {
+			sum += u + v
+			break
+		}
+		for u, v := range dg.IncidentEdges(10) {
+			sum += u + v
+		}
+		sink = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Undirected_Edges_and_IncidentEdges", func() {
+		sum := 0
+		for u, v := range ug.Edges() {
+			sum += u + v
+			break
+		}
+		for u, v := range ug.IncidentEdges(10) {
+			sum += u + v
+		}
+		sink = sum
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestLabeledGraph_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+
+	// Bounded out-degree (d=4): lookups and neighbors stay O(1) in V.
+	proptest.AssertBigO(t, "ContainsEdge_and_Neighbors_Deg4", proptest.BigO1, proptest.GraphSizes, func(n int) func(int) {
+		g := New[int, int](WithDirected(), WithCapacity(n))
+		for i := range n {
+			g.AddEdge(i, (i+1)%n, i)
+			g.AddEdge(i, (i+2)%n, i)
+			g.AddEdge(i, (i+3)%n, i)
+			g.AddEdge(i, (i+4)%n, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				u := i % n
+				sinkBool = g.ContainsEdge(u, (u+1)%n)
+				sum := 0
+				for v := range g.Successors(u) {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "RemoveVertex_BoundedDeg4", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		g := New[int, int](WithDirected(), WithCapacity(n+batch))
+		for i := range n + batch {
+			g.AddEdge(i, (i+1)%(n+batch), i)
+			g.AddEdge(i, (i+2)%(n+batch), i)
+		}
+		return func() {
+			for b := range batch {
+				g.RemoveVertex(b)
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		graphs := make([]*LabeledGraph[int, int], batch)
+		for b := range graphs {
+			g := New[int, int](WithCapacity(n))
+			for i := range n {
+				g.AddEdge(i, (i+1)%n, i)
+			}
+			graphs[b] = g
+		}
+		return func() {
+			for _, g := range graphs {
+				g.Clear()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Edges_Undirected_Deg4", proptest.BigON, proptest.GraphSizes, func(n int) func(int) {
+		g := New[int, int](WithCapacity(n))
+		for i := range n {
+			g.AddEdge(i, (i+1)%n, i)
+			g.AddEdge(i, (i+2)%n, i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for u, v := range g.Edges() {
+					sum += u + v
+				}
+				sink = sum
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

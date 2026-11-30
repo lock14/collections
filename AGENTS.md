@@ -13,13 +13,15 @@ This file defines architecture invariants, package layout, coding standards, and
   receivers).
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources or doing extra work, and minimize allocations in `for ... range` loops.
+  leaking resources or doing extra work, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`).
+  Update `iterDepth` guards explicitly rather than with `defer` inside `iter` closures so loops retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
   Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
   allocations (`0 B/op` and `0 allocs/op` in benchmarks).
-- **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing). Support explicit
-  capacity configuration through functional options (`Option` and `WithCapacity`) where applicable.
+- **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
+  explicit capacity configuration (`Option` and `WithCapacity`). Scope `Clear` and bulk or word scans to active elements
+  (`size` or `maxWordInUse`) rather than unused capacity, and keep `# Complexity` doc bounds synchronized with code.
 - **No unsupported operation panics**: Follow the Interface Segregation Principle. Never declare or embed methods that
   compile but panic at runtime because a type doesn't support them (such as `AddFirst` or `PutFirst` on sorted
   collections).
@@ -85,13 +87,16 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   `for _, tc := range cases`, rebind `tc := tc`, and run `t.Run(tc.name, ...)`. Call `t.Parallel()` with independent
   collection instances where appropriate. Stress or randomized tests may use procedural loops when tables are
   impractical.
-- **Property-based tests** (`prop_test.go`): Place white-box `pgregory.net/rapid` suites in `package <pkg>` using
-  `internal/proptest` contract suites and `CheckInternal` hooks to verify both algebraic laws and internal structural
-  invariants. Never share a single `*rapid.Generator` across parallel subtests.
+- **Property and complexity tests** (`prop_test.go`): Place white-box suites in `package <pkg>` with three entry points:
+  `Test<Type>_Properties` (`t.Parallel()`, `internal/proptest` contracts, `CheckInternal` invariants, and differential
+  isomorphisms), sequential `Test<Type>_Complexity` (for `testing.AllocsPerRun` and deterministic step ceilings), and
+  `Test<Type>_EmpiricalComplexity` (`proptest.SkipUnlessEmpirical` multi-scale `AssertBigO` curve fits). Never share a
+  single `*rapid.Generator` across parallel subtests.
 - **Benchmarks** (`bench_test.go`): Place black-box benchmarks in `package <pkg>_test` named
   `func Benchmark<Type>_<Method>(b *testing.B)`. Always call `b.ReportAllocs()` and isolate setup with `b.ResetTimer()`,
-  `b.StopTimer()`, and `b.StartTimer()`. Measure steady-state mutators with balanced add and remove pairs, require
-  `0 B/op` and `0 allocs/op` on read paths, and benchmark `WithCapacity` preallocation.
+  amortizing `b.StopTimer()` and `b.StartTimer()` across batches rather than per `b.N` iteration on fast operations.
+  Measure steady-state mutators with balanced add and remove pairs, require `0 B/op` and `0 allocs/op` on read paths,
+  and benchmark `WithCapacity` preallocation.
 - **Runnable examples** (`example_test.go`): Showcase idiomatic usage in `package <pkg>_test` using standard
   constructors and direct `for ... range` loops over `iter.Seq` or `iter.Seq2` without `slices.Collect` or sorting
   workarounds. End deterministic examples with `// Output:` and unordered collections (`hashmap`, `hashset`, `graph`,
@@ -107,7 +112,9 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 - **Synchronization**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt` together
   when public APIs or package layouts change.
 - **Pull request discipline**: Keep PR descriptions accurate across all features, constructors, APIs, benchmarks, and CI
-  changes. Proactively update PR descriptions with `gh pr edit` after follow-up commits.
+  changes. When a summary group covers multiple packages or distinct changes, list each item on its own sub-bullet
+  rather than packing them into one paragraph, and proactively update descriptions with `gh pr edit` after follow-up
+  commits.
 - **Continuous learning**: Whenever the user corrects an architectural decision, style rule, testing pattern, or
   repository convention, codify the rule in `AGENTS.md` so future sessions follow it automatically.
 

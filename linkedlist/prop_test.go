@@ -277,3 +277,92 @@ func TestLinkedList_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestLinkedList_Complexity(t *testing.T) {
+	const n = 10_000
+	l := New[int]()
+	for i := range n {
+		l.AddBack(i)
+	}
+
+	var sink int
+	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink = l.PeekFront() })
+	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink = l.PeekBack() })
+	proptest.AssertZeroAllocs(t, "Get_Ends", func() { sink = l.Get(0) + l.Get(n-1) })
+	proptest.AssertZeroAllocs(t, "Set_Front", func() { l.Set(0, 7) })
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range l.All() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+		for v := range l.Backward() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertMaxAllocs(t, "AddBack_SingleNodeAlloc", 1, func() {
+		l.AddBack(1)
+		sink = l.RemoveBack()
+	})
+	_ = sink
+}
+
+func TestLinkedList_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Get_Front", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		l := New[int]()
+		for i := range n {
+			l.AddBack(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sink = l.Get(0)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Get_Back", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		l := New[int]()
+		for i := range n {
+			l.AddBack(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sink = l.Get(n - 1)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Get_Middle", proptest.BigON, []int{256, 1024, 4096, 16384}, func(n int) func(int) {
+		l := New[int]()
+		for i := range n {
+			l.AddBack(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sink = l.Get(n / 2)
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, []int{256, 1024, 4096, 16384}, 32, func(n, batch int) func() {
+		lists := make([]*LinkedList[int], batch)
+		for b := range lists {
+			ll := New[int]()
+			for i := range n {
+				ll.AddBack(i)
+			}
+			lists[b] = ll
+		}
+		return func() {
+			for _, ll := range lists {
+				ll.Clear()
+			}
+		}
+	})
+	_ = sink
+}

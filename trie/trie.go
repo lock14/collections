@@ -19,13 +19,14 @@
 //
 // # Complexity
 //
-// Let m be the length of the key or prefix and s be the number of nodes in the
-// matched subtree:
+// Let m be the length of the key or prefix, s be the number of nodes in the
+// matched subtree, and L be the total length of yielded keys:
 //
-//   - Get, Put, Remove, ContainsKey, Add, Contains: O(m)
-//   - LongestPrefixOf, ShortestPrefixOf, PrefixesOf: O(m)
-//   - HasPrefix, KeysWithPrefix, ValuesWithPrefix, EntriesWithPrefix,
-//     ElementsWithPrefix, RemovePrefix: O(m + s)
+//   - Get, Put, Remove, ContainsKey, Add, Contains, HasPrefix: O(m)
+//   - LongestPrefixOf, ShortestPrefixOf: O(m)
+//   - PrefixesOf: O(m) for string tries; O(m + L) for slice tries
+//   - ValuesWithPrefix, RemovePrefix: O(m + s)
+//   - KeysWithPrefix, EntriesWithPrefix, ElementsWithPrefix: O(m + s + L)
 //   - Size, Empty, Clear: O(1)
 //
 // # Concurrency
