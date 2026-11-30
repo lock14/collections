@@ -63,27 +63,27 @@ traversal:
 
 ## Package reference
 
-The root `collections` package defines composable read-only and mutable interfaces across sequence, set, and map
-families (including sequenced, sorted, and navigable extensions). Concrete implementations live in dedicated
-subpackages:
+The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines composable read-only and
+mutable interfaces across sequence, set, and map families (including sequenced, sorted, and navigable extensions).
+Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
-| `arraydeque` | Queue and deque | `ArrayDeque[T]` | Double-ended queue backed by a dynamic ring buffer |
-| `arraylist` | List and stack | `SliceWrapper[T]` | Slice-backed list and stack wrapper (`New` and `Wrap`) |
-| `bitset` | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` |
-| `comparator` | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
-| `graph` | Graph | `Graph[V]` | Directed and undirected graphs without edge labels (`WithDirected`) |
-| `hashmap` | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
-| `hashset` | Set | `HashSet[T]` | Hash-backed unique element set |
-| `heap` | Priority queue | `Heap[T]` | Binary heap supporting `Min`, `Max`, `NewOrdered`, and custom comparators |
-| `labeledgraph` | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`WithDirected`) |
-| `linkedhashmap` | Map | `LinkedHashMap[K, V]` | Hash map preserving insertion or access order with optional bounded eviction |
-| `linkedhashset` | Set | `LinkedHashSet[T]` | Hash set preserving insertion or access order with optional bounded eviction |
-| `linkedlist` | List and deque | `LinkedList[T]` | Doubly linked list implementing `MutableList` and `MutableDeque` |
-| `treemap` | Sorted map | `TreeMap[K, V]` | Sorted map backed by a B-tree (`WithDegree`) implementing `MutableNavigableMap` |
-| `treeset` | Sorted set | `TreeSet[T]` | Sorted set backed by a B-tree (`WithDegree`) implementing `MutableNavigableSet` |
-| `trie` | Prefix tree | `Map[K, V]`, `Set[K]` | Prefix maps and sets for `string` and generic `[]E` slice keys |
+| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Queue and deque | `ArrayDeque[T]` | Double-ended queue backed by a dynamic ring buffer |
+| [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List and stack | `SliceWrapper[T]` | Slice-backed list and stack wrapper (`New` and `Wrap`) |
+| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` |
+| [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
+| [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Graph[V]` | Directed and undirected graphs without edge labels (`WithDirected`) |
+| [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
+| [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set |
+| [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap supporting `Min`, `Max`, `NewOrdered`, and custom comparators |
+| [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`WithDirected`) |
+| [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Hash map preserving insertion or access order with optional bounded eviction |
+| [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Hash set preserving insertion or access order with optional bounded eviction |
+| [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `MutableList` and `MutableDeque` |
+| [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | Sorted map backed by a B-tree (`WithDegree`) implementing `MutableNavigableMap` |
+| [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | Sorted set backed by a B-tree (`WithDegree`) implementing `MutableNavigableSet` |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `Map[K, V]`, `Set[K]` | Prefix maps and sets for `string` and generic `[]E` slice keys |
 
 ## Runtime behavior and concurrency
 

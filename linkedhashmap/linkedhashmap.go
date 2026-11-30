@@ -1,4 +1,31 @@
-// Package linkedhashmap provides a hash map that preserves insertion or access order.
+// Package linkedhashmap provides a generic hash map that preserves insertion or access order.
+//
+// [LinkedHashMap] implements [collections.MutableSequencedMap] and [fmt.Stringer] by pairing
+// a Go hash map with a circular doubly linked list. Choose linkedhashmap for deterministic
+// encounter-order iteration or bounded least-recently-used (LRU) caching. For unordered O(1)
+// maps with lower per-entry overhead, use package hashmap; for sorted key order, use package
+// treemap.
+//
+// # Complexity
+//
+//   - Get, Put, PutFirst, PutLast, Remove, ContainsKey: average O(1)
+//   - First, Last, PollFirst, PollLast, Size, Empty, Clear: O(1)
+//   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
+//
+// # Construction and behavior
+//
+// Construct a map with [New]. By default, entries remain in [InsertionOrder] with unbounded
+// size. Configure [WithAccessOrder] to move accessed or updated entries to the back,
+// [WithMaxElements] to evict the front entry whenever insertions exceed the limit, and
+// [WithCapacity] to preallocate the hash table.
+//
+// [New] panics if capacity is negative or maxElements is less than 1. [LinkedHashMap.First],
+// [LinkedHashMap.Last], [LinkedHashMap.PollFirst], and [LinkedHashMap.PollLast] panic when
+// the map is empty. Do not use a zero-value [LinkedHashMap] directly.
+//
+// # Concurrency
+//
+// [LinkedHashMap] is not safe for concurrent use without external synchronization.
 package linkedhashmap
 
 import (

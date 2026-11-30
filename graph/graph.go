@@ -1,4 +1,28 @@
-// Package graph provides generic directed and undirected graph data structures.
+// Package graph provides generic unlabeled directed and undirected graphs.
+//
+// [Graph] implements [fmt.Stringer] and delegates storage to [labeledgraph.LabeledGraph] with
+// zero-sized edge labels. Choose graph when edges represent connectivity without weights or
+// metadata. When edges carry weights or labels, use package labeledgraph.
+//
+// # Complexity
+//
+//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge: average O(1)
+//   - Degree, InDegree, OutDegree, Order, Size, Directed, Clear: O(1)
+//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges: O(deg(v))
+//   - Vertices, Edges, Clone, Equal: O(V + E)
+//
+// # Construction and behavior
+//
+// Construct an undirected graph with [New], or pass [WithDirected] for a directed graph and
+// [WithCapacity] to preallocate vertex storage. [Graph.AddEdge] inserts missing endpoints
+// automatically. On undirected graphs, [Graph.Edges] yields each non-loop edge in both
+// directions while [Graph.Size] counts each edge once and [Graph.String] deduplicates edges.
+//
+// [New] panics if capacity is negative. Do not use a zero-value [Graph] directly.
+//
+// # Concurrency
+//
+// [Graph] is not safe for concurrent use without external synchronization.
 package graph
 
 import (

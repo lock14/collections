@@ -71,7 +71,9 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (such as `max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names like `maxElements`, `capacity`, `cmpFunc`, or `limit`.
 - **Doc comments and formatting**: Write complete Go doc comments starting with the symbol name for all exported
-  symbols in accordance with Go and Revive rules. Run `gofmt -s -w .` after every edit.
+  symbols in accordance with Go and Revive rules. Document package purpose, complexity, construction and panic behavior,
+  and concurrency at the top of `<pkg>.go` using Go 1.19+ `# Heading` sections rather than adding per-package
+  `README.md` or `doc.go` files. Run `gofmt -s -w .` after every edit.
 
 ## Testing, benchmarking, and examples
 

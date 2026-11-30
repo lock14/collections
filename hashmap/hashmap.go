@@ -1,4 +1,28 @@
-// Package hashmap provides a wrapper around Go's built-in map implementing MutableMap.
+// Package hashmap provides a generic hash map wrapping Go's built-in map.
+//
+// [HashMap] implements [collections.MutableMap] and [fmt.Stringer]. Choose hashmap for
+// average O(1) lookups and updates when iteration order does not matter. For insertion or
+// least-recently-used ordering, use package linkedhashmap; for sorted keys and range queries,
+// use package treemap.
+//
+// # Complexity
+//
+//   - Get, Put, Remove, ContainsKey: average O(1)
+//   - Size, Empty, Clear: O(1)
+//   - All, Keys, Values: O(n) in unspecified Go map iteration order
+//
+// # Construction and behavior
+//
+// Construct an empty map with [New] and optional [WithCapacity], or wrap an existing built-in
+// map in place with [Wrap] (mutations alias the provided map; passing nil allocates a fresh
+// map). [HashMap.Get] returns (zero, false) for absent keys, and [HashMap.Remove] acts as a
+// silent no-op when a key is absent.
+//
+// [New] panics if capacity is negative. Do not write to a zero-value [HashMap].
+//
+// # Concurrency
+//
+// [HashMap] is not safe for concurrent use without external synchronization.
 package hashmap
 
 import (

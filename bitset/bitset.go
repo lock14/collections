@@ -1,4 +1,35 @@
-// Package bitset provides a vector of bits that grows as needed.
+// Package bitset provides a compact, dynamically growing set of non-negative integers backed by
+// 64-bit words.
+//
+// [BitSet] implements [collections.MutableNavigableSet] (for int elements) and [fmt.Stringer].
+// Choose bitset for dense non-negative integer domains, bitwise bulk operations ([BitSet.Flip],
+// [BitSet.FlipRange], [BitSet.RemoveAll], [BitSet.RetainAll]), or compact serialization via
+// [FromBytes] and [BitSet.ToBytes]. For sparse or arbitrary integer sets, prefer package
+// hashset or package treeset.
+//
+// # Complexity
+//
+// Let w = maxBit/64 + 1 be the number of active 64-bit words:
+//
+//   - SetBit, ClearBit, GetBit, Add, RemoveElement, Contains: O(1)
+//   - Empty, Length, Capacity: O(1)
+//   - Size: O(1) when cached; O(w) on the first call after Flip, FlipRange, RemoveAll, or RetainAll
+//   - First, Last, PollFirst, PollLast, Lower, Floor, Ceiling, Higher: O(w) worst case
+//   - Flip, FlipRange, Clear, RemoveAll, RetainAll, ContainsAll, All, Backward: O(w)
+//
+// # Construction and behavior
+//
+// Construct a set with [New] and optional [WithCapacity] (default [DefaultCapacity] bits), or
+// decode little-endian bytes with [FromBytes]. The zero value of [BitSet] is an empty set ready
+// to use.
+//
+// [New] panics if capacity is negative. Bit operations panic on negative indices, and
+// [BitSet.FlipRange] panics if end is less than start. [BitSet.Remove], [BitSet.First],
+// [BitSet.Last], [BitSet.PollFirst], and [BitSet.PollLast] panic when the set is empty.
+//
+// # Concurrency
+//
+// [BitSet] is not safe for concurrent use without external synchronization.
 package bitset
 
 import (

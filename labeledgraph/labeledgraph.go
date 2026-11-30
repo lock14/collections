@@ -1,4 +1,31 @@
-// Package labeledgraph provides directed and undirected graph data structures with labeled edges.
+// Package labeledgraph provides generic directed and undirected graphs with typed edge labels.
+//
+// [LabeledGraph] stores vertices of comparable type V, edges annotated with arbitrary label
+// type L, and implements [fmt.Stringer]. Choose labeledgraph for weighted graphs, state
+// transition diagrams, or relationship graphs with edge metadata. For unlabeled connectivity
+// graphs, use package graph.
+//
+// # Complexity
+//
+//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge: average O(1)
+//   - Label, SetLabel, Degree, InDegree, OutDegree, Order, Size, Directed, Clear: O(1)
+//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges: O(deg(v))
+//   - Vertices, Edges, Clone, Equal: O(V + E)
+//
+// # Construction and behavior
+//
+// Construct an undirected graph with [New], or pass [WithDirected] for a directed graph and
+// [WithCapacity] to preallocate vertex storage. [LabeledGraph.AddEdge] inserts missing endpoints
+// and overwrites any existing label on the edge, whereas [LabeledGraph.SetLabel] is a no-op if
+// the edge does not exist. On undirected graphs, [LabeledGraph.Edges] yields each non-loop edge
+// in both directions while [LabeledGraph.Size] counts each edge once and [LabeledGraph.String]
+// deduplicates edges.
+//
+// [New] panics if capacity is negative. Do not use a zero-value [LabeledGraph] directly.
+//
+// # Concurrency
+//
+// [LabeledGraph] is not safe for concurrent use without external synchronization.
 package labeledgraph
 
 import (

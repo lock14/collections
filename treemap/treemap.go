@@ -1,4 +1,32 @@
-// Package treemap provides a sorted, navigable B-tree map implementation.
+// Package treemap provides a sorted, navigable map backed by a B-tree.
+//
+// [TreeMap] implements [collections.MutableNavigableMap] and [fmt.Stringer]. Choose treemap
+// when keys must stay sorted for half-open range scans ([TreeMap.From], [TreeMap.To],
+// [TreeMap.Between]) or proximity lookups ([TreeMap.Lower], [TreeMap.Floor], [TreeMap.Ceiling],
+// [TreeMap.Higher]). For unordered O(1) lookups, use package hashmap; for insertion or LRU
+// ordering, use package linkedhashmap.
+//
+// # Complexity
+//
+//   - Get, Put, Remove, ContainsKey: O(log n)
+//   - First, Last, PollFirst, PollLast: O(log n)
+//   - Lower, Floor, Ceiling, Higher: O(log n)
+//   - From, To, Between: O(k + log n) for k yielded entries
+//   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
+//   - Size, Empty, Clear: O(1)
+//
+// # Construction and behavior
+//
+// Construct a map with [NewOrdered] for [cmp.Ordered] keys, or with [New] and [WithComparator]
+// for custom key ordering. Tune B-tree branching with [WithDegree] (default [DefaultDegree]).
+//
+// [New] panics if degree is less than 2 or if no non-nil comparator is configured.
+// [TreeMap.First], [TreeMap.Last], [TreeMap.PollFirst], and [TreeMap.PollLast] panic when the
+// map is empty. Do not use a zero-value [TreeMap] directly.
+//
+// # Concurrency
+//
+// [TreeMap] is not safe for concurrent use without external synchronization.
 package treemap
 
 import (

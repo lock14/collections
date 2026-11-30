@@ -1,4 +1,31 @@
-// Package trie provides trie-backed map and set implementations.
+// Package trie provides prefix-tree map and set implementations for string and slice keys.
+//
+// [Map] extends [collections.MutableMap] and [Set] extends [collections.MutableSet] with prefix
+// queries (HasPrefix, KeysWithPrefix, ValuesWithPrefix, EntriesWithPrefix, ElementsWithPrefix,
+// RemovePrefix, LongestPrefixOf, ShortestPrefixOf, and PrefixesOf). Choose trie for autocomplete,
+// longest-prefix routing, or bulk prefix deletion. For general sorted range queries without
+// prefix operations, use package treemap or package treeset.
+//
+// # Variants and ordering
+//
+//   - String tries ([NewMap] and [NewSet]): Index string keys byte by byte and iterate in
+//     deterministic lexicographical byte order.
+//   - Slice tries ([NewSliceMap] and [NewSliceSet]): Index []E keys for any comparable element
+//     type E, iterate in unspecified map order, and yield cloned slices so caller mutations
+//     cannot modify internal trie state.
+//
+// # Complexity
+//
+// Let m be the length of the key or prefix and s be the number of nodes in the matched subtree:
+//
+//   - Get, Put, Remove, ContainsKey, Add, Contains: O(m)
+//   - LongestPrefixOf, ShortestPrefixOf, PrefixesOf: O(m)
+//   - HasPrefix, KeysWithPrefix, ValuesWithPrefix, EntriesWithPrefix, ElementsWithPrefix, RemovePrefix: O(m + s)
+//   - Size, Empty, Clear: O(1)
+//
+// # Concurrency
+//
+// Returned trie instances are not safe for concurrent use without external synchronization.
 package trie
 
 import (

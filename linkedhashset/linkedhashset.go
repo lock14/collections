@@ -1,4 +1,32 @@
-// Package linkedhashset provides a hash-backed set that preserves insertion or access order.
+// Package linkedhashset provides a generic hash-backed set preserving insertion or access order.
+//
+// [LinkedHashSet] implements [collections.MutableSequencedSet] and [fmt.Stringer] on top of
+// [linkedhashmap.LinkedHashMap]. Choose linkedhashset for deterministic encounter-order
+// iteration, explicit front and back placement, or bounded least-recently-used eviction. For
+// unordered sets with lower overhead, use package hashset; for sorted order, use package
+// treeset.
+//
+// # Complexity
+//
+//   - Add, AddFirst, AddLast, Remove, RemoveElement, Contains: average O(1)
+//   - First, Last, PollFirst, PollLast, Size, Empty, Clear: O(1)
+//   - All, Backward: O(n)
+//   - AddAll, ContainsAll, RemoveAll, RetainAll: O(n + m)
+//
+// # Construction and behavior
+//
+// Construct a set with [New] and optional [WithInsertionOrder] (default), [WithAccessOrder],
+// [WithCapacity], and [WithMaxElements]. [LinkedHashSet.RemoveElement] acts as a silent no-op
+// when absent.
+//
+// [New] panics if capacity is negative or maxElements is less than 1. [LinkedHashSet.Remove],
+// [LinkedHashSet.First], [LinkedHashSet.Last], [LinkedHashSet.PollFirst], and
+// [LinkedHashSet.PollLast] panic when the set is empty. Do not use a zero-value [LinkedHashSet]
+// directly.
+//
+// # Concurrency
+//
+// [LinkedHashSet] is not safe for concurrent use without external synchronization.
 package linkedhashset
 
 import (
