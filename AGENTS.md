@@ -39,16 +39,19 @@ String formatting (`fmt.Stringer`) and panic contracts must match built-in Go ty
 
 ## Package structure and layout
 
-- **Standard four-file layout**: Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, `treeset`, and
-  `linkedhashmap`) must contain exactly four files:
+- **Standard five-file layout**: Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, `treeset`, and
+  `linkedhashmap`) must contain five files:
   1. `<pkg>.go`: Type declaration, compile-time assertions, options, constructors, and exported or unexported methods.
   2. `<pkg>_test.go`: Table-driven unit tests for correctness, edge cases, and bounds checks (`package <pkg>`).
-  3. `bench_test.go`: Black-box throughput and zero-allocation benchmarks against the public API (`package <pkg>_test`).
-  4. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` (`package <pkg>_test`).
+  3. `prop_test.go`: White-box property-based and stateful model tests using `pgregory.net/rapid` and
+     `internal/proptest` (`package <pkg>`).
+  4. `bench_test.go`: Black-box throughput and zero-allocation benchmarks against the public API (`package <pkg>_test`).
+  5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` (`package <pkg>_test`).
 - **Multi-file packages**: Packages with multiple representations (`trie` with `string.go` and `slice.go`) or a dedicated
-  algorithmic engine (`treemap` with `btree.go`) keep entry points, interfaces, and constructors in `<pkg>.go` and use
-  symmetric variant test names (such as `string_test.go` and `slice_test.go`). Never add ad-hoc files like
-  `coverage_patch_test.go`, `set.go`, or `map.go`.
+  algorithmic engine (`treemap` with `btree.go`) keep entry points, interfaces, and constructors in `<pkg>.go`, use
+  symmetric variant test names (such as `string_test.go` and `slice_test.go`), and share a single `prop_test.go`.
+  Keep `pgregory.net/rapid` and `internal/proptest` test-only so all public packages retain zero runtime dependencies.
+  Never add ad-hoc files like `coverage_patch_test.go`, `set.go`, or `map.go`.
 - **Internal section order** (`<pkg>.go`): Follow a fixed top-to-bottom layout inside each primary package file:
   1. Package doc comment, `package` declaration, and sorted `import` block.
   2. Compile-time assertions, constants, config types, and functional options (`Option`, `With...`).
@@ -82,6 +85,9 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   `for _, tc := range cases`, rebind `tc := tc`, and run `t.Run(tc.name, ...)`. Call `t.Parallel()` with independent
   collection instances where appropriate. Stress or randomized tests may use procedural loops when tables are
   impractical.
+- **Property-based tests** (`prop_test.go`): Place white-box `pgregory.net/rapid` suites in `package <pkg>` using
+  `internal/proptest` contract suites and `CheckInternal` hooks to verify both algebraic laws and internal structural
+  invariants. Never share a single `*rapid.Generator` across parallel subtests.
 - **Benchmarks** (`bench_test.go`): Place black-box benchmarks in `package <pkg>_test` named
   `func Benchmark<Type>_<Method>(b *testing.B)`. Always call `b.ReportAllocs()` and isolate setup with `b.ResetTimer()`,
   `b.StopTimer()`, and `b.StartTimer()`. Measure steady-state mutators with balanced add and remove pairs, require

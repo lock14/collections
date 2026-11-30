@@ -49,8 +49,8 @@ jobs:
 
           PKGS=()
           for dir in $(echo "$GO_FILES" | xargs -n1 dirname | sort -u); do
-            # Skip root directory if no benchmark files exist in it
-            if [ "$dir" = "." ]; then
+            # Skip directories without benchmark files (such as root or internal/proptest)
+            if [ "$dir" = "." ] || [ ! -f "$dir/bench_test.go" ]; then
               continue
             fi
             # Check if the directory exists in both base branch (to compare against) and current HEAD (to run benchmarks on)

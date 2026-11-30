@@ -19,5 +19,6 @@ coverage:
 ignore:
   - "**/bench_test.go"
   - "**/example_test.go"
+  - "internal/proptest/**"
   - ".github/**"
   - "*.md"
