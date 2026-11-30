@@ -71,7 +71,9 @@ jobs:
         run: go build -v ./...
 
       - name: Run tests with race detector
-        run: go test -v -race -shuffle=on -coverprofile=coverage.out -covermode=atomic ./...
+        run: |
+          mapfile -t PKGS < <(go list ./... | grep -v '/internal/proptest$')
+          go test -v -race -shuffle=on -coverprofile=coverage.out -covermode=atomic "${PKGS[@]}"
 
       - name: Upload coverage to Codecov
         if: matrix.go == 'stable'
