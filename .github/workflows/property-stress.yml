@@ -1,0 +1,241 @@
+name: Nightly Property Stress
+
+on:
+  schedule:
+    # Run nightly at 08:00 UTC (midnight PST)
+    - cron: '0 8 * * *'
+  workflow_dispatch:
+    inputs:
+      checks:
+        description: 'Number of rapid checks per property'
+        required: false
+        default: '50000'
+        type: string
+      steps:
+        description: 'Average number of rapid Repeat state-machine actions'
+        required: false
+        default: '100'
+        type: string
+      shrinktime:
+        description: 'Maximum duration spent minimizing a counterexample'
+        required: false
+        default: '2m'
+        type: string
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  discover-packages:
+    name: Discover Property Suites
+    runs-on: ubuntu-latest
+    outputs:
+      packages: ${{ steps.discover.outputs.packages }}
+    env:
+      CHECKS_INPUT: ${{ inputs.checks || '50000' }}
+      STEPS_INPUT: ${{ inputs.steps || '100' }}
+      SHRINKTIME_INPUT: ${{ inputs.shrinktime || '2m' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Validate inputs and discover packages
+        id: discover
+        run: |
+          if [[ ! "$CHECKS_INPUT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid checks input: $CHECKS_INPUT" >&2
+            exit 1
+          fi
+          if [[ ! "$STEPS_INPUT" =~ ^[1-9][0-9]*$ ]]; then
+            echo "Invalid steps input: $STEPS_INPUT" >&2
+            exit 1
+          fi
+          if [[ ! "$SHRINKTIME_INPUT" =~ ^[1-9][0-9]*(s|m)$ ]]; then
+            echo "Invalid shrinktime input (use Ns or Nm): $SHRINKTIME_INPUT" >&2
+            exit 1
+          fi
+
+          JSON=$(find . -mindepth 2 -maxdepth 2 -name 'prop_test.go' -exec dirname {} \; | sort | jq -R . | jq -s -c .)
+          echo "Discovered packages: $JSON"
+          echo "packages=$JSON" >> "$GITHUB_OUTPUT"
+
+  property-stress:
+    name: Rapid Stress (${{ matrix.pkg }})
+    needs: discover-packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 95
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: ${{ fromJson(needs.discover-packages.outputs.packages) }}
+    env:
+      PKG: ${{ matrix.pkg }}
+      CHECKS_INPUT: ${{ inputs.checks || '50000' }}
+      STEPS_INPUT: ${{ inputs.steps || '100' }}
+      SHRINKTIME_INPUT: ${{ inputs.shrinktime || '2m' }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v7
+
+      - name: Set up Go
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+
+      - name: Run extended rapid property suite
+        id: rapid
+        run: |
+          SAFE_PKG="${PKG#./}"
+          SAFE_PKG="${SAFE_PKG//\//-}"
+          echo "safe_pkg=$SAFE_PKG" >> "$GITHUB_OUTPUT"
+
+          LOG_FILE="${RUNNER_TEMP}/rapid-output-${SAFE_PKG}.log"
+          EXCERPT_DIR="${RUNNER_TEMP}/excerpt"
+          mkdir -p "$EXCERPT_DIR"
+
+          set +e
+          go test -race -shuffle=on -count=1 -timeout=90m -run '_Properties' "$PKG" \
+            -rapid.checks="$CHECKS_INPUT" \
+            -rapid.steps="$STEPS_INPUT" \
+            -rapid.shrinktime="$SHRINKTIME_INPUT" 2>&1 | tee "$LOG_FILE"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          {
+            echo "## Nightly property stress: \`$PKG\`"
+            echo ""
+            echo "- **Checks per property**: \`$CHECKS_INPUT\`"
+            echo "- **Average Repeat steps**: \`$STEPS_INPUT\`"
+            echo "- **Shrink timeout**: \`$SHRINKTIME_INPUT\`"
+            echo "- **Commit**: \`$GITHUB_SHA\`"
+            if [ "$EXIT_CODE" -eq 0 ]; then
+              echo "- **Status**: Passed"
+            else
+              echo "- **Status**: Failed (exit code \`$EXIT_CODE\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            EXCERPT=$(grep -E '(--- FAIL:|FAIL[[:space:]]|\[rapid\]|panic:)' "$LOG_FILE" | tail -n 40 || true)
+            if [ -z "$EXCERPT" ]; then
+              EXCERPT=$(tail -n 40 "$LOG_FILE")
+            fi
+            {
+              echo "### \`$PKG\`"
+              echo ""
+              echo '```text'
+              echo "$EXCERPT"
+              echo '```'
+            } > "${EXCERPT_DIR}/${SAFE_PKG}.md"
+          fi
+
+          exit "$EXIT_CODE"
+
+      - name: Upload failure excerpt
+        if: failure() && steps.rapid.outputs.safe_pkg != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapid-failure-excerpt-${{ steps.rapid.outputs.safe_pkg }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/excerpt/${{ steps.rapid.outputs.safe_pkg }}.md
+          if-no-files-found: ignore
+          retention-days: 7
+
+      - name: Upload shrunk rapid failure corpus
+        if: failure() && steps.rapid.outputs.safe_pkg != ''
+        uses: actions/upload-artifact@v7
+        with:
+          name: rapid-failure-corpus-${{ steps.rapid.outputs.safe_pkg }}-${{ github.run_id }}
+          path: ${{ matrix.pkg }}/testdata/rapid/**
+          if-no-files-found: ignore
+          retention-days: 30
+
+  report-failure:
+    name: Report Failure Issue
+    needs:
+      - discover-packages
+      - property-stress
+    if: always() && (needs.discover-packages.result == 'failure' || needs.property-stress.result == 'failure') && github.repository == 'lock14/collections'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      issues: write
+    env:
+      GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+      RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+      CHECKS_INPUT: ${{ inputs.checks || '50000' }}
+      STEPS_INPUT: ${{ inputs.steps || '100' }}
+      SHRINKTIME_INPUT: ${{ inputs.shrinktime || '2m' }}
+    steps:
+      - name: Download failure excerpts
+        continue-on-error: true
+        uses: actions/download-artifact@v8
+        with:
+          pattern: rapid-failure-excerpt-*-${{ github.run_id }}
+          path: ${{ runner.temp }}/excerpts
+          merge-multiple: true
+
+      - name: Open or update consolidated GitHub issue
+        run: |
+          EXCERPT_DIR="${RUNNER_TEMP}/excerpts"
+          COMBINED_FILE="${RUNNER_TEMP}/combined-excerpts.md"
+          BODY_FILE="${RUNNER_TEMP}/issue-body.md"
+          ISSUE_TITLE="Nightly rapid property test failure"
+
+          : > "$COMBINED_FILE"
+          if [ -d "$EXCERPT_DIR" ]; then
+            for f in "$EXCERPT_DIR"/*.md; do
+              [ -e "$f" ] || continue
+              cat "$f" >> "$COMBINED_FILE"
+              echo "" >> "$COMBINED_FILE"
+            done
+          fi
+
+          # Cap combined excerpt output well below GitHub's 65,536-character issue limit.
+          COMBINED_EXCERPT=$(head -c 40000 "$COMBINED_FILE")
+
+          EXISTING_ISSUE=$(gh issue list \
+            --repo "$GITHUB_REPOSITORY" \
+            --state open \
+            --label bug \
+            --search "\"${ISSUE_TITLE}\" in:title" \
+            --json number \
+            --jq '.[0].number // empty')
+
+          if [ -n "$EXISTING_ISSUE" ]; then
+            {
+              echo "Another property stress failure occurred in [workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL}) on commit \`${GITHUB_SHA}\` (\`-rapid.checks=${CHECKS_INPUT} -rapid.steps=${STEPS_INPUT}\`)."
+              echo ""
+              if [ -n "$COMBINED_EXCERPT" ]; then
+                echo "$COMBINED_EXCERPT"
+              fi
+            } > "$BODY_FILE"
+
+            gh issue comment "$EXISTING_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$BODY_FILE"
+          else
+            {
+              echo "The scheduled \`pgregory.net/rapid\` property stress suite failed in [workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL})."
+              echo ""
+              echo "- **Workflow run**: ${RUN_URL}"
+              echo "- **Commit**: \`${GITHUB_SHA}\`"
+              echo "- **Checks per property**: \`${CHECKS_INPUT}\`"
+              echo "- **Average Repeat steps**: \`${STEPS_INPUT}\`"
+              echo "- **Shrink timeout**: \`${SHRINKTIME_INPUT}\`"
+              echo "- **Failure corpus**: Download any \`rapid-failure-corpus-*-${GITHUB_RUN_ID}\` artifact from the run summary, or pass the \`-rapid.seed\` flag shown below to \`go test\`."
+              echo ""
+              if [ -n "$COMBINED_EXCERPT" ]; then
+                echo "## Failing packages"
+                echo ""
+                echo "$COMBINED_EXCERPT"
+              fi
+            } > "$BODY_FILE"
+
+            gh issue create \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$ISSUE_TITLE" \
+              --label bug \
+              --body-file "$BODY_FILE"
+          fi
