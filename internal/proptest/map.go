@@ -24,6 +24,8 @@ type MapSpec[K, V comparable] struct {
 	Key *rapid.Generator[K]
 	// Value generates values for the map.
 	Value *rapid.Generator[V]
+	// OrderedIter reports whether All/Keys/Values iterate deterministically.
+	OrderedIter bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
 	CheckInternal func(t *rapid.T, m collections.MutableMap[K, V])
 }
@@ -62,7 +64,7 @@ type NavigableMapSpec[K, V comparable] struct {
 func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 	t.Helper()
 
-	Check(t, "Map/Empty_invariants", func(t *rapid.T) {
+	Check(t, "Map/Empty_invariants_and_Clear_idempotence", func(t *rapid.T) {
 		m := spec.New()
 		k := spec.Key.Draw(t, "k")
 		Equal(t, "Size", m.Size(), 0)
@@ -80,38 +82,51 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		if str, ok := m.(fmt.Stringer); ok {
 			Equal(t, "String", str.String(), "map[]")
 		}
+		m.Clear()
+		m.Clear()
+		Equal(t, "Size after double Clear", m.Size(), 0)
 		if spec.CheckInternal != nil {
 			spec.CheckInternal(t, m)
 		}
 	})
 
-	Check(t, "Map/Put_overwrite_Get_Remove_roundtrip", func(t *rapid.T) {
+	Check(t, "Map/Zero_value_entry_idempotence_and_Put_Remove_cancellation", func(t *rapid.T) {
 		m := spec.New()
 		k := spec.Key.Draw(t, "k")
 		other := spec.Key.Draw(t, "other")
 		v1 := spec.Value.Draw(t, "v1")
 		v2 := spec.Value.Draw(t, "v2")
+		var zeroV V
 
+		// Storing the zero value must still report ok=true and ContainsKey.
+		m.Put(k, zeroV)
+		True(t, "ContainsKey(zeroV)", m.ContainsKey(k))
+		gotZ, okZ := m.Get(k)
+		True(t, "Get(zeroV) ok", okZ)
+		Equal(t, "Get(zeroV) val", gotZ, zeroV)
+
+		// Put idempotence and overwrite.
 		m.Put(k, v1)
-		Equal(t, "Size after Put", m.Size(), 1)
-		True(t, "ContainsKey", m.ContainsKey(k))
-		got, ok := m.Get(k)
-		True(t, "Get ok", ok)
-		Equal(t, "Get v1", got, v1)
-
+		m.Put(k, v1)
+		Equal(t, "Size after idempotent Put", m.Size(), 1)
 		m.Put(k, v2)
 		Equal(t, "Size after overwrite", m.Size(), 1)
-		got, ok = m.Get(k)
+		got, ok := m.Get(k)
 		True(t, "Get ok after overwrite", ok)
 		Equal(t, "Get v2", got, v2)
 
+		// Put + Remove cancellation for an absent key leaves m intact.
 		if other != k {
+			m.Put(other, v1)
 			m.Remove(other)
-			Equal(t, "Size after absent Remove", m.Size(), 1)
+			Equal(t, "Size after Put+Remove(other)", m.Size(), 1)
+			False(t, "ContainsKey(other) after Remove", m.ContainsKey(other))
+			gotK, okK := m.Get(k)
+			True(t, "k still present", okK)
+			Equal(t, "k value preserved", gotK, v2)
 		}
+
 		m.Remove(k)
-		Equal(t, "Size after Remove", m.Size(), 0)
-		False(t, "ContainsKey after Remove", m.ContainsKey(k))
 		m.Remove(k)
 		Equal(t, "Size after repeated Remove", m.Size(), 0)
 		if spec.CheckInternal != nil {
@@ -119,9 +134,9 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		}
 	})
 
-	Check(t, "Map/Iterators_consistency_and_early_break", func(t *rapid.T) {
+	Check(t, "Map/Iterators_repeatability_reentrancy_and_strict_stop", func(t *rapid.T) {
 		m := spec.New()
-		n := rapid.IntRange(0, 25).Draw(t, "n")
+		n := rapid.IntRange(0, 20).Draw(t, "n")
 		model := make(map[K]V, n)
 		for range n {
 			k := spec.Key.Draw(t, "k")
@@ -130,6 +145,10 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 			model[k] = v
 		}
 		assertMapMatchesModel(t, m, model)
+
+		AssertSeq2Contract(t, "All", m.All(), spec.OrderedIter)
+		AssertSeqContract(t, "Keys", m.Keys(), spec.OrderedIter)
+		AssertSeqContract(t, "Values", m.Values(), spec.OrderedIter)
 
 		limit := rapid.IntRange(0, len(model)+1).Draw(t, "limit")
 		wantLen := min(limit, len(model))
@@ -145,7 +164,7 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		Equal(t, "Values prefix len", len(CollectSeqPrefix(m.Values(), limit)), wantLen)
 	})
 
-	Check(t, "Map/Stateful_model_equivalence", func(t *rapid.T) {
+	Check(t, "Map/Stateful_model_and_String_format", func(t *rapid.T) {
 		m := spec.New()
 		model := make(map[K]V)
 
@@ -189,9 +208,10 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 	t.Helper()
 
 	MutableMap(t, MapSpec[K, V]{
-		New:   func() collections.MutableMap[K, V] { return spec.New() },
-		Key:   spec.Key,
-		Value: spec.Value,
+		New:         func() collections.MutableMap[K, V] { return spec.New() },
+		Key:         spec.Key,
+		Value:       spec.Value,
+		OrderedIter: true,
 		CheckInternal: func(t *rapid.T, m collections.MutableMap[K, V]) {
 			if spec.CheckInternal != nil {
 				spec.CheckInternal(t, m.(collections.MutableSequencedMap[K, V]))
@@ -199,17 +219,49 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 		},
 	})
 
-	Check(t, "SequencedMap/Empty_First_Last_Poll_panic", func(t *rapid.T) {
+	Check(t, "SequencedMap/Empty_singleton_and_repositioning_laws", func(t *rapid.T) {
 		m := spec.New()
 		Panics(t, "First", func() { m.First() })
 		Panics(t, "Last", func() { m.Last() })
 		Panics(t, "PollFirst", func() { m.PollFirst() })
 		Panics(t, "PollLast", func() { m.PollLast() })
-		bk, bv := CollectSeq2(m.Backward())
-		SliceEqual(t, "Backward keys", bk, nil)
-		SliceEqual(t, "Backward vals", bv, nil)
-		SliceEqual(t, "BackwardKeys", CollectSeq(m.BackwardKeys()), nil)
-		SliceEqual(t, "BackwardValues", CollectSeq(m.BackwardValues()), nil)
+
+		// Singleton First == Last
+		k1 := spec.Key.Draw(t, "k1")
+		v1 := spec.Value.Draw(t, "v1")
+		m.Put(k1, v1)
+		fk, fv := m.First()
+		lk, lv := m.Last()
+		Equal(t, "singleton First==Last key", fk, lk)
+		Equal(t, "singleton First==Last val", fv, lv)
+
+		// Put(existing) updates value in place without moving; PutFirst/PutLast
+		// relocate without changing Size.
+		ks := rapid.SliceOfNDistinct(spec.Key, 2, 12, rapid.ID[K]).Draw(t, "ks")
+		m.Clear()
+		for _, k := range ks {
+			m.Put(k, v1)
+		}
+		mid := ks[len(ks)/2]
+		v2 := spec.Value.Draw(t, "v2")
+		m.Put(mid, v2)
+		SliceEqual(t, "Put(existing) keeps key order", CollectSeq(m.Keys()), ks)
+		gotMid, _ := m.Get(mid)
+		Equal(t, "Put(existing) updates value", gotMid, v2)
+
+		m.PutFirst(mid, v1)
+		Equal(t, "PutFirst(existing) Size", m.Size(), len(ks))
+		fk, _ = m.First()
+		Equal(t, "PutFirst(existing) moves to First", fk, mid)
+
+		m.PutLast(mid, v2)
+		Equal(t, "PutLast(existing) Size", m.Size(), len(ks))
+		lk, _ = m.Last()
+		Equal(t, "PutLast(existing) moves to Last", lk, mid)
+
+		AssertSeq2Contract(t, "Backward", m.Backward(), true)
+		AssertSeqContract(t, "BackwardKeys", m.BackwardKeys(), true)
+		AssertSeqContract(t, "BackwardValues", m.BackwardValues(), true)
 	})
 
 	Check(t, "SequencedMap/Stateful_encounter_order_model", func(t *rapid.T) {
@@ -306,8 +358,9 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 }
 
 // MutableNavigableMap verifies the collections.MutableNavigableMap contract
-// (sorted keys, proximity lookups, range iterators, and stateful equivalence)
-// in addition to MutableMap.
+// (sorted keys, proximity lookups, range-proximity duality, Higher/Lower
+// stepping, 9-iterator contracts, and stateful equivalence) in addition to
+// MutableMap.
 func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K, V]) {
 	t.Helper()
 
@@ -317,9 +370,10 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 	}
 
 	MutableMap(t, MapSpec[K, V]{
-		New:   func() collections.MutableMap[K, V] { return spec.New() },
-		Key:   spec.Key,
-		Value: spec.Value,
+		New:         func() collections.MutableMap[K, V] { return spec.New() },
+		Key:         spec.Key,
+		Value:       spec.Value,
+		OrderedIter: true,
 		CheckInternal: func(t *rapid.T, m collections.MutableMap[K, V]) {
 			if spec.CheckInternal != nil {
 				spec.CheckInternal(t, m.(collections.MutableNavigableMap[K, V]))
@@ -350,9 +404,9 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 		SliceEqual(t, "Between empty", bk, nil)
 	})
 
-	Check(t, "NavigableMap/Proximity_and_range_partition_laws", func(t *rapid.T) {
+	Check(t, "NavigableMap/Proximity_duality_and_Higher_Lower_stepping", func(t *rapid.T) {
 		m := spec.New()
-		n := rapid.IntRange(0, 30).Draw(t, "n")
+		n := rapid.IntRange(0, 25).Draw(t, "n")
 		model := make(map[K]V, n)
 		for range n {
 			k := spec.Key.Draw(t, "k")
@@ -364,6 +418,75 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 
 		q := queryGen.Draw(t, "q")
 		assertNavigableMapProximity(t, m, sorted, q, spec.Compare)
+
+		// Duality: Ceiling(q) == first of From(q); Lower(q) == last of To(q).
+		fromK, fromV := CollectSeq2(m.From(q))
+		ck, cv, okC := m.Ceiling(q)
+		Equal(t, "Ceiling ok == len(From)>0", okC, len(fromK) > 0)
+		if okC {
+			Equal(t, "Ceiling key == From[0]", ck, fromK[0])
+			Equal(t, "Ceiling val == From[0]", cv, fromV[0])
+		}
+		toK, toV := CollectSeq2(m.To(q))
+		lk, lv, okL := m.Lower(q)
+		Equal(t, "Lower ok == len(To)>0", okL, len(toK) > 0)
+		if okL {
+			Equal(t, "Lower key == To[last]", lk, toK[len(toK)-1])
+			Equal(t, "Lower val == To[last]", lv, toV[len(toV)-1])
+		}
+
+		if len(sorted) == 0 {
+			return
+		}
+		firstK, _ := m.First()
+		lastK, _ := m.Last()
+		_, _, hasBeforeFirst := m.Lower(firstK)
+		False(t, "Lower(First) absent", hasBeforeFirst)
+		_, _, hasAfterLast := m.Higher(lastK)
+		False(t, "Higher(Last) absent", hasAfterLast)
+
+		// Stepping Higher from First reconstructs All(); stepping Lower from
+		// Last reconstructs Backward().
+		wantK, wantV := splitEntries(sorted)
+		var stepFK []K
+		var stepFV []V
+		for curK, curV, ok := firstK, sorted[0].val, true; ok; curK, curV, ok = m.Higher(curK) {
+			stepFK = append(stepFK, curK)
+			stepFV = append(stepFV, curV)
+		}
+		SliceEqual(t, "Higher stepping keys", stepFK, wantK)
+		SliceEqual(t, "Higher stepping vals", stepFV, wantV)
+
+		var stepBK []K
+		var stepBV []V
+		for curK, curV, ok := lastK, sorted[len(sorted)-1].val, true; ok; curK, curV, ok = m.Lower(curK) {
+			stepBK = append(stepBK, curK)
+			stepBV = append(stepBV, curV)
+		}
+		revK, revV := slices.Clone(wantK), slices.Clone(wantV)
+		slices.Reverse(revK)
+		slices.Reverse(revV)
+		SliceEqual(t, "Lower stepping keys", stepBK, revK)
+		SliceEqual(t, "Lower stepping vals", stepBV, revV)
+	})
+
+	Check(t, "NavigableMap/Range_partition_degenerate_Between_and_9_iterators", func(t *rapid.T) {
+		m := spec.New()
+		n := rapid.IntRange(0, 25).Draw(t, "n")
+		model := make(map[K]V, n)
+		for range n {
+			k := spec.Key.Draw(t, "k")
+			v := spec.Value.Draw(t, "v")
+			m.Put(k, v)
+			model[k] = v
+		}
+		sorted := sortedEntries(model, spec.Compare)
+
+		if len(sorted) > 0 {
+			member := sorted[len(sorted)/2].key
+			mk, _ := CollectSeq2(m.Between(member, member))
+			SliceEqual(t, "Between(member, member) empty", mk, nil)
+		}
 
 		a := queryGen.Draw(t, "a")
 		b := queryGen.Draw(t, "b")
@@ -399,7 +522,22 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 			Equal(t, "Between empty when a > b", len(betK), 0)
 		}
 
+		// Repeatability, re-entrancy, and strict early break across Backward*
+		// and range iterators.
+		revK, revV := slices.Clone(allK), slices.Clone(allV)
+		slices.Reverse(revK)
+		slices.Reverse(revV)
+		AssertSeq2Contract(t, "Backward", m.Backward(), true)
+		AssertSeqContract(t, "BackwardKeys", m.BackwardKeys(), true)
+		AssertSeqContract(t, "BackwardValues", m.BackwardValues(), true)
+		AssertSeq2Contract(t, "From", m.From(a), true)
+		AssertSeq2Contract(t, "To", m.To(a), true)
+		AssertSeq2Contract(t, "Between", m.Between(a, b), true)
+
 		limit := rapid.IntRange(0, len(sorted)+1).Draw(t, "limit")
+		AssertSeq2EarlyBreak(t, "Backward early break", m.Backward(), revK, revV, limit)
+		AssertSeqEarlyBreak(t, "BackwardKeys early break", m.BackwardKeys(), revK, limit)
+		AssertSeqEarlyBreak(t, "BackwardValues early break", m.BackwardValues(), revV, limit)
 		AssertSeq2EarlyBreak(t, "From early break", m.From(a), wantFromK, wantFromV, limit)
 		AssertSeq2EarlyBreak(t, "To early break", m.To(a), wantToK, wantToV, limit)
 		AssertSeq2EarlyBreak(t, "Between early break", m.Between(a, b), wantBetK, wantBetV, limit)
@@ -582,6 +720,10 @@ func assertMapMatchesModel[K, V comparable](t *rapid.T, m collections.Map[K, V],
 		wantValFreq[v]++
 	}
 	True(t, "Values multiset matches model", maps.Equal(gotValFreq, wantValFreq))
+
+	if str, ok := m.(fmt.Stringer); ok {
+		AssertUnorderedMapString(t, "Map", str.String(), model)
+	}
 }
 
 func assertOrderedMap[K, V comparable](t *rapid.T, m collections.SequencedMap[K, V], order []mapEntry[K, V]) {

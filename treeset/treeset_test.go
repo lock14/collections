@@ -148,6 +148,17 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				if !s.ContainsAll(s) {
 					t.Errorf("expected ContainsAll(self) to return true")
 				}
+				s.AddAll(s.All())
+				s.AddAll(s.Backward())
+				if got := slices.Collect(s.All()); !slices.Equal(got, []int{1, 2, 3}) {
+					t.Errorf("self AddAll = %v", got)
+				}
+				d2 := NewOrdered[int](WithDegree[int](2))
+				d2.AddAll(slices.Values([]int{1, 2, 3, 4, 5, 6, 7}))
+				d2.AddAll(d2.All())
+				if got := slices.Collect(d2.All()); !slices.Equal(got, []int{1, 2, 3, 4, 5, 6, 7}) {
+					t.Errorf("Degree=2 self AddAll = %v", got)
+				}
 				if !s.ContainsAll(testSliceCollection[int]{1, 2}) {
 					t.Errorf("expected subset ContainsAll to return true")
 				}

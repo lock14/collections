@@ -55,7 +55,6 @@ func checkBTreeInvariants[K comparable, V comparable](t *rapid.T, m *TreeMap[K, 
 			proptest.True(t, "spare child nil", fullC[i] == nil)
 		}
 
-		// Keys strictly ascending and within separator bounds.
 		for i, k := range n.keys {
 			if i > 0 {
 				proptest.True(t, "node keys strictly sorted", m.comparator(n.keys[i-1], k) < 0)
@@ -144,11 +143,12 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "BTree/Degree2_pointer_values_GC_zeroing_stateful", func(t *rapid.T) {
+	proptest.Check(t, "BTree/Pointer_keys_and_values_GC_zeroing_stateful", func(t *rapid.T) {
 		deg := rapid.SampledFrom([]int{2, 3, 4}).Draw(t, "degree")
-		m := NewOrdered[int, *int](WithDegree[int](deg))
+		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
+		m := New[*int, *int](WithComparator(cmpPtr), WithDegree[*int](deg))
 		model := make(map[int]*int)
-		keyGen := rapid.IntRange(-30, 30)
+		keyGen := rapid.IntRange(-25, 25)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
@@ -158,13 +158,12 @@ func TestTreeMap_Properties(t *testing.T) {
 			"Put": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := rapid.Int().Draw(t, "v")
-				p := &v
-				m.Put(k, p)
-				model[k] = p
+				m.Put(&k, &v)
+				model[k] = &v
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				m.Remove(k)
+				m.Remove(&k)
 				delete(model, k)
 			},
 			"PollFirst": func(t *rapid.T) {
@@ -172,16 +171,16 @@ func TestTreeMap_Properties(t *testing.T) {
 					return
 				}
 				k, v := m.PollFirst()
-				proptest.Equal(t, "PollFirst val", v, model[k])
-				delete(model, k)
+				proptest.Equal(t, "PollFirst val", *v, *model[*k])
+				delete(model, *k)
 			},
 			"PollLast": func(t *rapid.T) {
 				if len(model) == 0 {
 					return
 				}
 				k, v := m.PollLast()
-				proptest.Equal(t, "PollLast val", v, model[k])
-				delete(model, k)
+				proptest.Equal(t, "PollLast val", *v, *model[*k])
+				delete(model, *k)
 			},
 			"Clear": func(_ *rapid.T) {
 				m.Clear()
@@ -190,7 +189,55 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Comparator/Equivalent_key_overwrite_retains_stored_key", func(t *rapid.T) {
+	proptest.Check(t, "BTree/TopDown_absent_Remove_rebalance_preserves_entries_and_keys", func(t *rapid.T) {
+		type taggedKey struct {
+			id  int
+			tag int
+		}
+		byID := func(a, b taggedKey) int { return cmp.Compare(a.id, b.id) }
+		deg := rapid.SampledFrom([]int{2, 3}).Draw(t, "degree")
+		m := New[taggedKey, int](WithComparator(byID), WithDegree[taggedKey](deg))
+
+		ks := rapid.SliceOfN(rapid.IntRange(-40, 40), 0, 45).Draw(t, "ks")
+		for i, k := range ks {
+			m.Put(taggedKey{id: k, tag: i}, k*10)
+		}
+		beforeK, beforeV := proptest.CollectSeq2(m.All())
+
+		// Deleting absent keys may proactively borrow/merge internal nodes on
+		// descent; logical entries, stored key tags, and invariants must hold.
+		for range 15 {
+			probe := rapid.IntRange(-60, 60).Draw(t, "probe")
+			if !m.ContainsKey(taggedKey{id: probe}) {
+				m.Remove(taggedKey{id: probe, tag: -1})
+				checkBTreeInvariants(t, m)
+				afterK, afterV := proptest.CollectSeq2(m.All())
+				proptest.SliceEqual(t, "keys preserved after absent Remove", afterK, beforeK)
+				proptest.SliceEqual(t, "vals preserved after absent Remove", afterV, beforeV)
+			}
+		}
+	})
+
+	proptest.Check(t, "NonComparable/Slice_keys_and_slice_values", func(t *rapid.T) {
+		m := New[[]int, []int](WithComparator(slices.Compare[[]int]), WithDegree[[]int](2))
+		n := rapid.IntRange(0, 25).Draw(t, "n")
+		for i := range n {
+			k := rapid.SliceOfN(rapid.IntRange(0, 4), 0, 5).Draw(t, "k")
+			m.Put(k, []int{i, len(k)})
+		}
+		gotK, gotV := proptest.CollectSeq2(m.All())
+		proptest.Equal(t, "len(gotK)==Size", len(gotK), m.Size())
+		for i := range gotK {
+			if i > 0 {
+				proptest.True(t, "slice keys strictly sorted", slices.Compare(gotK[i-1], gotK[i]) < 0)
+			}
+			lookedUp, ok := m.Get(gotK[i])
+			proptest.True(t, "Get slice key ok", ok)
+			proptest.SliceEqual(t, "Get slice val", lookedUp, gotV[i])
+		}
+	})
+
+	proptest.Check(t, "Comparator/Equivalence_classes_across_Get_Proximity_Range_Remove", func(t *rapid.T) {
 		type item struct {
 			id  int
 			tag string
@@ -205,9 +252,21 @@ func TestTreeMap_Properties(t *testing.T) {
 		m.Put(item{id: id, tag: "second"}, v2)
 
 		proptest.Equal(t, "Size", m.Size(), 1)
-		fk, fv := m.First()
-		proptest.Equal(t, "retained original key", fk.tag, "first")
-		proptest.Equal(t, "updated value", fv, v2)
+		proptest.True(t, "ContainsKey equivalent", m.ContainsKey(item{id: id, tag: "probe"}))
+		gotV, ok := m.Get(item{id: id, tag: "probe"})
+		proptest.True(t, "Get equivalent ok", ok)
+		proptest.Equal(t, "Get updated val", gotV, v2)
+
+		fk, fv, okF := m.Floor(item{id: id, tag: "probe"})
+		proptest.True(t, "Floor ok", okF)
+		proptest.Equal(t, "Floor retains original key tag", fk.tag, "first")
+		proptest.Equal(t, "Floor val", fv, v2)
+
+		bk, _ := proptest.CollectSeq2(m.Between(item{id: id, tag: "lo"}, item{id: id + 1, tag: "hi"}))
+		proptest.Equal(t, "Between equivalent len", len(bk), 1)
+
+		m.Remove(item{id: id, tag: "deleter"})
+		proptest.True(t, "Remove deletes by comparator equivalence", m.Empty())
 	})
 
 	proptest.Check(t, "Ordering/Float64_NaN_and_signed_zero_deterministic", func(t *rapid.T) {
@@ -226,7 +285,7 @@ func TestTreeMap_Properties(t *testing.T) {
 		}
 	})
 
-	proptest.Check(t, "Options/Invalid_degree_nil_comparator_and_slice_isolation", func(t *rapid.T) {
+	proptest.Check(t, "Options/Precedence_slice_isolation_and_panics", func(t *rapid.T) {
 		badDeg := rapid.IntRange(-100, 1).Draw(t, "badDeg")
 		proptest.Panics(t, "WithDegree(<2)", func() {
 			NewOrdered[int, int](WithDegree[int](badDeg))
@@ -238,10 +297,16 @@ func TestTreeMap_Properties(t *testing.T) {
 			NewOrdered[int, int](WithComparator[int](nil))
 		})
 
-		// NewOrdered must not mutate a caller's slice with spare capacity.
+		rev := comparator.Reverse(comparator.NaturalOrder[int]())
 		opts := make([]Option[int], 1, 4)
-		opts[0] = WithDegree[int](3)
-		_ = NewOrdered[int, int](opts...)
+		opts[0] = WithComparator(rev)
+		m := NewOrdered[int, int](opts...)
 		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
+		m.Put(1, 10)
+		m.Put(2, 20)
+		proptest.SliceEqual(t, "WithComparator overrides NewOrdered", proptest.CollectSeq(m.Keys()), []int{2, 1})
+
+		mDeg := NewOrdered[int, int](WithDegree[int](badDeg), WithDegree[int](4))
+		proptest.Equal(t, "last WithDegree wins", mDeg.degree, 4)
 	})
 }

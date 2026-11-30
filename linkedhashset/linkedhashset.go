@@ -74,7 +74,8 @@ func WithCapacity(capacity int) Option {
 
 // LinkedHashSet represents a set of unique elements that preserves insertion or access order.
 type LinkedHashSet[T comparable] struct {
-	m *linkedhashmap.LinkedHashMap[T, struct{}]
+	m         *linkedhashmap.LinkedHashMap[T, struct{}]
+	iterDepth int
 }
 
 // New creates an empty LinkedHashSet configured with the given options.
@@ -109,7 +110,17 @@ func (s *LinkedHashSet[T]) AddLast(item T) {
 
 // AddAll inserts all elements from the given sequence into the set.
 func (s *LinkedHashSet[T]) AddAll(sequence iter.Seq[T]) {
+	var buf []T
+	buffered := false
 	for t := range sequence {
+		if buffered || s.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Add(t)
+	}
+	for _, t := range buf {
 		s.Add(t)
 	}
 }
@@ -231,12 +242,30 @@ func (s *LinkedHashSet[T]) Empty() bool {
 
 // All returns an iterator over the elements in the set in encounter order.
 func (s *LinkedHashSet[T]) All() iter.Seq[T] {
-	return s.m.Keys()
+	return func(yield func(T) bool) {
+		s.iterDepth++
+		for k := range s.m.Keys() {
+			if !yield(k) {
+				s.iterDepth--
+				return
+			}
+		}
+		s.iterDepth--
+	}
 }
 
 // Backward returns an iterator over the elements in reverse encounter order.
 func (s *LinkedHashSet[T]) Backward() iter.Seq[T] {
-	return s.m.BackwardKeys()
+	return func(yield func(T) bool) {
+		s.iterDepth++
+		for k := range s.m.BackwardKeys() {
+			if !yield(k) {
+				s.iterDepth--
+				return
+			}
+		}
+		s.iterDepth--
+	}
 }
 
 // String returns a string representation of the set in encounter order,

@@ -9,8 +9,11 @@
 package proptest
 
 import (
+	"fmt"
 	"iter"
+	"maps"
 	"slices"
+	"strings"
 	"testing"
 
 	"pgregory.net/rapid"
@@ -93,22 +96,33 @@ func CollectSeq[T any](seq iter.Seq[T]) []T {
 	return out
 }
 
-// CollectSeqPrefix collects at most limit elements from seq to verify early
-// iterator termination when yield returns false.
+// CollectSeqPrefix collects at most limit elements from seq using raw yield
+// invocation and fails if seq invokes yield again after yield returns false.
 func CollectSeqPrefix[T any](seq iter.Seq[T], limit int) []T {
 	if limit <= 0 {
-		for range seq {
-			break
-		}
+		stopped := false
+		seq(func(_ T) bool {
+			if stopped {
+				panic("proptest: iter.Seq invoked yield after returning false")
+			}
+			stopped = true
+			return false
+		})
 		return nil
 	}
 	out := make([]T, 0, limit)
-	for v := range seq {
+	stopped := false
+	seq(func(v T) bool {
+		if stopped {
+			panic("proptest: iter.Seq invoked yield after returning false")
+		}
 		out = append(out, v)
 		if len(out) == limit {
-			break
+			stopped = true
+			return false
 		}
-	}
+		return true
+	})
 	return out
 }
 
@@ -123,44 +137,50 @@ func CollectSeq2[K, V any](seq iter.Seq2[K, V]) ([]K, []V) {
 	return keys, vals
 }
 
-// CollectSeq2Prefix collects at most limit key-value pairs from seq to verify
-// early iterator termination when yield returns false.
+// CollectSeq2Prefix collects at most limit key-value pairs from seq using raw
+// yield invocation and panics if seq invokes yield after false.
 func CollectSeq2Prefix[K, V any](seq iter.Seq2[K, V], limit int) ([]K, []V) {
 	if limit <= 0 {
-		for range seq {
-			break
-		}
+		stopped := false
+		seq(func(_ K, _ V) bool {
+			if stopped {
+				panic("proptest: iter.Seq2 invoked yield after returning false")
+			}
+			stopped = true
+			return false
+		})
 		return nil, nil
 	}
 	keys := make([]K, 0, limit)
 	vals := make([]V, 0, limit)
-	for k, v := range seq {
+	stopped := false
+	seq(func(k K, v V) bool {
+		if stopped {
+			panic("proptest: iter.Seq2 invoked yield after returning false")
+		}
 		keys = append(keys, k)
 		vals = append(vals, v)
 		if len(keys) == limit {
-			break
+			stopped = true
+			return false
 		}
-	}
+		return true
+	})
 	return keys, vals
 }
 
 // AssertSeqEarlyBreak verifies that stopping iteration at limit yields the
-// exact prefix of expected elements.
+// exact prefix of expected elements without invoking yield after false.
 func AssertSeqEarlyBreak[T comparable](t *rapid.T, label string, seq iter.Seq[T], expected []T, limit int) {
 	t.Helper()
-	wantLen := limit
-	if wantLen < 0 {
-		wantLen = 0
-	}
-	if wantLen > len(expected) {
-		wantLen = len(expected)
-	}
+	wantLen := max(0, min(limit, len(expected)))
 	got := CollectSeqPrefix(seq, limit)
 	SliceEqual(t, label, got, expected[:wantLen])
 }
 
 // AssertSeq2EarlyBreak verifies that stopping key-value iteration at limit
-// yields the exact prefix of expected keys and values.
+// yields the exact prefix of expected keys and values without invoking yield
+// after false.
 func AssertSeq2EarlyBreak[K, V comparable](
 	t *rapid.T,
 	label string,
@@ -170,14 +190,142 @@ func AssertSeq2EarlyBreak[K, V comparable](
 	limit int,
 ) {
 	t.Helper()
-	wantLen := limit
-	if wantLen < 0 {
-		wantLen = 0
-	}
-	if wantLen > len(wantKeys) {
-		wantLen = len(wantKeys)
-	}
+	wantLen := max(0, min(limit, len(wantKeys)))
 	gotK, gotV := CollectSeq2Prefix(seq, limit)
 	SliceEqual(t, label+" keys", gotK, wantKeys[:wantLen])
 	SliceEqual(t, label+" values", gotV, wantVals[:wantLen])
+}
+
+// AssertSeqContract verifies iterator repeatability (re-ranging the same
+// iter.Seq twice), strict stop-after-false at 0 and 1, and nested simultaneous
+// re-entrant iteration. If ordered is true, element order must also match
+// across passes; otherwise multiset frequencies must match.
+func AssertSeqContract[T comparable](t *rapid.T, label string, seq iter.Seq[T], ordered bool) {
+	t.Helper()
+	first := CollectSeq(seq)
+	second := CollectSeq(seq)
+	if ordered {
+		SliceEqual(t, label+" repeatable order", second, first)
+	} else {
+		True(t, label+" repeatable multiset", SameMultiset(first, second))
+	}
+
+	// Strict stop on 0 and 1 elements.
+	_ = CollectSeqPrefix(seq, 0)
+	one := CollectSeqPrefix(seq, 1)
+	Equal(t, label+" prefix(1) len", len(one), min(1, len(first)))
+
+	// Nested re-entrant iteration with inner early break.
+	outerSeen := 0
+	for range seq {
+		outerSeen++
+		inner := CollectSeqPrefix(seq, 2)
+		Equal(t, label+" nested inner len", len(inner), min(2, len(first)))
+		if outerSeen == 3 {
+			break
+		}
+	}
+	Equal(t, label+" nested outer count", outerSeen, min(3, len(first)))
+}
+
+// AssertSeq2Contract verifies repeatability, strict stop-after-false, and
+// nested re-entrancy on an iter.Seq2[K, V].
+func AssertSeq2Contract[K, V comparable](t *rapid.T, label string, seq iter.Seq2[K, V], ordered bool) {
+	t.Helper()
+	k1, v1 := CollectSeq2(seq)
+	k2, v2 := CollectSeq2(seq)
+	if ordered {
+		SliceEqual(t, label+" repeatable keys", k2, k1)
+		SliceEqual(t, label+" repeatable vals", v2, v1)
+	} else {
+		Equal(t, label+" repeatable len", len(k2), len(k1))
+		m1 := make(map[K]V, len(k1))
+		for i := range k1 {
+			m1[k1[i]] = v1[i]
+		}
+		m2 := make(map[K]V, len(k2))
+		for i := range k2 {
+			m2[k2[i]] = v2[i]
+		}
+		True(t, label+" repeatable map", maps.Equal(m1, m2))
+	}
+
+	_, _ = CollectSeq2Prefix(seq, 0)
+	pk, _ := CollectSeq2Prefix(seq, 1)
+	Equal(t, label+" prefix(1) len", len(pk), min(1, len(k1)))
+
+	outerSeen := 0
+	for range seq {
+		outerSeen++
+		ik, _ := CollectSeq2Prefix(seq, 2)
+		Equal(t, label+" nested inner len", len(ik), min(2, len(k1)))
+		if outerSeen == 3 {
+			break
+		}
+	}
+	Equal(t, label+" nested outer count", outerSeen, min(3, len(k1)))
+}
+
+// SameMultiset reports whether a and b contain identical element frequencies.
+func SameMultiset[T comparable](a, b []T) bool {
+	if len(a) != len(b) {
+		return false
+	}
+	fa := make(map[T]int, len(a))
+	for _, x := range a {
+		fa[x]++
+	}
+	fb := make(map[T]int, len(b))
+	for _, x := range b {
+		fb[x]++
+	}
+	return maps.Equal(fa, fb)
+}
+
+// AssertUnorderedCollectionString verifies that got matches Go slice-style
+// formatting "[e1 e2 ...]" for the given unordered elements (assuming formatted
+// elements contain no whitespace).
+func AssertUnorderedCollectionString[T any](t *rapid.T, label, got string, elems []T) {
+	t.Helper()
+	if len(elems) == 0 {
+		Equal(t, label+" empty String", got, "[]")
+		return
+	}
+	if len(elems) == 1 {
+		Equal(t, label+" singleton String", got, fmt.Sprintf("[%v]", elems[0]))
+		return
+	}
+	True(t, label+" String brackets", strings.HasPrefix(got, "[") && strings.HasSuffix(got, "]"))
+	inner := strings.TrimSuffix(strings.TrimPrefix(got, "["), "]")
+	gotTokens := strings.Split(inner, " ")
+	wantTokens := make([]string, len(elems))
+	for i, e := range elems {
+		wantTokens[i] = fmt.Sprint(e)
+	}
+	True(t, label+" String token multiset", SameMultiset(gotTokens, wantTokens))
+}
+
+// AssertUnorderedMapString verifies that got matches Go map-style formatting
+// "map[k1:v1 k2:v2 ...]" for the given unordered map (assuming formatted keys
+// and values contain no whitespace).
+func AssertUnorderedMapString[K comparable, V any](t *rapid.T, label, got string, model map[K]V) {
+	t.Helper()
+	if len(model) == 0 {
+		Equal(t, label+" empty String", got, "map[]")
+		return
+	}
+	if len(model) == 1 {
+		for k, v := range model {
+			Equal(t, label+" singleton String", got, fmt.Sprintf("map[%v:%v]", k, v))
+		}
+		return
+	}
+	True(t, label+" String map brackets", strings.HasPrefix(got, "map[") && strings.HasSuffix(got, "]"))
+	inner := strings.TrimSuffix(strings.TrimPrefix(got, "map["), "]")
+	gotTokens := strings.Split(inner, " ")
+	wantTokens := make([]string, 0, len(model))
+	for k, v := range model {
+		wantTokens = append(wantTokens, fmt.Sprintf("%v:%v", k, v))
+	}
+	True(t, label+" String token multiset", SameMultiset(gotTokens, wantTokens))
 }

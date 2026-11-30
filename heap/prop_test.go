@@ -7,6 +7,7 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/lock14/collections"
 	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
@@ -14,6 +15,7 @@ import (
 
 func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", h.iterDepth, 0)
 	proptest.Equal(t, "Size == len(elements)", h.Size(), len(h.elements))
 	proptest.Equal(t, "Empty == (len==0)", h.Empty(), len(h.elements) == 0)
 
@@ -34,67 +36,91 @@ func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 func TestHeap_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.Check(t, "Heap/Empty_invariants_and_panics", func(t *rapid.T) {
-		h := Min[int]()
-		proptest.Equal(t, "Size", h.Size(), 0)
-		proptest.True(t, "Empty", h.Empty())
-		proptest.Equal(t, "String", h.String(), "[]")
-		proptest.SliceEqual(t, "All", proptest.CollectSeq(h.All()), nil)
-		proptest.Panics(t, "Peek on empty", func() { h.Peek() })
-		proptest.Panics(t, "Remove on empty", func() { h.Remove() })
+	proptest.MutableQueue(t, proptest.QueueSpec[int]{
+		New:     func() collections.MutableQueue[int] { return Min[int]() },
+		Elem:    rapid.IntRange(-40, 40),
+		Compare: cmp.Compare[int],
+		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
+			assertHeapInvariants(t, q.(*Heap[int]))
+		},
 	})
 
-	proptest.Check(t, "Heap/Min_Max_and_custom_comparator_sort_equivalence", func(t *rapid.T) {
-		xs := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, 50).Draw(t, "xs")
+	proptest.Check(t, "Heap/Min_NewOrdered_and_Max_Reverse_constructor_isomorphism", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, 40).Draw(t, "xs")
 
-		// Min heap drains in ascending order.
-		minH := Min[int]()
+		// Min == NewOrdered
+		minH := Min[int](WithCapacity[int](0))
+		ordH := NewOrdered[int](WithCapacity[int](0))
 		minH.AddAll(slices.Values(xs))
+		ordH.AddAll(slices.Values(xs))
 		assertHeapInvariants(t, minH)
-		wantAsc := slices.Clone(xs)
-		slices.Sort(wantAsc)
-		gotAsc := make([]int, 0, len(xs))
+		assertHeapInvariants(t, ordH)
 		for !minH.Empty() {
-			top := minH.Peek()
-			got := minH.Remove()
-			proptest.Equal(t, "Min Peek == Remove", got, top)
-			assertHeapInvariants(t, minH)
-			gotAsc = append(gotAsc, got)
+			proptest.Equal(t, "Min.Peek == NewOrdered.Peek", minH.Peek(), ordH.Peek())
+			proptest.Equal(t, "Min.Remove == NewOrdered.Remove", minH.Remove(), ordH.Remove())
 		}
-		proptest.SliceEqual(t, "Min drain sorted", gotAsc, wantAsc)
 
-		// Max heap drains in descending order.
+		// Max == New(WithComparator(Reverse(NaturalOrder)))
+		rev := comparator.Reverse(comparator.NaturalOrder[int]())
 		maxH := Max[int]()
+		revH := New[int](WithComparator(rev))
 		for _, x := range xs {
 			maxH.Add(x)
-			assertHeapInvariants(t, maxH)
+			revH.Add(x)
 		}
-		wantDesc := slices.Clone(wantAsc)
-		slices.Reverse(wantDesc)
-		gotDesc := make([]int, 0, len(xs))
+		assertHeapInvariants(t, maxH)
+		assertHeapInvariants(t, revH)
 		for !maxH.Empty() {
-			gotDesc = append(gotDesc, maxH.Remove())
-			assertHeapInvariants(t, maxH)
+			proptest.Equal(t, "Max.Peek == rev.Peek", maxH.Peek(), revH.Peek())
+			proptest.Equal(t, "Max.Remove == rev.Remove", maxH.Remove(), revH.Remove())
 		}
-		proptest.SliceEqual(t, "Max drain reverse sorted", gotDesc, wantDesc)
 	})
 
-	proptest.Check(t, "Heap/All_multiset_and_early_break", func(t *rapid.T) {
-		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 30).Draw(t, "xs")
-		h := NewOrdered[int]()
+	proptest.Check(t, "Heap/Equivalence_class_ties_preserve_full_multiset", func(t *rapid.T) {
+		type task struct {
+			priority int
+			id       int
+		}
+		byPriority := func(a, b task) int { return cmp.Compare(a.priority, b.priority) }
+		n := rapid.IntRange(0, 35).Draw(t, "n")
+		tasks := make([]task, n)
+		for i := range n {
+			tasks[i] = task{
+				priority: rapid.IntRange(-4, 4).Draw(t, "priority"),
+				id:       i,
+			}
+		}
+
+		h := New[task](WithComparator(byPriority))
+		h.AddAll(slices.Values(tasks))
+		assertHeapInvariants(t, h)
+
+		var drained []task
+		for !h.Empty() {
+			drained = append(drained, h.Remove())
+		}
+		proptest.True(t, "drained sorted by priority", slices.IsSortedFunc(drained, byPriority))
+		proptest.True(t, "exact task multiset preserved", proptest.SameMultiset(drained, tasks))
+	})
+
+	proptest.Check(t, "Heap/SelfAddAll_with_spare_capacity_doubles_multiset", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
+		extraCap := rapid.IntRange(0, 30).Draw(t, "extraCap")
+		h := Min[int](WithCapacity[int](len(xs) + extraCap))
 		h.AddAll(slices.Values(xs))
+		h.AddAll(h.All())
+		assertHeapInvariants(t, h)
 
-		gotAll := proptest.CollectSeq(h.All())
-		slices.Sort(gotAll)
-		wantSorted := slices.Clone(xs)
-		slices.Sort(wantSorted)
-		proptest.SliceEqual(t, "All multiset matches input", gotAll, wantSorted)
-
-		limit := rapid.IntRange(0, len(xs)+1).Draw(t, "limit")
-		proptest.Equal(t, "All early break len", len(proptest.CollectSeqPrefix(h.All(), limit)), min(limit, len(xs)))
+		want := append(slices.Clone(xs), xs...)
+		slices.Sort(want)
+		var drained []int
+		for !h.Empty() {
+			drained = append(drained, h.Remove())
+		}
+		proptest.SliceEqual(t, "self AddAll drained", drained, want)
 	})
 
-	proptest.Check(t, "Heap/Stateful_model_and_pointer_GC_zeroing", func(t *rapid.T) {
+	proptest.Check(t, "Heap/Stateful_pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
 		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
 		h := New[*int](WithComparator(cmpPtr))
 		var model []int
@@ -109,8 +135,7 @@ func TestHeap_Properties(t *testing.T) {
 			},
 			"Add": func(t *rapid.T) {
 				v := rapid.IntRange(-40, 40).Draw(t, "v")
-				p := &v
-				h.Add(p)
+				h.Add(&v)
 				model = append(model, v)
 				slices.Sort(model)
 			},
@@ -134,9 +159,11 @@ func TestHeap_Properties(t *testing.T) {
 				model = model[1:]
 				proptest.Equal(t, "Remove min", *h.Remove(), want)
 			},
-			"Clear": func(_ *rapid.T) {
+			"Clear_retains_capacity": func(t *rapid.T) {
+				capBefore := cap(h.elements)
 				h.Clear()
 				model = nil
+				proptest.Equal(t, "Clear retains cap", cap(h.elements), capBefore)
 			},
 		})
 	})
@@ -157,11 +184,25 @@ func TestHeap_Properties(t *testing.T) {
 		proptest.Equal(t, "drained count", len(drained), len(xs))
 	})
 
-	proptest.Check(t, "Heap/String_and_invalid_options", func(t *rapid.T) {
+	proptest.Check(t, "Heap/String_option_precedence_slice_isolation_and_panics", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-10, 10), 0, 10).Draw(t, "xs")
-		h := New[int](WithComparator(comparator.Reverse(comparator.NaturalOrder[int]())))
-		h.AddAll(slices.Values(xs))
-		proptest.Equal(t, "String matches internal slice", h.String(), fmt.Sprint(h.elements))
+		rev := comparator.Reverse(comparator.NaturalOrder[int]())
+
+		// Min overridden with reverse comparator behaves as Max; Max overridden
+		// with natural comparator behaves as Min; caller opts slice unmutated.
+		opts := make([]Option[int], 1, 4)
+		opts[0] = WithComparator(rev)
+		overriddenMin := Min[int](opts...)
+		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
+		overriddenMin.AddAll(slices.Values(xs))
+		proptest.Equal(t, "String matches internal slice", overriddenMin.String(), fmt.Sprint(overriddenMin.elements))
+
+		overriddenMax := Max[int](WithComparator(comparator.NaturalOrder[int]()))
+		overriddenMax.AddAll(slices.Values(xs))
+		if len(xs) > 0 {
+			proptest.Equal(t, "Min(rev) Peek == max", overriddenMin.Peek(), slices.Max(xs))
+			proptest.Equal(t, "Max(nat) Peek == min", overriddenMax.Peek(), slices.Min(xs))
+		}
 
 		negCap := rapid.IntRange(-1000, -1).Draw(t, "negCap")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
