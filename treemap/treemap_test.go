@@ -15,7 +15,7 @@ type dummyPayload struct {
 	id int
 }
 
-// assertBTreeInvariants deterministically verifies B-Tree structural invariants and ensures
+// assertBTreeInvariants deterministically verifies B-tree structural invariants and ensures
 // spare capacity in keys, values, and children slices contains no stale/leaked references.
 func assertBTreeInvariants[K comparable, V comparable](t *testing.T, m *TreeMap[K, V]) {
 	t.Helper()
@@ -109,7 +109,7 @@ func assertBTreeInvariants[K comparable, V comparable](t *testing.T, m *TreeMap[
 
 	counted := checkNode(m.root, true, 0, false, zeroK, false, zeroK)
 	if counted != m.size {
-		t.Fatalf("counted %d keys in B-Tree, but m.size is %d", counted, m.size)
+		t.Fatalf("counted %d keys in B-tree, but m.size is %d", counted, m.size)
 	}
 }
 
@@ -376,7 +376,7 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 }
 
 // TestTreeMap_RandomizedStress exercises 1,000 shuffled insertions and deletions on a minimum-degree
-// B-Tree using a deterministic PRNG and verifies structural + GC-zeroing invariants throughout.
+// B-tree using a deterministic PRNG and verifies structural and GC-zeroing invariants throughout.
 func TestTreeMap_RandomizedStress(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(42, 1024))

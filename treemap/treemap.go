@@ -1,4 +1,4 @@
-// Package treemap provides a sorted, navigable B-Tree map implementation.
+// Package treemap provides a sorted, navigable B-tree map implementation.
 package treemap
 
 import (
@@ -18,7 +18,7 @@ var (
 )
 
 const (
-	// DefaultDegree is the default minimum degree (t) for the B-Tree.
+	// DefaultDegree is the default minimum degree (t) for the B-tree.
 	DefaultDegree = 32
 )
 
@@ -31,7 +31,7 @@ type config[K any] struct {
 // Option configures a TreeMap.
 type Option[K any] func(*config[K])
 
-// WithDegree configures the minimum degree (t) of the B-Tree.
+// WithDegree configures the minimum degree (t) of the B-tree.
 // Panics in New if degree is less than 2.
 func WithDegree[K any](degree int) Option[K] {
 	return func(c *config[K]) {
@@ -47,7 +47,7 @@ func WithComparator[K any](cmpFunc comparator.Comparator[K]) Option[K] {
 	}
 }
 
-// TreeMap is a B-Tree backed map that implements collections.MutableNavigableMap.
+// TreeMap is a B-tree backed map that implements collections.MutableNavigableMap.
 type TreeMap[K any, V any] struct {
 	root       *node[K, V]
 	size       int
