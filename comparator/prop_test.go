@@ -167,3 +167,36 @@ func TestComparator_Properties(t *testing.T) {
 		assertReverseLaws(t, extreme, a, b, c)
 	})
 }
+
+func TestComparator_Complexity(t *testing.T) {
+	nat := NaturalOrder[int]()
+	counted, calls := proptest.CountingComparator(nat)
+	rev := Reverse(counted)
+
+	*calls = 0
+	if got := rev(10, 20); got <= 0 {
+		t.Fatalf("rev(10, 20) = %d, want > 0", got)
+	}
+	proptest.AssertMaxCalls(t, "Reverse_SingleUnderlyingCall", *calls, 1)
+
+	var sink int
+	proptest.AssertZeroAllocs(t, "NaturalOrder", func() { sink = nat(1, 2) })
+	proptest.AssertZeroAllocs(t, "Reverse", func() { sink = rev(1, 2) })
+	_ = sink
+}
+
+func TestComparator_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	nat := NaturalOrder[int]()
+	rev := Reverse(nat)
+	var sink int
+	proptest.AssertBigO(t, "NaturalOrder_and_Reverse", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		return func(iters int) {
+			for i := range iters {
+				sink = nat(i, n) + rev(i, n)
+			}
+		}
+	})
+	_ = sink
+}

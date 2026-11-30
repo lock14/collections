@@ -216,3 +216,92 @@ func TestHeap_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestHeap_Complexity(t *testing.T) {
+	const n = 100_000
+	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
+	h := New[int](WithComparator(cmpFn), WithCapacity[int](n+16))
+	for i := range n {
+		h.Add(i * 2)
+	}
+
+	logN := int64(math.Log2(float64(n + 1))) // 16 for n = 100,000
+
+	// Worst-case Add: inserting a new global minimum climbs rootward.
+	*calls = 0
+	h.Add(-1)
+	proptest.AssertMaxCalls(t, "Add_WorstCaseSiftUp", *calls, logN+1)
+
+	// Remove sifts down at most 2 comparisons per tree level.
+	*calls = 0
+	_ = h.Remove()
+	proptest.AssertMaxCalls(t, "Remove_WorstCaseSiftDown", *calls, 2*logN+2)
+
+	// Peek and All make 0 comparator calls and 0 heap allocations.
+	*calls = 0
+	var sink int
+	proptest.AssertZeroAllocs(t, "Peek", func() { sink = h.Peek() })
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
+		sum := 0
+		for v := range h.All() {
+			sum += v
+		}
+		sink = sum
+	})
+	proptest.AssertMaxCalls(t, "Peek_and_All_ZeroComparisons", *calls, 0)
+	_ = sink
+
+	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
+		g := Min[int]()
+		for i := range n {
+			g.Add(i)
+		}
+	})
+}
+
+func TestHeap_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Peek", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		h := Min[int](WithCapacity[int](n))
+		for i := range n {
+			h.Add(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sink = h.Peek()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Add_Remove_WorstCaseRoot", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		h := Min[int](WithCapacity[int](n + 16))
+		for i := 1; i <= n; i++ {
+			h.Add(i * 2)
+		}
+		return func(iters int) {
+			for range iters {
+				h.Add(0)
+				sink = h.Remove()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		h := Min[int](WithCapacity[int](n))
+		for i := range n {
+			h.Add(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range h.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+	_ = sink
+}

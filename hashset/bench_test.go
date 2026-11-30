@@ -75,18 +75,33 @@ func BenchmarkHashSet_All(b *testing.B) {
 
 func BenchmarkHashSet_RetainAll(b *testing.B) {
 	b.ReportAllocs()
+	const batch = 64
 	other := hashset.New[int](hashset.WithCapacity(benchSize / 2))
 	for i := 0; i < benchSize/2; i++ {
 		other.Add(i)
 	}
-	s := hashset.New[int](hashset.WithCapacity(benchSize))
+	sets := make([]*hashset.HashSet[int], batch)
+	for k := range sets {
+		sets[k] = hashset.New[int](hashset.WithCapacity(benchSize))
+	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		b.StopTimer()
-		for j := 0; j < benchSize; j++ {
-			s.Add(j)
+		idx := i % batch
+		if idx == 0 {
+			b.StopTimer()
+			count := min(batch, b.N-i)
+			for k := 0; k < count; k++ {
+				for j := benchSize / 2; j < benchSize; j++ {
+					sets[k].Add(j)
+				}
+				if i == 0 {
+					for j := 0; j < benchSize/2; j++ {
+						sets[k].Add(j)
+					}
+				}
+			}
+			b.StartTimer()
 		}
-		b.StartTimer()
-		s.RetainAll(other)
+		sets[idx].RetainAll(other)
 	}
 }

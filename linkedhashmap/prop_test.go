@@ -360,3 +360,82 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		})
 	})
 }
+
+func TestLinkedHashMap_Complexity(t *testing.T) {
+	m := New[int, int](WithCapacity(1_000), WithAccessOrder())
+	for i := range 1_000 {
+		m.Put(i, i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Get_AccessOrder", func() { sink, sinkBool = m.Get(500) })
+	proptest.AssertZeroAllocs(t, "ContainsKey", func() { sinkBool = m.ContainsKey(500) })
+	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
+		k1, _ := m.First()
+		k2, _ := m.Last()
+		sink = k1 + k2
+	})
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for k, v := range m.All() {
+			sink = k + v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+		for k, v := range m.Backward() {
+			sink = k + v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestLinkedHashMap_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Get_AccessOrder", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n), WithAccessOrder())
+		for i := range n {
+			m.Put(i, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				v, _ := m.Get(i % n)
+				sink = v
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Put_BoundedEviction", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n), WithMaxElements(n), WithAccessOrder())
+		for i := range n {
+			m.Put(i, i)
+		}
+		nextKey := n
+		return func(iters int) {
+			for range iters {
+				m.Put(nextKey, nextKey)
+				nextKey++
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n))
+		for i := range n {
+			m.Put(i, i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for k, v := range m.All() {
+					sum += k + v
+				}
+				sink = sum
+			}
+		}
+	})
+	_ = sink
+}

@@ -138,3 +138,81 @@ func TestSliceWrapper_Properties(t *testing.T) {
 		proptest.Equal(t, "last option wins", cap(lOpt.slice), pos)
 	})
 }
+
+func TestSliceWrapper_Complexity(t *testing.T) {
+	const n = 100_000
+	l := New[int](WithCapacity(n + 16))
+	for i := range n {
+		l.Add(i)
+	}
+
+	var sink int
+	proptest.AssertZeroAllocs(t, "Get", func() { sink = l.Get(n / 2) })
+	proptest.AssertZeroAllocs(t, "Set", func() { l.Set(n/2, 99) })
+	proptest.AssertZeroAllocs(t, "Peek", func() { sink = l.Peek() })
+	proptest.AssertZeroAllocs(t, "Preallocated_Push_Pop", func() {
+		l.Push(42)
+		sink = l.Pop()
+	})
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range l.All() {
+			sink = v
+			break
+		}
+	})
+	_ = sink
+
+	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
+		g := New[int]()
+		for i := range n {
+			g.Add(i)
+		}
+	})
+}
+
+func TestSliceWrapper_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Get", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		l := New[int](WithCapacity(n))
+		for i := range n {
+			l.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sink = l.Get(i % n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Push_Pop", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		l := New[int](WithCapacity(n + 16))
+		for i := range n {
+			l.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				l.Push(i)
+				sink = l.Pop()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		l := New[int](WithCapacity(n))
+		for i := range n {
+			l.Add(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range l.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+	_ = sink
+}

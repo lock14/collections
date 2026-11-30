@@ -700,3 +700,122 @@ func checkTrieIsomorphisms(t *testing.T) {
 		})
 	})
 }
+
+func countStringPathHops[V any](root *stringNode[V], key string) int64 {
+	var hops int64
+	cur := root
+	for i := 0; i < len(key); i++ {
+		hops++
+		next, ok := cur.children[key[i]]
+		if !ok {
+			break
+		}
+		cur = next
+	}
+	return hops
+}
+
+func TestTrie_Complexity(t *testing.T) {
+	sm := NewMap[int]()
+	ss := NewSet()
+	slm := NewSliceMap[int, int]()
+	for i := range 2_000 {
+		k := fmt.Sprintf("svc/v1/item/%08d", i)
+		sm.Put(k, i)
+		ss.Add(k)
+		slm.Put([]int{1, i / 64, i % 64}, i)
+	}
+
+	probe := "svc/v1/item/00000500"
+	probeSub := probe + "/sub"
+	sliceProbe := []int{1, 5, 10}
+	slicePrefix := []int{1, 5}
+	var sink int
+	var sinkStr string
+	var sinkBool bool
+
+	proptest.AssertZeroAllocs(t, "StringMap_Get_ContainsKey_HasPrefix", func() {
+		sink, sinkBool = sm.Get(probe)
+		sinkBool = sinkBool && sm.ContainsKey(probe) && sm.HasPrefix("svc/v1/")
+	})
+	proptest.AssertZeroAllocs(t, "StringMap_Longest_and_ShortestPrefix", func() {
+		sinkStr, sink, sinkBool = sm.LongestPrefixOf(probeSub)
+		_, _, _ = sm.ShortestPrefixOf(probeSub)
+	})
+	proptest.AssertZeroAllocs(t, "StringSet_Contains_Size_Empty", func() {
+		sinkBool = ss.Contains(probe) && !ss.Empty()
+		sink = ss.Size()
+	})
+	proptest.AssertZeroAllocs(t, "SliceMap_Get_ContainsKey_HasPrefix", func() {
+		sink, sinkBool = slm.Get(sliceProbe)
+		sinkBool = sinkBool && slm.ContainsKey(sliceProbe) && slm.HasPrefix(slicePrefix)
+	})
+	_, _, _ = sink, sinkStr, sinkBool
+
+	// Lookup hops equal len(key) regardless of whether Size() is 10 or 50,000.
+	small := NewMap[int]().(*stringMap[int])
+	large := NewMap[int]().(*stringMap[int])
+	for i := range 10 {
+		small.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+	}
+	for i := range 50_000 {
+		large.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+	}
+	target := "svc/v1/item/00000007"
+	hopsSmall := countStringPathHops(small.root, target)
+	hopsLarge := countStringPathHops(large.root, target)
+	if hopsSmall != int64(len(target)) || hopsLarge != int64(len(target)) {
+		t.Fatalf("hops mismatch: small=%d large=%d want=%d", hopsSmall, hopsLarge, len(target))
+	}
+}
+
+func TestTrie_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+
+	// Fixed key length (m=20): Get and HasPrefix stay O(1) in entry count N.
+	proptest.AssertBigO(t, "StringMap_Get_FixedKeyLen20", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := NewMap[int]()
+		keys := make([]string, n)
+		for i := range n {
+			k := fmt.Sprintf("svc/v1/item/%08d", i)
+			keys[i] = k
+			m.Put(k, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				v, _ := m.Get(keys[i%n])
+				sink = v
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "StringMap_HasPrefix_FixedLen", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := NewMap[int]()
+		for i := range n {
+			m.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+		}
+		return func(iters int) {
+			for range iters {
+				sinkBool = m.HasPrefix("svc/v1/item/")
+			}
+		}
+	})
+
+	// Varying key length m: Get scales linearly O(m) with key length.
+	keyLengths := []int{64, 256, 1024, 4096, 16384}
+	proptest.AssertBigO(t, "StringMap_Get_ByKeyLength", proptest.BigON, keyLengths, func(mLen int) func(int) {
+		tr := NewMap[int]()
+		key := strings.Repeat("a", mLen)
+		tr.Put(key, 1)
+		return func(iters int) {
+			for range iters {
+				v, _ := tr.Get(key)
+				sink = v
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

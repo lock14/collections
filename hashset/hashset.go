@@ -12,7 +12,9 @@
 //   - Add, Remove, RemoveElement, Contains: average O(1)
 //   - Size, Empty, Clear: O(1)
 //   - All: O(n) in unspecified iteration order
-//   - AddAll, ContainsAll, RemoveAll, RetainAll: O(m) for input size m
+//   - AddAll, ContainsAll, RemoveAll: average O(m) for input size m
+//   - RetainAll: average O(min(n, m)) for *HashSet, O(n) for other Set types,
+//     or O(m) for general collections
 //
 // # Construction and behavior
 //
@@ -124,8 +126,20 @@ func (s *HashSet[T]) RetainAll(other collections.Collection[T]) {
 	if len(s.m) == 0 {
 		return
 	}
-	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
-		return
+	if otherSet, ok := other.(*HashSet[T]); ok {
+		if otherSet == s {
+			return
+		}
+		if len(otherSet.m)*8 < len(s.m) {
+			keep := make(map[T]struct{}, len(otherSet.m))
+			for item := range otherSet.m {
+				if _, exists := s.m[item]; exists {
+					keep[item] = struct{}{}
+				}
+			}
+			s.m = keep
+			return
+		}
 	}
 	if set, ok := other.(collections.Set[T]); ok {
 		for item := range s.m {

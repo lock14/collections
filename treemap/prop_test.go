@@ -310,3 +310,142 @@ func TestTreeMap_Properties(t *testing.T) {
 		proptest.Equal(t, "last WithDegree wins", mDeg.degree, 4)
 	})
 }
+
+func TestTreeMap_Complexity(t *testing.T) {
+	const n = 100_000
+	cmpDef, callsDef := proptest.CountingComparator(cmp.Compare[int])
+	m := New[int, int](WithComparator[int](cmpDef))
+	for i := range n {
+		m.Put(i*2, i)
+	}
+
+	// Default degree t=32 has height <= 4 and <= 7 binary-search cmps/node.
+	*callsDef = 0
+	_, _ = m.Get(n - 2)
+	proptest.AssertMaxCalls(t, "Get_DefaultDegree_100k", *callsDef, 35)
+
+	*callsDef = 0
+	_, _, _ = m.Floor(n - 1)
+	proptest.AssertMaxCalls(t, "Floor_DefaultDegree_100k", *callsDef, 35)
+
+	*callsDef = 0
+	_, _, _ = m.Higher(n - 1)
+	proptest.AssertMaxCalls(t, "Higher_DefaultDegree_100k", *callsDef, 35)
+
+	*callsDef = 0
+	m.Put(n-1, 42)
+	m.Remove(n - 1)
+	proptest.AssertMaxCalls(t, "Put_and_Remove_DefaultDegree_100k", *callsDef, 80)
+
+	// Between(k=20 out of 100,000) must seek in O(k + log N), never O(N).
+	*callsDef = 0
+	count := 0
+	for range m.Between(50_000, 50_040) {
+		count++
+	}
+	if count != 20 {
+		t.Fatalf("Between count = %d, want 20", count)
+	}
+	proptest.AssertMaxCalls(t, "Between_k20_of_100k_DefaultDegree", *callsDef, 80)
+
+	// Minimum degree t=2 (height <= 16): verify O(k + log N) at max depth.
+	cmpDeg2, callsDeg2 := proptest.CountingComparator(cmp.Compare[int])
+	m2 := New[int, int](WithComparator[int](cmpDeg2), WithDegree[int](2))
+	for i := range n {
+		m2.Put(i*2, i)
+	}
+	*callsDeg2 = 0
+	_, _ = m2.Get(n - 2)
+	proptest.AssertMaxCalls(t, "Get_Degree2_100k", *callsDeg2, 85)
+
+	*callsDeg2 = 0
+	for range m2.Between(50_000, 50_040) {
+	}
+	proptest.AssertMaxCalls(t, "Between_k20_of_100k_Degree2", *callsDeg2, 180)
+
+	// First, Last, and All require 0 comparator calls and 0 heap allocations.
+	*callsDef = 0
+	var sink int
+	var sinkOK bool
+	proptest.AssertZeroAllocs(t, "Get", func() { sink, sinkOK = m.Get(1024) })
+	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
+		k1, _ := m.First()
+		k2, _ := m.Last()
+		sink = k1 + k2
+	})
+	*callsDef = 0
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for k := range m.Keys() {
+			sink = k
+			break
+		}
+	})
+	proptest.AssertMaxCalls(t, "Keys_ZeroComparisons", *callsDef, 0)
+	_, _ = sink, sinkOK
+}
+
+func TestTreeMap_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Get", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		m := NewOrdered[int, int]()
+		for i := range n {
+			m.Put(i*2, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				v, _ := m.Get((i % n) * 2)
+				sink = v
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Put_Remove", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		m := NewOrdered[int, int]()
+		for i := range n {
+			m.Put(i*2, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := (i%n)*2 + 1
+				m.Put(k, i)
+				m.Remove(k)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Between_Window20", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		m := NewOrdered[int, int]()
+		for i := range n {
+			m.Put(i, i)
+		}
+		mid := n / 2
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for k := range m.Between(mid, mid+20) {
+					sum += k
+				}
+				sink = sum
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		maps := make([]*TreeMap[int, int], batch)
+		for b := range maps {
+			tm := NewOrdered[int, int]()
+			for i := range n {
+				tm.Put(i, i)
+			}
+			maps[b] = tm
+		}
+		return func() {
+			for _, tm := range maps {
+				tm.Clear()
+			}
+		}
+	})
+	_ = sink
+}

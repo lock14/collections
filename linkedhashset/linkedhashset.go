@@ -9,10 +9,13 @@
 //
 // # Complexity
 //
-//   - Add, AddFirst, AddLast, Remove, RemoveElement, Contains: average O(1)
-//   - First, Last, PollFirst, PollLast, Size, Empty, Clear: O(1)
+//   - Add, AddFirst, AddLast, Remove, RemoveElement, Contains, PollFirst,
+//     PollLast: average O(1)
+//   - First, Last, Size, Empty, Clear: O(1)
 //   - All, Backward: O(n)
-//   - AddAll, ContainsAll, RemoveAll, RetainAll: O(n + m)
+//   - AddAll, ContainsAll, RemoveAll: average O(m) for input size m
+//   - RetainAll: O(n) for hash-backed Set arguments, or O(n + m) for general
+//     collections
 //
 // # Construction and behavior
 //

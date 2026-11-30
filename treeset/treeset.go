@@ -75,7 +75,8 @@ func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 
 // TreeSet represents a sorted set of unique elements backed by a B-tree.
 type TreeSet[T any] struct {
-	m *treemap.TreeMap[T, struct{}]
+	m         *treemap.TreeMap[T, struct{}]
+	iterDepth int
 }
 
 // New creates an empty TreeSet configured with the given options.
@@ -115,10 +116,18 @@ func (s *TreeSet[T]) Add(item T) {
 
 // AddAll inserts all elements from the given sequence into the set.
 func (s *TreeSet[T]) AddAll(sequence iter.Seq[T]) {
+	var buf []T
+	buffered := false
 	for t := range sequence {
-		if !s.Contains(t) {
-			s.Add(t)
+		if buffered || s.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, t)
+			continue
 		}
+		s.Add(t)
+	}
+	for _, t := range buf {
+		s.Add(t)
 	}
 }
 
@@ -254,44 +263,71 @@ func (s *TreeSet[T]) Higher(item T) (T, bool) {
 
 // All returns an iterator over all elements of this set in ascending order.
 func (s *TreeSet[T]) All() iter.Seq[T] {
-	return s.m.Keys()
+	return func(yield func(T) bool) {
+		s.iterDepth++
+		for k := range s.m.Keys() {
+			if !yield(k) {
+				s.iterDepth--
+				return
+			}
+		}
+		s.iterDepth--
+	}
 }
 
 // Backward returns an iterator over the elements in descending order.
 func (s *TreeSet[T]) Backward() iter.Seq[T] {
-	return s.m.BackwardKeys()
+	return func(yield func(T) bool) {
+		s.iterDepth++
+		for k := range s.m.BackwardKeys() {
+			if !yield(k) {
+				s.iterDepth--
+				return
+			}
+		}
+		s.iterDepth--
+	}
 }
 
 // From returns an iterator over the elements greater than or equal to from in ascending order.
 func (s *TreeSet[T]) From(from T) iter.Seq[T] {
 	return func(yield func(T) bool) {
+		s.iterDepth++
 		for k := range s.m.From(from) {
 			if !yield(k) {
+				s.iterDepth--
 				return
 			}
 		}
+		s.iterDepth--
 	}
 }
 
 // To returns an iterator over the elements strictly less than to in ascending order.
 func (s *TreeSet[T]) To(to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
+		s.iterDepth++
 		for k := range s.m.To(to) {
 			if !yield(k) {
+				s.iterDepth--
 				return
 			}
 		}
+		s.iterDepth--
 	}
 }
 
 // Between returns an iterator over the elements in the half-open interval [from, to) in ascending order.
 func (s *TreeSet[T]) Between(from, to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
+		s.iterDepth++
 		for k := range s.m.Between(from, to) {
 			if !yield(k) {
+				s.iterDepth--
 				return
 			}
 		}
+		s.iterDepth--
 	}
 }
 
