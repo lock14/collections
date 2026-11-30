@@ -23,8 +23,8 @@ Summarize the problem or motivation in one or two short sentences, then list the
 - [ ] **Stringer**: Implements `fmt.Stringer` matching Go slice `[e1 e2]`, map `map[k:v]`, or graph formatting.
 - [ ] **Panic semantics**: Indexing panics out of bounds, empty positional extraction panics, and targeted map or set
   removals act as silent no-ops.
-- [ ] **Package layout**: Follows the four-file package layout (`<pkg>.go`, `<pkg>_test.go`, `bench_test.go`, and
-  `example_test.go`).
+- [ ] **Package layout**: Follows the five-file package layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`,
+  `bench_test.go`, and `example_test.go`).
 
 ## Verification
 

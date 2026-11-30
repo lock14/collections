@@ -48,18 +48,22 @@ The root `collections.go` file defines the shared generic interfaces. Fifteen to
 implementations across maps, sets, sequences, graphs, and tries. See [README.md](README.md#package-reference) for the
 complete package table.
 
-Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `treeset`) must contain exactly four files:
+Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `treeset`) contain five files:
 
 1. `<pkg>.go`: Primary implementation with type declarations, compile-time assertions, options, constructors, and
    exported or unexported methods.
 2. `<pkg>_test.go`: Table-driven unit tests verifying correctness, edge cases, and bounds checks (`package <pkg>`).
-3. `bench_test.go`: Black-box performance benchmarks measuring throughput and zero-allocation invariants against the
+3. `prop_test.go`: White-box property-based and stateful model tests using `pgregory.net/rapid` and
+   `internal/proptest` (`package <pkg>`).
+4. `bench_test.go`: Black-box performance benchmarks measuring throughput and zero-allocation invariants against the
    public API (`package <pkg>_test`).
-4. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` comments
+5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` comments
    (`package <pkg>_test`).
 
 Multi-file packages (`treemap` with `btree.go` and `trie` with `string.go` and `slice.go`) keep entry points,
-interfaces, and constructors in `<pkg>.go` and use symmetric variant filenames (`string_test.go` and `slice_test.go`).
+interfaces, and constructors in `<pkg>.go`, use symmetric variant filenames (`string_test.go` and `slice_test.go`), and
+share a single `prop_test.go`. Shared property-testing contract suites live in `internal/proptest` and are imported only
+by `*_test.go` files so all public packages keep zero external runtime dependencies.
 
 ## Development setup and workflow
 
@@ -96,6 +100,17 @@ Write unit tests using the table-driven pattern:
 - Iterate with `for _, tc := range cases`.
 - Rebind `tc := tc` and call `t.Run(tc.name, func(t *testing.T) { ... })`.
 - Call `t.Parallel()` where appropriate using independent collection instances.
+
+### Property-based testing
+
+Write property-based and stateful model tests in `prop_test.go` (`package <pkg>`) using `pgregory.net/rapid` and the
+shared suites in `internal/proptest`:
+
+- Reuse the matching `internal/proptest` contract suite (`MutableList`, `MutableDeque`, `MutableSet`,
+  `MutableNavigableMap`, and peers) and attach a `CheckInternal` callback to verify private structural invariants after
+  every mutation.
+- Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification.
+- Keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
 
 ### Benchmarking and performance regression verification
 
