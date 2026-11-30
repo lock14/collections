@@ -100,3 +100,88 @@ func TestHashMap_Properties(t *testing.T) {
 		proptest.Equal(t, "last option wins", m.Size(), 1)
 	})
 }
+
+func TestHashMap_Complexity(t *testing.T) {
+	m := New[int, int](WithCapacity(1_000))
+	for i := range 1_000 {
+		m.Put(i, i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Get", func() { sink, sinkBool = m.Get(500) })
+	proptest.AssertZeroAllocs(t, "ContainsKey", func() { sinkBool = m.ContainsKey(500) })
+	proptest.AssertZeroAllocs(t, "Size_and_Empty", func() { sink = m.Size(); sinkBool = m.Empty() })
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for k, v := range m.All() {
+			sink = k + v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestHashMap_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	proptest.AssertBigO(t, "Get", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n))
+		for i := range n {
+			m.Put(i, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				v, _ := m.Get(i % n)
+				sink = v
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Put_Remove", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n + 16))
+		for i := range n {
+			m.Put(i, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := i % n
+				m.Remove(k)
+				m.Put(k, i)
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		mapsSlice := make([]*HashMap[int, int], batch)
+		for b := range mapsSlice {
+			hm := New[int, int](WithCapacity(n))
+			for i := range n {
+				hm.Put(i, i)
+			}
+			mapsSlice[b] = hm
+		}
+		return func() {
+			for _, hm := range mapsSlice {
+				hm.Clear()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n))
+		for i := range n {
+			m.Put(i, i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for k, v := range m.All() {
+					sum += k + v
+				}
+				sink = sum
+			}
+		}
+	})
+	_ = sink
+}

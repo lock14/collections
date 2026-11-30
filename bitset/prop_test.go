@@ -342,3 +342,110 @@ func TestBitSet_Properties(t *testing.T) {
 		proptest.True(t, "last option wins", s.Capacity() >= pos)
 	})
 }
+
+func TestBitSet_Complexity(t *testing.T) {
+	s := New(WithCapacity(10_000))
+	for i := 0; i < 10_000; i += 3 {
+		s.SetBit(i)
+	}
+	_ = s.Size() // populate cached size
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "GetBit_and_Contains", func() {
+		sinkBool = s.GetBit(300) && s.Contains(300)
+	})
+	proptest.AssertZeroAllocs(t, "CachedSize_First_Last", func() {
+		sink = s.Size() + s.First() + s.Last()
+	})
+	proptest.AssertZeroAllocs(t, "Floor_and_Higher", func() {
+		f, _ := s.Floor(500)
+		h, _ := s.Higher(500)
+		sink = f + h
+	})
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range s.All() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Between_EarlyBreak", func() {
+		for v := range s.Between(100, 500) {
+			sink = v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+
+	// Sparse high-capacity bitset keeps maxWordInUse == 1 (O(w)).
+	huge := New(WithCapacity(10_000_000))
+	huge.SetBit(5)
+	if huge.maxWordInUse != 1 {
+		t.Fatalf("maxWordInUse = %d, want 1", huge.maxWordInUse)
+	}
+	huge.ClearBit(5)
+	if huge.maxWordInUse != 0 || huge.Size() != 0 {
+		t.Fatalf("after ClearBit(5): maxWordInUse=%d, Size=%d", huge.maxWordInUse, huge.Size())
+	}
+}
+
+func TestBitSet_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+
+	// Toggling bit 5 must stay O(1) even as allocated capacity grows 256x.
+	proptest.AssertBigO(t, "SetBit_ClearBit_SparseHighCapacity", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New(WithCapacity(n * 64))
+		return func(iters int) {
+			for range iters {
+				s.SetBit(5)
+				s.ClearBit(5)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "GetBit_and_Last", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New(WithCapacity(n))
+		s.SetBit(0)
+		s.SetBit(n - 1)
+		return func(iters int) {
+			for i := range iters {
+				sinkBool = s.GetBit(i % n)
+				sink = s.Last()
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All_ByActiveWords", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		s := New(WithCapacity(n * 8))
+		for i := 0; i < n*8; i += 8 {
+			s.SetBit(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range s.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+
+	proptest.AssertBigOBatch(t, "Clear_SparseHighCapacity", proptest.BigO1, proptest.StandardSizes, 32, func(n, batch int) func() {
+		sets := make([]*BitSet, batch)
+		for b := range sets {
+			bs := New(WithCapacity(n * 64))
+			bs.SetBit(5)
+			sets[b] = bs
+		}
+		return func() {
+			for _, bs := range sets {
+				bs.Clear()
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}

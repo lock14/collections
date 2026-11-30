@@ -60,3 +60,95 @@ func TestHashSet_Properties(t *testing.T) {
 		proptest.Equal(t, "self AddAll idempotent", s.Size(), len(s.m))
 	})
 }
+
+func TestHashSet_Complexity(t *testing.T) {
+	s := New[int](WithCapacity(1_000))
+	other := New[int](WithCapacity(1_000))
+	for i := range 1_000 {
+		s.Add(i)
+		other.Add(i)
+	}
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Contains", func() { sinkBool = s.Contains(500) })
+	proptest.AssertZeroAllocs(t, "Size_and_Empty", func() { sink = s.Size(); sinkBool = s.Empty() })
+	proptest.AssertZeroAllocs(t, "RetainAll_SameSize", func() { s.RetainAll(other) })
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+		for v := range s.All() {
+			sink = v
+			break
+		}
+	})
+	_, _ = sink, sinkBool
+}
+
+func TestHashSet_EmpiricalComplexity(t *testing.T) {
+	proptest.SkipUnlessEmpirical(t)
+
+	var sink int
+	var sinkBool bool
+	proptest.AssertBigO(t, "Contains", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkBool = s.Contains(i % n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Add_RemoveElement", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n + 16))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := n + (i % 16)
+				s.Add(k)
+				s.RemoveElement(k)
+			}
+		}
+	})
+
+	// RetainAll with fixed *HashSet (m=8) runs in O(min(n, m)) = O(1) in n.
+	proptest.AssertBigOBatch(t, "RetainAll_SmallHashSet_m8", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+		small := New[int](WithCapacity(8))
+		for i := range 8 {
+			small.Add(i)
+		}
+		sets := make([]*HashSet[int], batch)
+		for b := range sets {
+			hs := New[int](WithCapacity(n))
+			for i := range n {
+				hs.Add(i)
+			}
+			sets[b] = hs
+		}
+		return func() {
+			for _, hs := range sets {
+				hs.RetainAll(small)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for range iters {
+				sum := 0
+				for v := range s.All() {
+					sum += v
+				}
+				sink = sum
+			}
+		}
+	})
+	_, _ = sink, sinkBool
+}
