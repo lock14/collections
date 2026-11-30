@@ -58,7 +58,7 @@ type config[T any] struct {
 type Option[T any] func(*config[T])
 
 // WithDegree configures the minimum degree (t) of the underlying B-tree.
-// Panics in New if degree is less than 2.
+// New panics if degree is less than 2.
 func WithDegree[T any](degree int) Option[T] {
 	return func(c *config[T]) {
 		c.degree = &degree
@@ -66,7 +66,7 @@ func WithDegree[T any](degree int) Option[T] {
 }
 
 // WithComparator configures the comparator used by the TreeSet.
-// Panics in New if cmpFunc is nil.
+// New panics if cmpFunc is nil.
 func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 	return func(c *config[T]) {
 		c.comparator = cmpFunc
@@ -80,7 +80,7 @@ type TreeSet[T any] struct {
 }
 
 // New creates an empty TreeSet configured with the given options.
-// Panics if degree is less than 2 or if no non-nil comparator is provided.
+// It panics if degree is less than 2 or if no non-nil comparator is provided.
 func New[T any](opts ...Option[T]) *TreeSet[T] {
 	cfg := &config[T]{}
 	for _, option := range opts {
@@ -100,8 +100,9 @@ func New[T any](opts ...Option[T]) *TreeSet[T] {
 	}
 }
 
-// NewOrdered creates an empty TreeSet for cmp.Ordered elements using natural ascending order.
-// Any options provided in opts are applied after the default natural-order comparator.
+// NewOrdered creates an empty TreeSet for cmp.Ordered elements using natural
+// ascending order. Any options provided in opts are applied after the default
+// natural-order comparator.
 func NewOrdered[T cmp.Ordered](opts ...Option[T]) *TreeSet[T] {
 	allOpts := make([]Option[T], 0, len(opts)+1)
 	allOpts = append(allOpts, WithComparator(comparator.NaturalOrder[T]()))
@@ -132,20 +133,20 @@ func (s *TreeSet[T]) AddAll(sequence iter.Seq[T]) {
 }
 
 // Remove removes and returns the smallest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *TreeSet[T]) Remove() T {
 	return s.PollFirst()
 }
 
 // PollFirst removes and returns the smallest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *TreeSet[T]) PollFirst() T {
 	k, _ := s.m.PollFirst()
 	return k
 }
 
 // PollLast removes and returns the largest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *TreeSet[T]) PollLast() T {
 	k, _ := s.m.PollLast()
 	return k
@@ -170,7 +171,8 @@ func (s *TreeSet[T]) RemoveAll(other collections.Collection[T]) {
 	}
 }
 
-// RetainAll retains only the elements in this set that are contained in the specified collection.
+// RetainAll retains only the elements in this set that are contained in the
+// specified collection.
 func (s *TreeSet[T]) RetainAll(other collections.Collection[T]) {
 	if s.Empty() {
 		return
@@ -200,7 +202,8 @@ func (s *TreeSet[T]) Contains(item T) bool {
 	return s.m.ContainsKey(item)
 }
 
-// ContainsAll returns true if this set contains all elements of the specified collection.
+// ContainsAll returns true if this set contains all elements of the specified
+// collection.
 func (s *TreeSet[T]) ContainsAll(other collections.Collection[T]) bool {
 	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
 		return true
@@ -224,38 +227,42 @@ func (s *TreeSet[T]) Empty() bool {
 }
 
 // First returns the smallest element in the set without removing it.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *TreeSet[T]) First() T {
 	k, _ := s.m.First()
 	return k
 }
 
 // Last returns the largest element in the set without removing it.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *TreeSet[T]) Last() T {
 	k, _ := s.m.Last()
 	return k
 }
 
-// Lower returns the greatest element strictly less than item, or false if not found.
+// Lower returns the greatest element strictly less than item, or false if not
+// found.
 func (s *TreeSet[T]) Lower(item T) (T, bool) {
 	k, _, ok := s.m.Lower(item)
 	return k, ok
 }
 
-// Floor returns the greatest element less than or equal to item, or false if not found.
+// Floor returns the greatest element less than or equal to item, or false if
+// not found.
 func (s *TreeSet[T]) Floor(item T) (T, bool) {
 	k, _, ok := s.m.Floor(item)
 	return k, ok
 }
 
-// Ceiling returns the least element greater than or equal to item, or false if not found.
+// Ceiling returns the least element greater than or equal to item, or false if
+// not found.
 func (s *TreeSet[T]) Ceiling(item T) (T, bool) {
 	k, _, ok := s.m.Ceiling(item)
 	return k, ok
 }
 
-// Higher returns the least element strictly greater than item, or false if not found.
+// Higher returns the least element strictly greater than item, or false if not
+// found.
 func (s *TreeSet[T]) Higher(item T) (T, bool) {
 	k, _, ok := s.m.Higher(item)
 	return k, ok
@@ -289,7 +296,8 @@ func (s *TreeSet[T]) Backward() iter.Seq[T] {
 	}
 }
 
-// From returns an iterator over the elements greater than or equal to from in ascending order.
+// From returns an iterator over the elements greater than or equal to from in
+// ascending order.
 func (s *TreeSet[T]) From(from T) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		s.iterDepth++
@@ -303,7 +311,8 @@ func (s *TreeSet[T]) From(from T) iter.Seq[T] {
 	}
 }
 
-// To returns an iterator over the elements strictly less than to in ascending order.
+// To returns an iterator over the elements strictly less than to in ascending
+// order.
 func (s *TreeSet[T]) To(to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		s.iterDepth++
@@ -317,7 +326,8 @@ func (s *TreeSet[T]) To(to T) iter.Seq[T] {
 	}
 }
 
-// Between returns an iterator over the elements in the half-open interval [from, to) in ascending order.
+// Between returns an iterator over the elements in the half-open interval
+// [from, to) in ascending order.
 func (s *TreeSet[T]) Between(from, to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
 		s.iterDepth++
@@ -331,7 +341,8 @@ func (s *TreeSet[T]) Between(from, to T) iter.Seq[T] {
 	}
 }
 
-// String returns a string representation of the set matching Go slice formatting.
+// String returns a string representation of the set matching Go slice
+// formatting.
 func (s *TreeSet[T]) String() string {
 	if s.Empty() {
 		return "[]"

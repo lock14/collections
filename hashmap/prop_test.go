@@ -24,13 +24,13 @@ func TestHashMap_Properties(t *testing.T) {
 		m := Wrap(raw)
 		proptest.Equal(t, "Size", m.Size(), len(raw))
 
-		// m -> raw aliasing
+		// Mutations on m propagate to raw.
 		k1 := rapid.IntRange(-20, 20).Draw(t, "k1")
 		v1 := rapid.IntRange(-100, 100).Draw(t, "v1")
 		m.Put(k1, v1)
 		proptest.Equal(t, "Put visible in raw", raw[k1], v1)
 
-		// raw -> m aliasing (mutating raw Go map directly reflects in m)
+		// Mutations on raw propagate to m.
 		k2 := rapid.IntRange(-20, 20).Draw(t, "k2")
 		v2 := rapid.IntRange(-100, 100).Draw(t, "v2")
 		raw[k2] = v2

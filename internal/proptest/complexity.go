@@ -66,16 +66,21 @@ func basisValue(c ComplexityClass, n float64) float64 {
 // ScaleSample records a single empirical per-operation latency measurement (in
 // nanoseconds) at input scale N.
 type ScaleSample struct {
-	N       int
+	// N is the collection input size for this measurement.
+	N int
+	// NsPerOp is the measured latency per operation in nanoseconds.
 	NsPerOp float64
 }
 
-// FitResult summarizes ordinary-least-squares Big-O curve fitting across a
+// FitResult summarizes relative-least-squares Big-O curve fitting across a
 // sequence of ScaleSample points.
 type FitResult struct {
+	// BestClass is the lowest-complexity class within the tie-break margin.
 	BestClass ComplexityClass
-	BestNRMS  float64
-	NRMS      map[ComplexityClass]float64
+	// BestNRMS is the relative root-mean-square residual of BestClass.
+	BestNRMS float64
+	// NRMS maps each candidate ComplexityClass to its relative RMS residual.
+	NRMS map[ComplexityClass]float64
 }
 
 // FitBigO fits {O(1), O(log N), O(N), O(N log N), O(N^2)} to samples using
@@ -319,9 +324,9 @@ func verifyComplexitySamples(
 
 	switch want {
 	case BigO1:
-		// L1->L3/DRAM cache transitions across a 128x-256x Working Set can
-		// raise hash-table latency ~3-6x (often fitting O(log N) on OLS), while
-		// an accidental O(N) scan grows 128x-256x.
+		// Cache transitions from L1 to L3 or DRAM across a 128x to 256x
+		// working set can raise hash-table latency 3x to 6x (often fitting
+		// O(log N)), whereas an accidental O(N) scan grows 128x to 256x.
 		maxRatio := 14.0
 		if fit.BestClass >= BigON || endRatio > maxRatio {
 			t.Fatalf(

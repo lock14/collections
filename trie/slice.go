@@ -74,7 +74,8 @@ func (m *sliceMap[E, V]) Remove(key []E) {
 	}
 }
 
-// RemovePrefix removes all key-value pairs whose keys start with the given prefix.
+// RemovePrefix removes all key-value pairs whose keys start with the given
+// prefix.
 func (m *sliceMap[E, V]) RemovePrefix(prefix []E) {
 	if len(prefix) == 0 {
 		m.Clear()
@@ -89,7 +90,8 @@ func (m *sliceMap[E, V]) Clear() {
 	m.size = 0
 }
 
-// Get returns the value associated with the specified key, and a boolean indicating if it was found.
+// Get returns the value associated with the specified key, and a boolean
+// indicating whether it was found.
 func (m *sliceMap[E, V]) Get(key []E) (V, bool) {
 	node := m.getNode(key)
 	if node != nil && node.hasValue {
@@ -115,7 +117,8 @@ func (m *sliceMap[E, V]) Empty() bool {
 	return m.size == 0
 }
 
-// HasPrefix returns true if there is at least one key in the map starting with the given prefix.
+// HasPrefix returns true if at least one key in the map starts with the given
+// prefix.
 func (m *sliceMap[E, V]) HasPrefix(prefix []E) bool {
 	if len(prefix) == 0 {
 		return m.size > 0
@@ -123,7 +126,8 @@ func (m *sliceMap[E, V]) HasPrefix(prefix []E) bool {
 	return m.getNode(prefix) != nil
 }
 
-// LongestPrefixOf returns the longest key in the map that is a prefix of the given query.
+// LongestPrefixOf returns the longest key in the map that is a prefix of the
+// given query.
 func (m *sliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
 	node := m.root
 	longestLen := -1
@@ -158,7 +162,8 @@ func (m *sliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
 	return longestKey, longestVal, true
 }
 
-// ShortestPrefixOf returns the shortest key in the map that is a prefix of the given query.
+// ShortestPrefixOf returns the shortest key in the map that is a prefix of the
+// given query.
 func (m *sliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool) {
 	node := m.root
 	if node.hasValue {
@@ -215,7 +220,8 @@ func (m *sliceMap[E, V]) Values() iter.Seq[V] {
 	}
 }
 
-// EntriesWithPrefix returns an iterator over all key-value pairs where the key starts with the given prefix.
+// EntriesWithPrefix returns an iterator over all key-value pairs whose keys
+// start with the given prefix.
 func (m *sliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
@@ -230,7 +236,8 @@ func (m *sliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 	}
 }
 
-// KeysWithPrefix returns an iterator over all keys that start with the given prefix.
+// KeysWithPrefix returns an iterator over all keys that start with the given
+// prefix.
 func (m *sliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 	entries := m.EntriesWithPrefix(prefix)
 	return func(yield func([]E) bool) {
@@ -242,7 +249,8 @@ func (m *sliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 	}
 }
 
-// ValuesWithPrefix returns an iterator over all values whose keys start with the given prefix.
+// ValuesWithPrefix returns an iterator over all values whose keys start with
+// the given prefix.
 func (m *sliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
@@ -255,7 +263,8 @@ func (m *sliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 	}
 }
 
-// PrefixesOf returns an iterator over all key-value pairs in the map whose keys are a prefix of the given query.
+// PrefixesOf returns an iterator over all key-value pairs in the map whose
+// keys are a prefix of the given query.
 func (m *sliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 	querySnap := make([]E, len(query))
 	copy(querySnap, query)
@@ -317,7 +326,8 @@ func (s *sliceSet[E]) AddAll(sequence iter.Seq[[]E]) {
 	}
 }
 
-// Remove removes and returns an element from the set. It panics if the set is empty.
+// Remove removes and returns an element from the set.
+// It panics if the set is empty.
 func (s *sliceSet[E]) Remove() []E {
 	for k := range s.m.Keys() {
 		s.m.Remove(k)
@@ -345,7 +355,8 @@ func (s *sliceSet[E]) RemoveAll(other collections.Collection[[]E]) {
 	}
 }
 
-// RetainAll retains only the elements in this set that are contained in the specified collection.
+// RetainAll retains only the elements in this set that are contained in the
+// specified collection.
 func (s *sliceSet[E]) RetainAll(other collections.Collection[[]E]) {
 	if s.Empty() {
 		return
@@ -377,7 +388,8 @@ func (s *sliceSet[E]) Contains(item []E) bool {
 	return s.m.ContainsKey(item)
 }
 
-// ContainsAll returns true if this set contains all elements of the specified collection.
+// ContainsAll returns true if this set contains all elements of the specified
+// collection.
 func (s *sliceSet[E]) ContainsAll(other collections.Collection[[]E]) bool {
 	if otherSet, ok := other.(*sliceSet[E]); ok && otherSet == s {
 		return true
@@ -400,18 +412,21 @@ func (s *sliceSet[E]) Empty() bool {
 	return s.m.Empty()
 }
 
-// HasPrefix returns true if there is at least one element in the set starting with the given prefix.
+// HasPrefix returns true if at least one element in the set starts with the
+// given prefix.
 func (s *sliceSet[E]) HasPrefix(prefix []E) bool {
 	return s.m.HasPrefix(prefix)
 }
 
-// LongestPrefixOf returns the longest element in the set that is a prefix of the given query.
+// LongestPrefixOf returns the longest element in the set that is a prefix of
+// the given query.
 func (s *sliceSet[E]) LongestPrefixOf(query []E) ([]E, bool) {
 	k, _, ok := s.m.LongestPrefixOf(query)
 	return k, ok
 }
 
-// ShortestPrefixOf returns the shortest element in the set that is a prefix of the given query.
+// ShortestPrefixOf returns the shortest element in the set that is a prefix of
+// the given query.
 func (s *sliceSet[E]) ShortestPrefixOf(query []E) ([]E, bool) {
 	k, _, ok := s.m.ShortestPrefixOf(query)
 	return k, ok
@@ -422,12 +437,14 @@ func (s *sliceSet[E]) All() iter.Seq[[]E] {
 	return s.m.Keys()
 }
 
-// ElementsWithPrefix returns an iterator over all elements that start with the given prefix.
+// ElementsWithPrefix returns an iterator over all elements that start with the
+// given prefix.
 func (s *sliceSet[E]) ElementsWithPrefix(prefix []E) iter.Seq[[]E] {
 	return s.m.KeysWithPrefix(prefix)
 }
 
-// PrefixesOf returns an iterator over all elements in the set that are a prefix of the given query.
+// PrefixesOf returns an iterator over all elements in the set that are a
+// prefix of the given query.
 func (s *sliceSet[E]) PrefixesOf(query []E) iter.Seq[[]E] {
 	entries := s.m.PrefixesOf(query)
 	return func(yield func([]E) bool) {

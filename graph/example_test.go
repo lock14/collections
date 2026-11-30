@@ -44,7 +44,8 @@ func ExampleGraph_undirected() {
 	g.AddEdge("A", "B")
 	g.AddEdge("A", "C")
 
-	// In an undirected graph, Successors, Predecessors, and Neighbors are identical
+	// In an undirected graph, Successors, Predecessors, and Neighbors are
+	// identical.
 	for v := range g.Neighbors("A") {
 		fmt.Println(v)
 	}

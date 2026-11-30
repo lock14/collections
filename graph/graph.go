@@ -55,8 +55,8 @@ func WithDirected() Option {
 	}
 }
 
-// WithCapacity configures New to preallocate the graph with the given vertex capacity.
-// Panics in New if capacity is negative.
+// WithCapacity configures New to preallocate the graph with the given vertex
+// capacity. New panics if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		if capacity < 0 {
@@ -94,7 +94,8 @@ func (g *Graph[V]) RemoveVertex(v V) {
 	g.delegate.RemoveVertex(v)
 }
 
-// AddEdge adds the edge (u, v) to the graph, inserting missing vertices if needed.
+// AddEdge adds the edge (u, v) to the graph, inserting missing vertices if
+// needed.
 func (g *Graph[V]) AddEdge(u, v V) {
 	g.delegate.AddEdge(u, v, void{})
 }
@@ -134,26 +135,34 @@ func (g *Graph[V]) Size() int {
 	return g.delegate.Size()
 }
 
-// Degree returns the number of edges incident to the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
+// Degree returns the number of edges incident to the given vertex and true if
+// the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
 //   - For directed graphs, Degree is the sum of InDegree and OutDegree.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are all
+//     synonymous.
 func (g *Graph[V]) Degree(u V) (int, bool) {
 	return g.delegate.Degree(u)
 }
 
-// InDegree returns the number of edges coming into the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
-//   - For directed graphs, InDegree is the number of incoming edges terminating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+// InDegree returns the number of edges coming into the given vertex and true
+// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
+//   - For directed graphs, InDegree is the number of incoming edges
+//     terminating at the vertex.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are all
+//     synonymous.
 func (g *Graph[V]) InDegree(u V) (int, bool) {
 	return g.delegate.InDegree(u)
 }
 
-// OutDegree returns the number of edges going out of the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
-//   - For directed graphs, OutDegree is the number of outgoing edges originating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+// OutDegree returns the number of edges going out of the given vertex and true
+// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
+//   - For directed graphs, OutDegree is the number of outgoing edges
+//     originating at the vertex.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are all
+//     synonymous.
 func (g *Graph[V]) OutDegree(u V) (int, bool) {
 	return g.delegate.OutDegree(u)
 }
@@ -183,18 +192,22 @@ func (g *Graph[V]) Neighbors(v V) iter.Seq[V] {
 	return g.delegate.Neighbors(v)
 }
 
-// Successors returns an iterator over the successors of the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Successors is the set of vertices v such that (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all synonymous.
+// Successors returns an iterator over the successors of the given vertex in
+// the graph, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, Successors is the set of vertices v such that
+//     (u, v) is an edge in the graph.
+//   - For undirected graphs, Predecessors, Successors, and Neighbors are all
+//     synonymous.
 func (g *Graph[V]) Successors(u V) iter.Seq[V] {
 	return g.delegate.Successors(u)
 }
 
-// Predecessors returns an iterator over the predecessors of the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Predecessors is the set of vertices u such that (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all synonymous.
+// Predecessors returns an iterator over the predecessors of the given vertex
+// in the graph, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, Predecessors is the set of vertices u such that
+//     (u, v) is an edge in the graph.
+//   - For undirected graphs, Predecessors, Successors, and Neighbors are all
+//     synonymous.
 func (g *Graph[V]) Predecessors(v V) iter.Seq[V] {
 	return g.delegate.Predecessors(v)
 }

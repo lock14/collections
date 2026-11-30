@@ -55,8 +55,8 @@ func ExampleBitSet_setOperations() {
 	fmt.Println("Contains 2:", b.GetBit(2))
 	fmt.Println("Contains 5:", b.GetBit(5))
 
-	// Flip a range of bits (inclusive start, exclusive end)
-	// This will flip bits 2, 3, 4 (2 and 3 become false, 4 becomes true)
+	// Flip a range of bits (inclusive start, exclusive end).
+	// This flips bits 2, 3, and 4 (2 and 3 become false, 4 becomes true).
 	b.FlipRange(2, 5)
 
 	fmt.Println("After flip:")
@@ -163,8 +163,8 @@ func ExampleBitSet_FlipRange() {
 
 func ExampleBitSet_ToBytes() {
 	b := bitset.New()
-	b.SetBit(0) // Bit 0 -> Byte 0 has value 0x01
-	b.SetBit(8) // Bit 8 -> Byte 1 has value 0x01
+	b.SetBit(0) // Bit 0 sets byte 0 to 0x01.
+	b.SetBit(8) // Bit 8 sets byte 1 to 0x01.
 
 	// ToBytes returns a little-endian byte slice: []byte{0x01, 0x01}
 	fmt.Printf("%v\n", b.ToBytes())

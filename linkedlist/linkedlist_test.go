@@ -72,8 +72,9 @@ func TestLinkedList_GetSetAndBounds(t *testing.T) {
 		{
 			name: "forward_and_backward_half_traversal",
 			check: func(t *testing.T, l *LinkedList[int]) {
-				// 8 elements ensures idx=2 exercises cur=cur.next loop (idx < size/2)
-				// and idx=5 exercises cur=cur.prev loop (idx >= size/2).
+				// Eight elements ensure idx=2 exercises the cur.next loop
+				// (idx < size/2) and idx=5 exercises the cur.prev loop
+				// (idx >= size/2).
 				l.AddAll(slices.Values([]int{10, 20, 30, 40, 50, 60, 70, 80}))
 				for i := 0; i < 8; i++ {
 					if got := l.Get(i); got != (i+1)*10 {

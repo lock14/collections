@@ -17,9 +17,9 @@ type CollectionSpec[T comparable] struct {
 	// Elem generates elements for the collection.
 	Elem *rapid.Generator[T]
 	// Deduplicates reports whether the collection is a Set (keeps unique items)
-	// rather than a multiset/sequence.
+	// rather than a multiset or sequence.
 	Deduplicates bool
-	// OrderedIter reports whether All() has a deterministic encounter/sorted
+	// OrderedIter reports whether All() has a deterministic encounter or sorted
 	// order across repeated calls on the same collection state.
 	OrderedIter bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
@@ -115,7 +115,7 @@ func MutableCollection[T comparable](t *testing.T, spec CollectionSpec[T]) {
 		AssertSeqContract(t, "All", c.All(), spec.OrderedIter)
 
 		before := CollectSeq(c.All())
-		// Self-AddAll: c.AddAll(c.All()) doubles multisets/sequences and is
+		// Self-AddAll: c.AddAll(c.All()) doubles multisets and sequences and is
 		// idempotent on sets.
 		c.AddAll(c.All())
 		if spec.CheckInternal != nil {
@@ -548,12 +548,12 @@ func MutableDeque[T comparable](t *testing.T, spec DequeSpec[T]) {
 		d.AddAll(slices.Values(xs))
 		extra := spec.Elem.Draw(t, "extra")
 
-		// AddFront + RemoveFront cancellation
+		// AddFront and RemoveFront cancellation.
 		d.AddFront(extra)
 		Equal(t, "AddFront+RemoveFront", d.RemoveFront(), extra)
 		SliceEqual(t, "restored after front cancel", CollectSeq(d.All()), xs)
 
-		// AddBack + RemoveBack cancellation
+		// AddBack and RemoveBack cancellation.
 		d.AddBack(extra)
 		Equal(t, "AddBack+RemoveBack", d.RemoveBack(), extra)
 		SliceEqual(t, "restored after back cancel", CollectSeq(d.All()), xs)

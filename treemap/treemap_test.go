@@ -15,8 +15,9 @@ type dummyPayload struct {
 	id int
 }
 
-// assertBTreeInvariants deterministically verifies B-tree structural invariants and ensures
-// spare capacity in keys, values, and children slices contains no stale/leaked references.
+// assertBTreeInvariants deterministically verifies B-tree structural
+// invariants and ensures spare capacity in keys, values, and children slices
+// contains no stale or leaked references.
 func assertBTreeInvariants[K comparable, V comparable](t *testing.T, m *TreeMap[K, V]) {
 	t.Helper()
 	if m.root == nil {
@@ -247,11 +248,12 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 			check: func(t *testing.T) {
 				m := NewOrdered[int, int](WithDegree[int](2))
 				// With degree=2, max keys per node is 2*2-1 = 3.
-				// Fill root to capacity [10, 20, 30] and overwrite in full root!
+				// Fill root to capacity [10, 20, 30] and overwrite in full
+				// root.
 				m.Put(10, 1)
 				m.Put(20, 2)
 				m.Put(30, 3)
-				m.Put(20, 200) // Overwrites in full root without splitting!
+				m.Put(20, 200) // Overwrites in full root without splitting.
 				if m.Size() != 3 || !m.root.leaf {
 					t.Fatalf("expected size 3 unsplit root, got size=%d leaf=%v", m.Size(), m.root.leaf)
 				}
@@ -259,14 +261,15 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 					t.Errorf("expected 200, got %d", v)
 				}
 
-				// Split root by inserting 40, then fill right child [30, 40, 50].
-				// Now root=[20], left=[10], right=[30, 40, 50] (full child, median=40!).
+				// Split root by inserting 40, then fill right child
+				// [30, 40, 50]. Now root=[20], left=[10], and
+				// right=[30, 40, 50] (full child, median=40).
 				m.Put(40, 4)
 				m.Put(50, 5)
 				if len(m.root.children[1].keys) != 3 {
 					t.Fatalf("expected full right child of 3 keys")
 				}
-				// Overwrite median key 40 of full child before split!
+				// Overwrite median key 40 of full child before split.
 				m.Put(40, 400)
 				if m.Size() != 5 {
 					t.Fatalf("expected size 5 after overwriting full child median, got %d", m.Size())
@@ -275,7 +278,8 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 					t.Errorf("expected 400, got %d", v)
 				}
 
-				// Insert 60 to trigger splitChild with cmp > 0, and overwrite every key in deeper tree.
+				// Insert 60 to trigger splitChild with cmp > 0, and overwrite
+				// every key in the deeper tree.
 				for i := 1; i <= 40; i++ {
 					m.Put(i*5, i)
 				}
@@ -293,21 +297,26 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 			name: "delete_predecessor_successor_merge_and_absent_keys",
 			check: func(t *testing.T) {
 				m := NewOrdered[int, int](WithDegree[int](2))
-				// Remove on empty map is a no-op
+				// Remove on empty map is a no-op.
 				m.Remove(42)
 
-				// Construct case for getSuccessor: root=[20, 40], children=[10], [30, 35], [50]
+				// Construct case for getSuccessor: root=[20, 40],
+				// children=[10], [30, 35], [50].
 				for _, k := range []int{10, 20, 30, 40, 50, 35} {
 					m.Put(k, k)
 				}
-				m.Remove(20) // Left child has 1 key (t-1), right child has 2 keys (>=t) -> getSuccessor
+				// Left child has 1 key (t-1) and right child has 2 keys (>=t),
+				// exercising getSuccessor.
+				m.Remove(20)
 				if m.ContainsKey(20) || m.Size() != 5 {
 					t.Fatalf("expected 20 removed and size 5, got size=%d", m.Size())
 				}
 				assertBTreeInvariants(t, m)
 
-				// Build deep degree-2 tree so getPredecessor & getSuccessor descend non-leaf subtrees,
-				// and test removing absent keys (which trigger proactive fill/merge without changing size).
+				// Build a deep degree-2 tree so getPredecessor and getSuccessor
+				// descend non-leaf subtrees, and test removing absent keys
+				// (which trigger proactive fill or merge without changing
+				// size).
 				m2 := NewOrdered[int, *dummyPayload](WithDegree[int](2))
 				const total = 150
 				for i := 1; i <= total; i++ {
@@ -315,7 +324,8 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 				}
 				assertBTreeInvariants(t, m2)
 
-				// Remove absent odd keys across the entire tree; size must stay 150!
+				// Remove absent odd keys across the entire tree; size must
+				// stay 150.
 				for i := 0; i <= total+1; i++ {
 					m2.Remove(i*2 + 1)
 				}
@@ -324,8 +334,9 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 				}
 				assertBTreeInvariants(t, m2)
 
-				// Remove internal keys from root repeatedly to hit deep getPredecessor/getSuccessor/merge,
-				// checking invariants & zeroed spare pointer slots after every single deletion!
+				// Remove internal keys from root repeatedly to hit deep
+				// getPredecessor, getSuccessor, and merge, checking invariants
+				// and zeroed spare pointer slots after every deletion.
 				for !m2.Empty() {
 					rootKey := m2.root.keys[len(m2.root.keys)/2]
 					m2.Remove(rootKey)
@@ -375,8 +386,9 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 	}
 }
 
-// TestTreeMap_RandomizedStress exercises 1,000 shuffled insertions and deletions on a minimum-degree
-// B-tree using a deterministic PRNG and verifies structural and GC-zeroing invariants throughout.
+// TestTreeMap_RandomizedStress exercises 1,000 shuffled insertions and
+// deletions on a minimum-degree B-tree using a deterministic random generator
+// and verifies structural and GC-zeroing invariants throughout.
 func TestTreeMap_RandomizedStress(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(42, 1024))
@@ -507,7 +519,7 @@ func TestTreeMap_SequencedAndNavigable(t *testing.T) {
 
 				for i := 1; i <= 30; i++ {
 					key := i * 10
-					// Exact key checks across all internal & leaf nodes
+					// Exact key checks across all internal and leaf nodes.
 					if k, v, ok := m.Floor(key); !ok || k != key || v != i*100 {
 						t.Fatalf("Floor(%d) = (%d, %d, %v)", key, k, v, ok)
 					}
@@ -591,7 +603,8 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					t.Fatalf("unexpected Values/BackwardValues length")
 				}
 
-				// Early exit at every index 1..n exercises leaf, internal separator, and rightmost/leftmost child exits
+				// Early exit at every index 1..n exercises leaf, internal
+				// separator, and rightmost or leftmost child exits.
 				for stop := 1; stop <= n; stop++ {
 					var fGot []int
 					for k := range m.All() {
@@ -616,7 +629,8 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					}
 				}
 
-				// Early break on Keys, Values, BackwardKeys, BackwardValues wrappers
+				// Early break on Keys, Values, BackwardKeys, and
+				// BackwardValues wrappers.
 				for range m.Keys() {
 					break
 				}
@@ -639,7 +653,7 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					t.Errorf("expected empty From on empty map")
 				}
 
-				// Invalid/empty intervals in Between
+				// Invalid or empty intervals in Between.
 				if collectSeq2Keys(m.Between(100, 100)) != nil {
 					t.Errorf("expected empty Between(100, 100)")
 				}
@@ -647,7 +661,8 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					t.Errorf("expected empty Between(200, 50)")
 				}
 
-				// Exhaustively verify From, To, and Between across boundary, exact-key, and mid-gap probes!
+				// Exhaustively verify From, To, and Between across boundary,
+				// exact-key, and mid-gap probes.
 				probes := []int{0, 5, 10, 15, 40, 45, 80, 120, 125, 160, 200, 250, 260}
 				for _, lo := range probes {
 					var expFrom []int

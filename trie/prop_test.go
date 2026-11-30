@@ -165,7 +165,7 @@ func checkTrieStringProperties(t *testing.T) {
 					}
 					proptest.Equal(t, "All val", gotV[i], model[k])
 					fmt.Fprintf(&sb, "%s:%d", k, model[k])
-					// Fixed-point & stored-prefix laws on every stored key.
+					// Fixed-point and stored-prefix laws on every stored key.
 					lk, lv, lok := m.LongestPrefixOf(k)
 					proptest.True(t, "LongestPrefixOf(stored) ok", lok)
 					proptest.Equal(t, "LongestPrefixOf(stored) == k", lk, k)
@@ -409,7 +409,7 @@ func checkTrieSliceMapProperties(t *testing.T) {
 					}
 				}
 
-				// Create iterators BEFORE mutating caller's p slice to verify
+				// Create iterators before mutating caller's p slice to verify
 				// prefix snapshotting at iterator construction time.
 				entriesSeq := m.EntriesWithPrefix(p)
 				keysSeq := m.KeysWithPrefix(p)

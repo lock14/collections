@@ -227,7 +227,7 @@ func TestBitSet_Properties(t *testing.T) {
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				// Do NOT call s.Size() unconditionally so s.size == -1 persists
-				// into subsequent SetBit, ClearBit, PollFirst, and PollLast!
+				// into subsequent SetBit, ClearBit, PollFirst, and PollLast.
 				assertBitSetStructure(t, s)
 				var want []int
 				for b, on := range model {

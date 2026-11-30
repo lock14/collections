@@ -80,7 +80,8 @@ func TestNewConstructors(t *testing.T) {
 				sentinelOpt := WithCapacity[int](123)
 				opts = append(opts, sentinelOpt)[:1]
 				h := NewOrdered[int](opts...)
-				// Verify caller's spare slice slot was not overwritten by NewOrdered
+				// Verify caller's spare slice slot was not overwritten by
+				// NewOrdered.
 				full := opts[:2]
 				cfg := &config[int]{}
 				full[1](cfg)

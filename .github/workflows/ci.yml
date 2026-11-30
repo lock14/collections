@@ -15,7 +15,7 @@ permissions:
 
 jobs:
   format-and-tidy:
-    name: Format & Module Hygiene
+    name: Format and Module Hygiene
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -139,7 +139,7 @@ jobs:
       - name: Evaluate Upstream Job Statuses
         run: |
           echo "Evaluating CI pipeline job results:"
-          echo "Format & Tidy: ${{ needs.format-and-tidy.result }}"
+          echo "Format and Tidy: ${{ needs.format-and-tidy.result }}"
           echo "Test Matrix:   ${{ needs.test.result }}"
           echo "Lint:          ${{ needs.lint.result }}"
           echo "Govulncheck:   ${{ needs.govulncheck.result }}"

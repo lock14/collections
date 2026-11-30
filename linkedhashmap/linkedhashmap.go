@@ -4,7 +4,7 @@
 // [LinkedHashMap] implements [collections.MutableSequencedMap] and
 // [fmt.Stringer] by pairing a Go hash map with a circular doubly linked list.
 // Choose linkedhashmap for deterministic encounter-order iteration or bounded
-// least-recently-used (LRU) caching. For unordered O(1) maps with lower
+// least recently used (LRU) caching. For unordered O(1) maps with lower
 // per-entry overhead, use package hashmap; for sorted key order, use package
 // treemap.
 //
@@ -75,24 +75,25 @@ func WithAccessOrder() Option {
 	}
 }
 
-// WithInsertionOrder configures the LinkedHashMap to maintain entries in insertion order.
+// WithInsertionOrder configures the LinkedHashMap to maintain entries in
+// insertion order.
 func WithInsertionOrder() Option {
 	return func(c *config) {
 		c.keyOrder = InsertionOrder
 	}
 }
 
-// WithMaxElements configures the maximum number of entries the LinkedHashMap can hold
-// before evicting the eldest entry on insertion.
-// Panics in New if maxElements is less than 1.
+// WithMaxElements configures the maximum number of entries the LinkedHashMap
+// can hold before evicting the eldest entry on insertion. New panics if
+// maxElements is less than 1.
 func WithMaxElements(maxElements int) Option {
 	return func(c *config) {
 		c.maxElements = maxElements
 	}
 }
 
-// WithCapacity configures the initial capacity hint of the underlying hash table.
-// Panics in New if capacity is negative.
+// WithCapacity configures the initial capacity hint of the underlying hash
+// table. New panics if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		c.capacity = capacity
@@ -109,8 +110,8 @@ type LinkedHashMap[K comparable, V any] struct {
 }
 
 // New creates an empty LinkedHashMap configured with the given options.
-// By default, it maintains insertion order and has unbounded size.
-// Panics if configured with a negative capacity or maxElements less than 1.
+// By default, it maintains insertion order and has unbounded size. It panics
+// if configured with a negative capacity or maxElements less than 1.
 func New[K comparable, V any](opts ...Option) *LinkedHashMap[K, V] {
 	cfg := defaultConfig()
 	for _, opt := range opts {
@@ -131,8 +132,9 @@ func New[K comparable, V any](opts ...Option) *LinkedHashMap[K, V] {
 }
 
 // Put associates the specified value with the specified key in the map.
-// If the key already exists and AccessOrder is enabled, the entry is moved to the back.
-// If the key is new and exceeds maxElements, the front entry is evicted.
+// If the key already exists and AccessOrder is enabled, the entry is moved to
+// the back. If the key is new and exceeds maxElements, the front entry is
+// evicted.
 func (m *LinkedHashMap[K, V]) Put(key K, value V) {
 	n, ok := m.hashtable[key]
 	if ok {
@@ -195,7 +197,7 @@ func (m *LinkedHashMap[K, V]) PutLast(key K, value V) {
 }
 
 // PollFirst removes and returns the first key-value pair in the map.
-// Panics if the map is empty.
+// It panics if the map is empty.
 func (m *LinkedHashMap[K, V]) PollFirst() (K, V) {
 	if m.Size() == 0 {
 		panic("linkedhashmap: PollFirst called on empty map")
@@ -207,7 +209,7 @@ func (m *LinkedHashMap[K, V]) PollFirst() (K, V) {
 }
 
 // PollLast removes and returns the last key-value pair in the map.
-// Panics if the map is empty.
+// It panics if the map is empty.
 func (m *LinkedHashMap[K, V]) PollLast() (K, V) {
 	if m.Size() == 0 {
 		panic("linkedhashmap: PollLast called on empty map")
@@ -233,8 +235,9 @@ func (m *LinkedHashMap[K, V]) Clear() {
 	m.list = sentinel[K, V]()
 }
 
-// Get returns the value associated with the specified key, and a boolean indicating if it was found.
-// If the key is found and AccessOrder is enabled, the entry is moved to the back.
+// Get returns the value associated with the specified key, and a boolean
+// indicating whether it was found. If the key is found and AccessOrder is
+// enabled, the entry is moved to the back.
 func (m *LinkedHashMap[K, V]) Get(key K) (V, bool) {
 	n, ok := m.hashtable[key]
 	if !ok {
@@ -249,7 +252,7 @@ func (m *LinkedHashMap[K, V]) Get(key K) (V, bool) {
 }
 
 // First returns the first key-value pair in the map without removing it.
-// Panics if the map is empty.
+// It panics if the map is empty.
 func (m *LinkedHashMap[K, V]) First() (K, V) {
 	if m.Size() == 0 {
 		panic("linkedhashmap: First called on empty map")
@@ -259,7 +262,7 @@ func (m *LinkedHashMap[K, V]) First() (K, V) {
 }
 
 // Last returns the last key-value pair in the map without removing it.
-// Panics if the map is empty.
+// It panics if the map is empty.
 func (m *LinkedHashMap[K, V]) Last() (K, V) {
 	if m.Size() == 0 {
 		panic("linkedhashmap: Last called on empty map")
@@ -284,7 +287,8 @@ func (m *LinkedHashMap[K, V]) Empty() bool {
 	return len(m.hashtable) == 0
 }
 
-// All returns an iterator over all key-value pairs in the map in encounter order.
+// All returns an iterator over all key-value pairs in the map in encounter
+// order.
 func (m *LinkedHashMap[K, V]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		if m.list == nil {
@@ -332,7 +336,8 @@ func (m *LinkedHashMap[K, V]) Values() iter.Seq[V] {
 	}
 }
 
-// Backward returns an iterator over the key-value pairs in reverse encounter order.
+// Backward returns an iterator over the key-value pairs in reverse encounter
+// order.
 func (m *LinkedHashMap[K, V]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		if m.list == nil {
@@ -364,7 +369,8 @@ func (m *LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K] {
 	}
 }
 
-// BackwardValues returns an iterator over the values in reverse encounter order.
+// BackwardValues returns an iterator over the values in reverse encounter
+// order.
 func (m *LinkedHashMap[K, V]) BackwardValues() iter.Seq[V] {
 	return func(yield func(V) bool) {
 		if m.list == nil {

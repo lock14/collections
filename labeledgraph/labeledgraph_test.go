@@ -253,7 +253,7 @@ func TestLabeledGraph_EdgeAndLabelOperations(t *testing.T) {
 					t.Errorf("Label(2, 1) = (%q, %v), want (\"updated\", true)", lblRev, ok)
 				}
 
-				// SetLabel and Label on missing vertex / missing edge.
+				// SetLabel and Label on a missing vertex or missing edge.
 				g.SetLabel(99, 1, "noop")
 				g.SetLabel(1, 99, "noop")
 				if _, ok := g.Label(99, 1); ok {
@@ -266,7 +266,7 @@ func TestLabeledGraph_EdgeAndLabelOperations(t *testing.T) {
 					t.Error("expected missing edges to return false")
 				}
 
-				// RemoveEdge on missing vertex / missing edge is a no-op.
+				// RemoveEdge on a missing vertex or missing edge is a no-op.
 				g.RemoveEdge(99, 1)
 				g.RemoveEdge(1, 99)
 				if g.Size() != 1 {
@@ -813,7 +813,8 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 					t.Errorf("IncidentEdges(2) early break count = %d, want 1", count)
 				}
 
-				// Vertex 1 has only outgoing edges; add a second outgoing edge so early break inside ev.out loop is exercised.
+				// Vertex 1 has only outgoing edges; add a second outgoing edge
+				// so early break inside the ev.out loop is exercised.
 				g.AddEdge(1, 6, "outFrom1")
 				count = 0
 				for range g.IncidentEdges(1) {

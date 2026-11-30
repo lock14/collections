@@ -221,7 +221,12 @@ jobs:
       - discover-packages
       - property-stress
       - empirical-complexity
-    if: always() && (needs.discover-packages.result == 'failure' || needs.property-stress.result == 'failure' || needs.empirical-complexity.result == 'failure') && github.repository == 'lock14/collections'
+    if: >-
+      always() &&
+      (needs.discover-packages.result == 'failure' ||
+       needs.property-stress.result == 'failure' ||
+       needs.empirical-complexity.result == 'failure') &&
+      github.repository == 'lock14/collections'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -270,7 +275,9 @@ jobs:
 
           if [ -n "$EXISTING_ISSUE" ]; then
             {
-              echo "Another property stress failure occurred in [workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL}) on commit \`${GITHUB_SHA}\` (\`-rapid.checks=${CHECKS_INPUT} -rapid.steps=${STEPS_INPUT}\`)."
+              printf '%s%s\n' \
+                "Another property stress failure occurred in [workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL}) " \
+                "on commit \`${GITHUB_SHA}\` (\`-rapid.checks=${CHECKS_INPUT} -rapid.steps=${STEPS_INPUT}\`)."
               echo ""
               if [ -n "$COMBINED_EXCERPT" ]; then
                 echo "$COMBINED_EXCERPT"
@@ -280,14 +287,18 @@ jobs:
             gh issue comment "$EXISTING_ISSUE" --repo "$GITHUB_REPOSITORY" --body-file "$BODY_FILE"
           else
             {
-              echo "The scheduled \`pgregory.net/rapid\` property stress suite failed in [workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL})."
+              printf '%s%s\n' \
+                "The scheduled \`pgregory.net/rapid\` property stress suite failed in " \
+                "[workflow run #${GITHUB_RUN_NUMBER}](${RUN_URL})."
               echo ""
               echo "- **Workflow run**: ${RUN_URL}"
               echo "- **Commit**: \`${GITHUB_SHA}\`"
               echo "- **Checks per property**: \`${CHECKS_INPUT}\`"
               echo "- **Average Repeat steps**: \`${STEPS_INPUT}\`"
               echo "- **Shrink timeout**: \`${SHRINKTIME_INPUT}\`"
-              echo "- **Failure corpus**: Download any \`rapid-failure-corpus-*-${GITHUB_RUN_ID}\` artifact from the run summary, or pass the \`-rapid.seed\` flag shown below to \`go test\`."
+              printf '%s%s\n' \
+                "- **Failure corpus**: Download any \`rapid-failure-corpus-*-${GITHUB_RUN_ID}\` artifact from the " \
+                "run summary, or pass the \`-rapid.seed\` flag shown below to \`go test\`."
               echo ""
               if [ -n "$COMBINED_EXCERPT" ]; then
                 echo "## Failing packages"
