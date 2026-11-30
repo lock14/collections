@@ -33,7 +33,6 @@ import (
 	"cmp"
 	"fmt"
 	"iter"
-	"slices"
 	"strings"
 
 	"github.com/lock14/collections"
@@ -79,6 +78,7 @@ func WithCapacity[T any](capacity int) Option[T] {
 type Heap[T any] struct {
 	elements   []T
 	comparator comparator.Comparator[T]
+	iterDepth  int
 }
 
 // New creates a new Heap with the given options.
@@ -132,7 +132,17 @@ func (h *Heap[T]) Add(t T) {
 
 // AddAll inserts all elements from the given sequence into the heap.
 func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
+	var buf []T
+	buffered := false
 	for t := range sequence {
+		if buffered || h.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		h.Add(t)
+	}
+	for _, t := range buf {
 		h.Add(t)
 	}
 }
@@ -173,7 +183,16 @@ func (h *Heap[T]) Empty() bool {
 
 // All returns an iterator over all elements in the heap in internal slice order.
 func (h *Heap[T]) All() iter.Seq[T] {
-	return slices.Values(h.elements)
+	return func(yield func(T) bool) {
+		h.iterDepth++
+		for _, v := range h.elements {
+			if !yield(v) {
+				h.iterDepth--
+				return
+			}
+		}
+		h.iterDepth--
+	}
 }
 
 // String returns a string representation of the heap elements matching Go slice formatting.

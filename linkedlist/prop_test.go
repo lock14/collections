@@ -6,12 +6,15 @@ import (
 	"testing"
 
 	"github.com/lock14/collections"
+	"github.com/lock14/collections/arraydeque"
+	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
 
 func assertLinkedListInvariants[T any](t *rapid.T, l *LinkedList[T]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", l.iterDepth, 0)
 	if l.list.next == nil && l.list.prev == nil {
 		proptest.Equal(t, "uninitialized size", l.size, 0)
 		return
@@ -70,12 +73,79 @@ func TestLinkedList_Properties(t *testing.T) {
 		},
 	})
 
+	proptest.MutableQueue(t, proptest.QueueSpec[int]{
+		New:  func() collections.MutableQueue[int] { return New[int]() },
+		Elem: rapid.IntRange(-50, 50),
+		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
+			assertLinkedListInvariants(t, q.(*LinkedList[int]))
+		},
+	})
+
 	proptest.MutableStack(t, proptest.StackSpec[int]{
 		New:  func() collections.MutableStack[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
 		CheckInternal: func(t *rapid.T, s collections.MutableStack[int]) {
 			assertLinkedListInvariants(t, s.(*LinkedList[int]))
 		},
+	})
+
+	proptest.Check(t, "Nodes/Unlinked_pointer_nodes_zeroed_for_GC", func(t *rapid.T) {
+		l := New[*int]()
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertLinkedListInvariants(t, l)
+				proptest.True(t, "sentinel data nil", l.list.data == nil)
+			},
+			"AddFront": func(t *rapid.T) {
+				v := rapid.Int().Draw(t, "v")
+				l.AddFront(&v)
+			},
+			"AddBack": func(t *rapid.T) {
+				v := rapid.Int().Draw(t, "v")
+				l.AddBack(&v)
+			},
+			"RemoveFront_zeros_unlinked_node": func(t *rapid.T) {
+				if l.Empty() {
+					return
+				}
+				victim := l.list.next
+				_ = l.RemoveFront()
+				proptest.True(t, "unlinked front prev nil", victim.prev == nil)
+				proptest.True(t, "unlinked front next nil", victim.next == nil)
+				proptest.True(t, "unlinked front data nil", victim.data == nil)
+			},
+			"RemoveBack_zeros_unlinked_node": func(t *rapid.T) {
+				if l.Empty() {
+					return
+				}
+				victim := l.list.prev
+				_ = l.RemoveBack()
+				proptest.True(t, "unlinked back prev nil", victim.prev == nil)
+				proptest.True(t, "unlinked back next nil", victim.next == nil)
+				proptest.True(t, "unlinked back data nil", victim.data == nil)
+			},
+			"Clear": func(_ *rapid.T) {
+				l.Clear()
+			},
+		})
+	})
+
+	proptest.Check(t, "SelfAddAll/All_and_Backward_safe_self_concatenation", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
+
+		l1 := New[int]()
+		l1.AddAll(slices.Values(xs))
+		l1.AddAll(l1.All())
+		assertLinkedListInvariants(t, l1)
+		proptest.SliceEqual(t, "AddAll(All)", proptest.CollectSeq(l1.All()), append(slices.Clone(xs), xs...))
+
+		l2 := New[int]()
+		l2.AddAll(slices.Values(xs))
+		l2.AddAll(l2.Backward())
+		assertLinkedListInvariants(t, l2)
+		rev := slices.Clone(xs)
+		slices.Reverse(rev)
+		proptest.SliceEqual(t, "AddAll(Backward)", proptest.CollectSeq(l2.All()), append(slices.Clone(xs), rev...))
 	})
 
 	proptest.Check(t, "Traversal/Bidirectional_Get_Set_midpoint_split", func(t *rapid.T) {
@@ -94,10 +164,22 @@ func TestLinkedList_Properties(t *testing.T) {
 		proptest.SliceEqual(t, "All after Set across midpoint", proptest.CollectSeq(l.All()), xs)
 	})
 
-	proptest.Check(t, "ZeroValue/Matches_New_behavior", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue/Untouched_reads_iterators_panics_and_lazy_init", func(t *rapid.T) {
 		var l LinkedList[int]
 		assertLinkedListInvariants(t, &l)
-		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 25).Draw(t, "xs")
+		proptest.Equal(t, "untouched Size", l.Size(), 0)
+		proptest.True(t, "untouched Empty", l.Empty())
+		proptest.Equal(t, "untouched String", l.String(), "[]")
+		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(l.All()), nil)
+		proptest.SliceEqual(t, "untouched Backward", proptest.CollectSeq(l.Backward()), nil)
+		proptest.Panics(t, "untouched Get(0)", func() { l.Get(0) })
+		proptest.Panics(t, "untouched Set(0)", func() { l.Set(0, 1) })
+		proptest.Panics(t, "untouched PeekFront", func() { l.PeekFront() })
+		proptest.Panics(t, "untouched PeekBack", func() { l.PeekBack() })
+		proptest.Panics(t, "untouched RemoveFront", func() { l.RemoveFront() })
+		proptest.Panics(t, "untouched RemoveBack", func() { l.RemoveBack() })
+
+		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
 		for i, x := range xs {
 			if i%2 == 0 {
 				l.AddFront(x)
@@ -107,5 +189,91 @@ func TestLinkedList_Properties(t *testing.T) {
 			assertLinkedListInvariants(t, &l)
 		}
 		proptest.Equal(t, "Size", l.Size(), len(xs))
+	})
+
+	proptest.Check(t, "Isomorphism/Matches_ArrayDeque_on_all_Deque_operations", func(t *rapid.T) {
+		ll := New[int]()
+		ad := arraydeque.New[int](arraydeque.WithCapacity(4))
+		elemGen := rapid.IntRange(-40, 40)
+
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				proptest.Equal(t, "Size", ll.Size(), ad.Size())
+				proptest.Equal(t, "Empty", ll.Empty(), ad.Empty())
+				proptest.SliceEqual(t, "All", proptest.CollectSeq(ll.All()), proptest.CollectSeq(ad.All()))
+				proptest.SliceEqual(t, "Backward", proptest.CollectSeq(ll.Backward()), proptest.CollectSeq(ad.Backward()))
+				proptest.Equal(t, "String", ll.String(), ad.String())
+				if !ll.Empty() {
+					proptest.Equal(t, "PeekFront", ll.PeekFront(), ad.PeekFront())
+					proptest.Equal(t, "PeekBack", ll.PeekBack(), ad.PeekBack())
+				}
+			},
+			"AddFront": func(t *rapid.T) {
+				v := elemGen.Draw(t, "v")
+				ll.AddFront(v)
+				ad.AddFront(v)
+			},
+			"AddBack": func(t *rapid.T) {
+				v := elemGen.Draw(t, "v")
+				ll.AddBack(v)
+				ad.AddBack(v)
+			},
+			"AddAll": func(t *rapid.T) {
+				xs := rapid.SliceOfN(elemGen, 0, 6).Draw(t, "xs")
+				ll.AddAll(slices.Values(xs))
+				ad.AddAll(slices.Values(xs))
+			},
+			"RemoveFront": func(t *rapid.T) {
+				if ll.Empty() {
+					return
+				}
+				proptest.Equal(t, "RemoveFront", ll.RemoveFront(), ad.RemoveFront())
+			},
+			"RemoveBack": func(t *rapid.T) {
+				if ll.Empty() {
+					return
+				}
+				proptest.Equal(t, "RemoveBack", ll.RemoveBack(), ad.RemoveBack())
+			},
+			"Clear": func(_ *rapid.T) {
+				ll.Clear()
+				ad.Clear()
+			},
+		})
+	})
+
+	proptest.Check(t, "Isomorphism/Matches_SliceWrapper_on_List_and_Stack_operations", func(t *rapid.T) {
+		ll := New[int]()
+		sw := arraylist.New[int]()
+		elemGen := rapid.IntRange(-40, 40)
+
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				proptest.Equal(t, "Size", ll.Size(), sw.Size())
+				proptest.SliceEqual(t, "All", proptest.CollectSeq(ll.All()), proptest.CollectSeq(sw.All()))
+				proptest.Equal(t, "String", ll.String(), sw.String())
+				for i := range ll.Size() {
+					proptest.Equal(t, "Get(i)", ll.Get(i), sw.Get(i))
+				}
+			},
+			"Add": func(t *rapid.T) {
+				v := elemGen.Draw(t, "v")
+				ll.Add(v)
+				sw.Add(v)
+			},
+			"Set": func(t *rapid.T) {
+				if ll.Empty() {
+					return
+				}
+				idx := rapid.IntRange(0, ll.Size()-1).Draw(t, "idx")
+				v := elemGen.Draw(t, "v")
+				ll.Set(idx, v)
+				sw.Set(idx, v)
+			},
+			"Clear": func(_ *rapid.T) {
+				ll.Clear()
+				sw.Clear()
+			},
+		})
 	})
 }

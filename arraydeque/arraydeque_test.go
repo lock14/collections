@@ -517,6 +517,21 @@ func TestArrayDeque_AddAll(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "self_iteration_all_and_backward",
+			check: func(t *testing.T, d *ArrayDeque[int]) {
+				d.AddAll(slices.Values([]int{1, 2, 3}))
+				d.AddAll(d.All())
+				if got := slices.Collect(d.All()); !slices.Equal(got, []int{1, 2, 3, 1, 2, 3}) {
+					t.Errorf("AddAll(All) = %v", got)
+				}
+				d.AddAll(d.Backward())
+				want := []int{1, 2, 3, 1, 2, 3, 3, 2, 1, 3, 2, 1}
+				if got := slices.Collect(d.All()); !slices.Equal(got, want) {
+					t.Errorf("AddAll(Backward) = %v, want %v", got, want)
+				}
+			},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc

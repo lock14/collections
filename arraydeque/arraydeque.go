@@ -76,10 +76,11 @@ func WithCapacity(capacity int) Option {
 // ArrayDeque represents a double-ended queue of elements of type T backed by a circular slice.
 // The zero value for ArrayDeque is an empty deque ready to use.
 type ArrayDeque[T any] struct {
-	slice []T
-	front int
-	back  int
-	size  int
+	slice     []T
+	front     int
+	back      int
+	size      int
+	iterDepth int
 }
 
 // New creates an empty ArrayDeque whose initial size is 0.
@@ -137,7 +138,17 @@ func (d *ArrayDeque[T]) Push(t T) {
 
 // AddAll appends all elements from the given sequence to the back of this deque.
 func (d *ArrayDeque[T]) AddAll(sequence iter.Seq[T]) {
+	var buf []T
+	buffered := false
 	for t := range sequence {
+		if buffered || d.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		d.Add(t)
+	}
+	for _, t := range buf {
 		d.Add(t)
 	}
 }
@@ -238,10 +249,12 @@ func (d *ArrayDeque[T]) Empty() bool {
 // All returns an iterator over all elements in this deque from front to back.
 func (d *ArrayDeque[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
+		d.iterDepth++
 		count := 0
 		i := d.front
 		for count < d.size {
 			if !yield(d.slice[i]) {
+				d.iterDepth--
 				return
 			}
 			i++
@@ -250,12 +263,14 @@ func (d *ArrayDeque[T]) All() iter.Seq[T] {
 			}
 			count++
 		}
+		d.iterDepth--
 	}
 }
 
 // Backward returns an iterator over all elements in this deque from back to front.
 func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
+		d.iterDepth++
 		count := 0
 		i := d.back - 1
 		if i < 0 {
@@ -263,6 +278,7 @@ func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 		}
 		for count < d.size {
 			if !yield(d.slice[i]) {
+				d.iterDepth--
 				return
 			}
 			i--
@@ -271,6 +287,7 @@ func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 			}
 			count++
 		}
+		d.iterDepth--
 	}
 }
 

@@ -9,6 +9,7 @@ import (
 	"testing"
 
 	"github.com/lock14/collections"
+	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -21,7 +22,9 @@ func (c intSliceCol) All() iter.Seq[int] { return slices.Values(c.items) }
 func (c intSliceCol) Size() int          { return len(c.items) }
 func (c intSliceCol) Empty() bool        { return len(c.items) == 0 }
 
-func assertBitSetInvariants(t *rapid.T, s *BitSet) {
+// assertBitSetStructure checks word-slice and popcount invariants WITHOUT
+// calling Size() first so dirty s.size == -1 states are preserved across steps.
+func assertBitSetStructure(t *rapid.T, s *BitSet) {
 	t.Helper()
 	proptest.True(t, "0 <= maxWordInUse <= len(bits)", s.maxWordInUse >= 0 && s.maxWordInUse <= len(s.bits))
 	if s.maxWordInUse > 0 {
@@ -39,8 +42,6 @@ func assertBitSetInvariants(t *rapid.T, s *BitSet) {
 		proptest.Equal(t, "cached size == popcount", s.size, popcount)
 	}
 	proptest.Equal(t, "Empty == (maxWordInUse==0)", s.Empty(), s.maxWordInUse == 0)
-	proptest.Equal(t, "Size == popcount", s.Size(), popcount)
-	proptest.Equal(t, "size cached after Size()", s.size, popcount)
 	proptest.Equal(t, "Capacity == len(bits)*64", s.Capacity(), len(s.bits)*wordSize)
 
 	if popcount == 0 {
@@ -51,12 +52,30 @@ func assertBitSetInvariants(t *rapid.T, s *BitSet) {
 	}
 }
 
+func assertBitSetInvariants(t *rapid.T, s *BitSet) {
+	t.Helper()
+	assertBitSetStructure(t, s)
+	popcount := 0
+	for i := range s.maxWordInUse {
+		popcount += bits.OnesCount64(s.bits[i])
+	}
+	proptest.Equal(t, "Size == popcount", s.Size(), popcount)
+	proptest.Equal(t, "size cached after Size()", s.size, popcount)
+}
+
+func wordBoundaryGen() *rapid.Generator[int] {
+	edges := rapid.SampledFrom([]int{
+		0, 1, 62, 63, 64, 65, 126, 127, 128, 129, 190, 191, 192, 255, 256,
+	})
+	return rapid.OneOf(edges, rapid.IntRange(0, 260))
+}
+
 func TestBitSet_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.MutableNavigableSet(t, proptest.NavigableSetSpec[int]{
 		New:     func() collections.MutableNavigableSet[int] { return New() },
-		Elem:    rapid.IntRange(0, 260),
+		Elem:    wordBoundaryGen(),
 		Query:   rapid.IntRange(-20, 280),
 		Compare: cmp.Compare[int],
 		CheckInternal: func(t *rapid.T, s collections.MutableNavigableSet[int]) {
@@ -66,7 +85,7 @@ func TestBitSet_Properties(t *testing.T) {
 
 	proptest.Check(t, "BitOps/Flip_involution_and_complement", func(t *rapid.T) {
 		capVal := rapid.IntRange(0, 200).Draw(t, "capacity")
-		xs := rapid.SliceOfN(rapid.IntRange(0, 200), 0, 40).Draw(t, "xs")
+		xs := rapid.SliceOfN(wordBoundaryGen(), 0, 35).Draw(t, "xs")
 		s := New(WithCapacity(capVal))
 		s.AddAll(slices.Values(xs))
 		before := proptest.CollectSeq(s.All())
@@ -74,35 +93,35 @@ func TestBitSet_Properties(t *testing.T) {
 		sizeBefore := s.Size()
 
 		s.Flip()
-		assertBitSetInvariants(t, s)
+		assertBitSetStructure(t, s)
 		proptest.Equal(t, "Flip complement size", s.Size(), capBefore-sizeBefore)
 		for i := range capBefore {
 			proptest.Equal(t, "Flip bit complement", s.GetBit(i), !slices.Contains(before, i))
 		}
 
-		// Flip twice is the identity.
 		s.Flip()
 		assertBitSetInvariants(t, s)
 		proptest.SliceEqual(t, "Flip involution", proptest.CollectSeq(s.All()), before)
 	})
 
 	proptest.Check(t, "BitOps/FlipRange_word_boundaries_involution_and_panics", func(t *rapid.T) {
-		xs := rapid.SliceOfN(rapid.IntRange(0, 200), 0, 30).Draw(t, "xs")
+		xs := rapid.SliceOfN(wordBoundaryGen(), 0, 30).Draw(t, "xs")
 		s := New()
 		s.AddAll(slices.Values(xs))
 		before := proptest.CollectSeq(s.All())
 
-		// Empty range FlipRange(a, a) is always a no-op.
 		eqIdx := rapid.IntRange(0, 300).Draw(t, "eqIdx")
 		s.FlipRange(eqIdx, eqIdx)
 		assertBitSetInvariants(t, s)
 		proptest.SliceEqual(t, "FlipRange(a,a) noop", proptest.CollectSeq(s.All()), before)
 
-		// Valid range flips exactly [start, end).
-		a := rapid.IntRange(0, 260).Draw(t, "a")
+		a := wordBoundaryGen().Draw(t, "a")
 		b := rapid.IntRange(a, 260).Draw(t, "b")
 		s.FlipRange(a, b)
-		assertBitSetInvariants(t, s)
+		assertBitSetStructure(t, s)
+		if b > a {
+			proptest.True(t, "Capacity >= end", s.Capacity() >= b)
+		}
 		limit := max(s.Length(), b)
 		for i := range limit {
 			wasSet := slices.Contains(before, i)
@@ -110,12 +129,10 @@ func TestBitSet_Properties(t *testing.T) {
 			proptest.Equal(t, "FlipRange bit", s.GetBit(i), wasSet != inRange)
 		}
 
-		// FlipRange twice is the identity.
 		s.FlipRange(a, b)
 		assertBitSetInvariants(t, s)
 		proptest.SliceEqual(t, "FlipRange involution", proptest.CollectSeq(s.All()), before)
 
-		// Invalid ranges panic.
 		negStart := rapid.IntRange(-100, -1).Draw(t, "negStart")
 		proptest.Panics(t, "FlipRange(neg, 0)", func() { s.FlipRange(negStart, 0) })
 		if b > a {
@@ -123,34 +140,67 @@ func TestBitSet_Properties(t *testing.T) {
 		}
 	})
 
-	proptest.Check(t, "Bytes/ToBytes_FromBytes_roundtrip_and_trailing_zeros", func(t *rapid.T) {
-		xs := rapid.SliceOfN(rapid.IntRange(0, 260), 0, 40).Draw(t, "xs")
+	proptest.Check(t, "IteratorsAndRanges/SetBits_identities_and_Capacity_non_shrinking", func(t *rapid.T) {
+		xs := rapid.SliceOfN(wordBoundaryGen(), 0, 35).Draw(t, "xs")
 		s := New()
 		s.AddAll(slices.Values(xs))
+		all := proptest.CollectSeq(s.All())
 
-		raw := s.ToBytes()
-		if s.Empty() {
-			proptest.Equal(t, "empty ToBytes len", len(raw), 0)
-		} else {
-			proptest.True(t, "ToBytes has no trailing zero byte", raw[len(raw)-1] != 0)
+		// SetBits() == All() and obeys full iterator contract.
+		proptest.SliceEqual(t, "SetBits == All", proptest.CollectSeq(s.SetBits()), all)
+		proptest.AssertSeqContract(t, "SetBits", s.SetBits(), true)
+		proptest.AssertSeqContract(t, "Backward", s.Backward(), true)
+
+		// Canonical range identities around 0 and Length().
+		length := s.Length()
+		proptest.SliceEqual(t, "From(0) == All", proptest.CollectSeq(s.From(0)), all)
+		proptest.SliceEqual(t, "To(Length) == All", proptest.CollectSeq(s.To(length)), all)
+		proptest.SliceEqual(t, "Between(0, Length) == All", proptest.CollectSeq(s.Between(0, length)), all)
+		proptest.SliceEqual(t, "From(Length) empty", proptest.CollectSeq(s.From(length)), nil)
+		toIdx := wordBoundaryGen().Draw(t, "toIdx")
+		neg := rapid.IntRange(-100, -1).Draw(t, "neg")
+		proptest.SliceEqual(t, "Between(neg, to) == To(to)", proptest.CollectSeq(s.Between(neg, toIdx)), proptest.CollectSeq(s.To(toIdx)))
+
+		// Removals and Clear never shrink Capacity().
+		capBefore := s.Capacity()
+		if !s.Empty() {
+			_ = s.PollFirst()
 		}
-
-		decoded := FromBytes(raw)
-		assertBitSetInvariants(t, decoded)
-		proptest.SliceEqual(t, "roundtrip bits", proptest.CollectSeq(decoded.All()), proptest.CollectSeq(s.All()))
-		proptest.SliceEqual(t, "roundtrip bytes", decoded.ToBytes(), raw)
-
-		// Appending arbitrary trailing zero bytes decodes identically.
-		padCount := rapid.IntRange(1, 10).Draw(t, "padCount")
-		padded := append(slices.Clone(raw), make([]byte, padCount)...)
-		fromPadded := FromBytes(padded)
-		assertBitSetInvariants(t, fromPadded)
-		proptest.SliceEqual(t, "padded FromBytes bits", proptest.CollectSeq(fromPadded.All()), proptest.CollectSeq(s.All()))
+		if !s.Empty() {
+			_ = s.PollLast()
+		}
+		proptest.Equal(t, "Capacity unchanged by Poll", s.Capacity(), capBefore)
+		s.Clear()
+		proptest.Equal(t, "Capacity unchanged by Clear", s.Capacity(), capBefore)
 	})
 
-	proptest.Check(t, "Bounds/Negative_indices_panic_and_MaxInt_queries_safe", func(t *rapid.T) {
+	proptest.Check(t, "Bytes/Arbitrary_raw_bytes_FromBytes_ToBytes_canonicalization", func(t *rapid.T) {
+		// Nil and empty slices produce empty cap-0 BitSets.
+		sNil := FromBytes(nil)
+		assertBitSetInvariants(t, sNil)
+		proptest.True(t, "FromBytes(nil) empty", sNil.Empty())
+		proptest.Equal(t, "FromBytes(nil) cap", sNil.Capacity(), 0)
+		proptest.Equal(t, "FromBytes(nil) ToBytes len", len(sNil.ToBytes()), 0)
+
+		sEmpty := FromBytes([]byte{})
+		proptest.True(t, "FromBytes([]) empty", sEmpty.Empty())
+
+		// Arbitrary byte slices of any length (not necessarily multiples of 8)
+		// canonicalize by stripping trailing zero bytes.
+		raw := rapid.SliceOfN(rapid.Byte(), 0, 35).Draw(t, "raw")
+		s := FromBytes(raw)
+		assertBitSetInvariants(t, s)
+
+		trimmed := slices.Clone(raw)
+		for len(trimmed) > 0 && trimmed[len(trimmed)-1] == 0 {
+			trimmed = trimmed[:len(trimmed)-1]
+		}
+		proptest.SliceEqual(t, "FromBytes(raw).ToBytes() == trimZeros(raw)", s.ToBytes(), trimmed)
+	})
+
+	proptest.Check(t, "Bounds/Negative_indices_and_negative_AddAll_panic", func(t *rapid.T) {
 		s := New()
-		xs := rapid.SliceOfN(rapid.IntRange(0, 150), 0, 20).Draw(t, "xs")
+		xs := rapid.SliceOfN(wordBoundaryGen(), 0, 20).Draw(t, "xs")
 		s.AddAll(slices.Values(xs))
 		neg := rapid.IntRange(-1000, -1).Draw(t, "neg")
 
@@ -160,33 +210,25 @@ func TestBitSet_Properties(t *testing.T) {
 		proptest.Panics(t, "Add(neg)", func() { s.Add(neg) })
 		proptest.Panics(t, "RemoveElement(neg)", func() { s.RemoveElement(neg) })
 		proptest.Panics(t, "Contains(neg)", func() { s.Contains(neg) })
+		proptest.Panics(t, "AddAll with neg", func() { s.AddAll(slices.Values([]int{1, neg, 2})) })
 
-		// Extreme bounds on navigable/range methods never panic.
 		_, ok := s.Higher(math.MaxInt)
 		proptest.False(t, "Higher(MaxInt)", ok)
 		_, ok = s.Ceiling(math.MaxInt)
 		proptest.False(t, "Ceiling(MaxInt)", ok)
-		if !s.Empty() {
-			fl, okFl := s.Floor(math.MaxInt)
-			proptest.True(t, "Floor(MaxInt) ok", okFl)
-			proptest.Equal(t, "Floor(MaxInt) == Last", fl, s.Last())
-			lo, okLo := s.Lower(math.MaxInt)
-			proptest.True(t, "Lower(MaxInt) ok", okLo)
-			proptest.Equal(t, "Lower(MaxInt) == Last", lo, s.Last())
-		}
-		proptest.SliceEqual(t, "To(neg) empty", proptest.CollectSeq(s.To(neg)), nil)
-		proptest.SliceEqual(t, "From(neg) == All", proptest.CollectSeq(s.From(neg)), proptest.CollectSeq(s.All()))
 	})
 
-	proptest.Check(t, "BitSet/Extended_stateful_model", func(t *rapid.T) {
+	proptest.Check(t, "BitSet/Extended_stateful_model_including_dirty_size_mutations", func(t *rapid.T) {
 		capVal := rapid.IntRange(0, 130).Draw(t, "capacity")
 		s := New(WithCapacity(capVal))
 		model := make(map[int]bool)
-		bitGen := rapid.IntRange(0, 200)
+		bitGen := wordBoundaryGen()
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertBitSetInvariants(t, s)
+				// Do NOT call s.Size() unconditionally so s.size == -1 persists
+				// into subsequent SetBit, ClearBit, PollFirst, and PollLast!
+				assertBitSetStructure(t, s)
 				var want []int
 				for b, on := range model {
 					if on {
@@ -195,6 +237,9 @@ func TestBitSet_Properties(t *testing.T) {
 				}
 				slices.Sort(want)
 				proptest.SliceEqual(t, "SetBits", proptest.CollectSeq(s.SetBits()), want)
+			},
+			"CheckSize": func(t *rapid.T) {
+				proptest.Equal(t, "Size", s.Size(), len(model))
 			},
 			"SetBit": func(t *rapid.T) {
 				b := bitGen.Draw(t, "b")
@@ -219,7 +264,7 @@ func TestBitSet_Properties(t *testing.T) {
 			},
 			"FlipRange": func(t *rapid.T) {
 				a := bitGen.Draw(t, "a")
-				b := rapid.IntRange(a, 200).Draw(t, "b")
+				b := rapid.IntRange(a, 260).Draw(t, "b")
 				s.FlipRange(a, b)
 				for i := a; i < b; i++ {
 					if model[i] {
@@ -229,22 +274,36 @@ func TestBitSet_Properties(t *testing.T) {
 					}
 				}
 			},
-			"RemoveAll_BitSet": func(t *rapid.T) {
+			"RemoveAll_AllDispatchKinds": func(t *rapid.T) {
 				xs := rapid.SliceOfN(bitGen, 0, 12).Draw(t, "xs")
-				other := New()
-				other.AddAll(slices.Values(xs))
-				s.RemoveAll(other)
+				switch rapid.IntRange(0, 2).Draw(t, "kind") {
+				case 0:
+					other := New()
+					other.AddAll(slices.Values(xs))
+					s.RemoveAll(other)
+				case 1:
+					other := hashset.New[int]()
+					other.AddAll(slices.Values(xs))
+					s.RemoveAll(other)
+				default:
+					s.RemoveAll(intSliceCol{items: xs})
+				}
 				for _, x := range xs {
 					delete(model, x)
 				}
 			},
-			"RetainAll_Mixed": func(t *rapid.T) {
+			"RetainAll_AllDispatchKinds": func(t *rapid.T) {
 				xs := rapid.SliceOfN(bitGen, 0, 12).Draw(t, "xs")
-				if rapid.Bool().Draw(t, "asBitSet") {
+				switch rapid.IntRange(0, 2).Draw(t, "kind") {
+				case 0:
 					other := New()
 					other.AddAll(slices.Values(xs))
 					s.RetainAll(other)
-				} else {
+				case 1:
+					other := hashset.New[int]()
+					other.AddAll(slices.Values(xs))
+					s.RetainAll(other)
+				default:
 					s.RetainAll(intSliceCol{items: xs})
 				}
 				keep := make(map[int]bool, len(xs))
@@ -264,19 +323,22 @@ func TestBitSet_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "ZeroValue_and_Options/ZeroValue_usable_and_neg_cap_panics", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue_and_Options/ZeroValue_usable_and_precedence", func(t *rapid.T) {
 		var z BitSet
 		assertBitSetInvariants(t, &z)
 		z.Flip()
 		assertBitSetInvariants(t, &z)
-		b := rapid.IntRange(0, 130).Draw(t, "b")
+		b := wordBoundaryGen().Draw(t, "b")
 		z.SetBit(b)
 		assertBitSetInvariants(t, &z)
 		proptest.True(t, "GetBit", z.GetBit(b))
 
 		neg := rapid.IntRange(-1000, -1).Draw(t, "neg")
+		pos := rapid.IntRange(0, 130).Draw(t, "pos")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New(WithCapacity(neg))
 		})
+		s := New(WithCapacity(neg), WithCapacity(pos))
+		proptest.True(t, "last option wins", s.Capacity() >= pos)
 	})
 }

@@ -25,6 +25,9 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 	proptest.MutableSequencedSet(t, proptest.SequencedSetSpec[int]{
 		New:  func() collections.MutableSequencedSet[int] { return New[int]() },
 		Elem: rapid.IntRange(-30, 30),
+		CheckInternal: func(t *rapid.T, s collections.MutableSequencedSet[int]) {
+			proptest.Equal(t, "iterDepth quiescent", s.(*LinkedHashSet[int]).iterDepth, 0)
+		},
 	})
 
 	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model", func(t *rapid.T) {
@@ -38,22 +41,35 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 			opts = append(opts, WithInsertionOrder())
 		}
 		if bounded {
-			limit = rapid.IntRange(1, 8).Draw(t, "maxElements")
+			limit = rapid.IntRange(1, 6).Draw(t, "maxElements")
 			opts = append(opts, WithMaxElements(limit))
 		}
 
 		s := New[int](opts...)
 		var order []int
-		elemGen := rapid.IntRange(0, 12)
+		elemGen := rapid.IntRange(0, 10)
 
 		removeOrder := func(v int) {
 			if idx := slices.Index(order, v); idx >= 0 {
 				order = slices.Delete(order, idx, idx+1)
 			}
 		}
+		modelAdd := func(v int) {
+			if idx := slices.Index(order, v); idx >= 0 {
+				if accessOrder {
+					order = append(slices.Delete(order, idx, idx+1), v)
+				}
+			} else {
+				order = append(order, v)
+				if bounded && len(order) > limit {
+					order = order[1:]
+				}
+			}
+		}
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
+				proptest.Equal(t, "iterDepth quiescent", s.iterDepth, 0)
 				proptest.Equal(t, "Size", s.Size(), len(order))
 				proptest.Equal(t, "Empty", s.Empty(), len(order) == 0)
 				if bounded {
@@ -72,15 +88,28 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 			"Add": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
 				s.Add(v)
-				if idx := slices.Index(order, v); idx >= 0 {
-					if accessOrder {
-						order = append(slices.Delete(order, idx, idx+1), v)
-					}
-				} else {
-					order = append(order, v)
-					if bounded && len(order) > limit {
-						order = order[1:]
-					}
+				modelAdd(v)
+			},
+			"AddAll_including_overflow": func(t *rapid.T) {
+				xs := rapid.SliceOfN(elemGen, 0, 12).Draw(t, "xs")
+				s.AddAll(slices.Values(xs))
+				for _, x := range xs {
+					modelAdd(x)
+				}
+			},
+			"Self_AddAll_All": func(_ *rapid.T) {
+				snap := slices.Clone(order)
+				s.AddAll(s.All())
+				for _, x := range snap {
+					modelAdd(x)
+				}
+			},
+			"Self_AddAll_Backward": func(_ *rapid.T) {
+				snap := slices.Clone(order)
+				slices.Reverse(snap)
+				s.AddAll(s.Backward())
+				for _, x := range snap {
+					modelAdd(x)
 				}
 			},
 			"AddFirst": func(t *rapid.T) {
@@ -101,9 +130,17 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 					order = order[1:]
 				}
 			},
-			"Contains_never_reorders": func(t *rapid.T) {
+			"ReadOnly_never_reorders": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
 				proptest.Equal(t, "Contains", s.Contains(v), slices.Contains(order, v))
+				_ = s.ContainsAll(sliceCol[int]{items: order})
+				if len(order) > 0 {
+					_ = s.First()
+					_ = s.Last()
+				}
+				_ = proptest.CollectSeq(s.All())
+				_ = proptest.CollectSeq(s.Backward())
+				_ = s.String()
 			},
 			"PollFirst": func(t *rapid.T) {
 				if len(order) == 0 {
@@ -123,15 +160,30 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 				order = order[:len(order)-1]
 				proptest.Equal(t, "PollLast", s.PollLast(), want)
 			},
+			"Remove": func(t *rapid.T) {
+				if len(order) == 0 {
+					proptest.Panics(t, "Remove on empty", func() { s.Remove() })
+					return
+				}
+				want := order[0]
+				order = order[1:]
+				proptest.Equal(t, "Remove", s.Remove(), want)
+			},
 			"RemoveElement": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
 				s.RemoveElement(v)
 				removeOrder(v)
 			},
+			"RemoveAll": func(t *rapid.T) {
+				xs := rapid.SliceOfN(elemGen, 0, 6).Draw(t, "xs")
+				s.RemoveAll(sliceCol[int]{items: xs})
+				order = slices.DeleteFunc(order, func(v int) bool {
+					return slices.Contains(xs, v)
+				})
+			},
 			"RetainAll": func(t *rapid.T) {
 				xs := rapid.SliceOfN(elemGen, 0, 8).Draw(t, "xs")
-				useSet := rapid.Bool().Draw(t, "useSet")
-				if useSet {
+				if rapid.Bool().Draw(t, "useSet") {
 					other := New[int]()
 					other.AddAll(slices.Values(xs))
 					s.RetainAll(other)
@@ -149,7 +201,65 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Options/Invalid_capacity_and_maxElements_panic", func(t *rapid.T) {
+	proptest.Check(t, "Iteration/RemoveElement_current_during_All_and_Backward", func(t *rapid.T) {
+		xs := rapid.SliceOfNDistinct(rapid.IntRange(-40, 40), 0, 20, rapid.ID[int]).Draw(t, "xs")
+		s := New[int]()
+		s.AddAll(slices.Values(xs))
+
+		var visited []int
+		for v := range s.All() {
+			visited = append(visited, v)
+			if v%2 == 0 {
+				s.RemoveElement(v)
+			}
+		}
+		proptest.SliceEqual(t, "visited all during forward delete", visited, xs)
+
+		var remain []int
+		for _, x := range xs {
+			if x%2 != 0 {
+				remain = append(remain, x)
+			}
+		}
+		slices.Reverse(remain)
+		var visitedBack []int
+		for v := range s.Backward() {
+			visitedBack = append(visitedBack, v)
+			s.RemoveElement(v)
+		}
+		proptest.SliceEqual(t, "visited remaining during backward delete", visitedBack, remain)
+		proptest.True(t, "empty after removing all", s.Empty())
+	})
+
+	proptest.Check(t, "Options/Capacity_independence_precedence_and_panics", func(t *rapid.T) {
+		// WithCapacity preallocates without bounding Size.
+		capHint := rapid.IntRange(0, 4).Draw(t, "capHint")
+		s := New[int](WithCapacity(capHint))
+		for i := range 12 {
+			s.Add(i)
+		}
+		proptest.Equal(t, "WithCapacity does not evict", s.Size(), 12)
+
+		// Last option wins between WithAccessOrder and WithInsertionOrder.
+		sIns := New[int](WithAccessOrder(), WithInsertionOrder())
+		sIns.Add(1)
+		sIns.Add(2)
+		sIns.Add(1)
+		proptest.SliceEqual(t, "WithInsertionOrder overrides", proptest.CollectSeq(sIns.All()), []int{1, 2})
+
+		sAcc := New[int](WithInsertionOrder(), WithAccessOrder())
+		sAcc.Add(1)
+		sAcc.Add(2)
+		sAcc.Add(1)
+		proptest.SliceEqual(t, "WithAccessOrder overrides", proptest.CollectSeq(sAcc.All()), []int{2, 1})
+
+		// Last WithMaxElements wins.
+		sBounded := New[int](WithMaxElements(2), WithMaxElements(4))
+		for i := range 6 {
+			sBounded.Add(i)
+		}
+		proptest.Equal(t, "last WithMaxElements wins", sBounded.Size(), 4)
+
 		negCap := rapid.IntRange(-1000, -1).Draw(t, "negCap")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
 			New[int](WithCapacity(negCap))

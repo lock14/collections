@@ -256,6 +256,21 @@ func TestLinkedHashSet_BulkAndString(t *testing.T) {
 				if s.Size() != 3 || !s.Contains(1) {
 					t.Errorf("AddAll failed: %s", s.String())
 				}
+				s.AddAll(s.All())
+				s.AddAll(s.Backward())
+				if got := slices.Collect(s.All()); !slices.Equal(got, []int{1, 2, 3}) {
+					t.Errorf("self AddAll insertion order = %v", got)
+				}
+				ao := New[int](WithAccessOrder())
+				ao.AddAll(slices.Values([]int{1, 2, 3}))
+				ao.AddAll(ao.All())
+				if got := slices.Collect(ao.All()); !slices.Equal(got, []int{1, 2, 3}) {
+					t.Errorf("self AddAll(All) access order = %v", got)
+				}
+				ao.AddAll(ao.Backward())
+				if got := slices.Collect(ao.All()); !slices.Equal(got, []int{3, 2, 1}) {
+					t.Errorf("self AddAll(Backward) access order = %v", got)
+				}
 			},
 		},
 		{
