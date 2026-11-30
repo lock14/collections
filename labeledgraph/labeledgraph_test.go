@@ -25,6 +25,24 @@ func collectEdges(seq func(func(int, int) bool)) []edgePair {
 	return out
 }
 
+func collectUndirectedEdges(seq func(func(int, int) bool)) []edgePair {
+	var out []edgePair
+	seq(func(u, v int) bool {
+		if u > v {
+			u, v = v, u
+		}
+		out = append(out, edgePair{u: u, v: v})
+		return true
+	})
+	slices.SortFunc(out, func(a, b edgePair) int {
+		if a.u != b.u {
+			return a.u - b.u
+		}
+		return a.v - b.v
+	})
+	return out
+}
+
 func assertPanicsWithValue(t *testing.T, want string, fn func()) {
 	t.Helper()
 	defer func() {
@@ -580,7 +598,7 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 					t.Errorf("Predecessors(1) = %v, want [2 3]", preds)
 				}
 
-				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {1, 3}, {2, 1}, {3, 1}}; !slices.Equal(got, want) {
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() = %v, want %v", got, want)
 				}
 				if got, want := collectEdges(g.IncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
@@ -659,6 +677,63 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 			},
 		},
 		{
+			name: "undirected edge deduplication with self-loops, mutations, and clone",
+			check: func(t *testing.T, g *LabeledGraph[int, string]) {
+				g.AddVertex(10)
+				g.AddVertex(5)
+				g.AddEdge(5, 10, "ab")
+				g.AddEdge(5, 5, "self")
+				g.AddEdge(10, 20, "bc")
+
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 5}, {5, 10}, {10, 20}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() = %v, want %v", got, want)
+				}
+				if got := len(collectUndirectedEdges(g.Edges())); got != g.Size() {
+					t.Errorf("len(Edges()) = %d, want Size() %d", got, g.Size())
+				}
+				for u, v := range g.Edges() {
+					if _, ok := g.Label(u, v); !ok {
+						t.Errorf("Label(%d, %d) returned ok=false for yielded edge", u, v)
+					}
+				}
+				if got, want := collectEdges(g.IncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("IncidentEdges(5) = %v, want %v", got, want)
+				}
+				if got, want := collectEdges(g.OutIncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("OutIncidentEdges(5) = %v, want %v", got, want)
+				}
+				if got, want := collectEdges(g.InIncidentEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
+					t.Errorf("InIncidentEdges(5) = %v, want %v", got, want)
+				}
+
+				// Verify fresh IDs avoid collisions after remove and re-add.
+				g.RemoveVertex(5)
+				g.AddEdge(5, 10, "readded")
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() after remove/re-add = %v, want %v", got, want)
+				}
+
+				// Verify Clone keeps IDs and assigns fresh IDs to new vertices.
+				cloned := g.Clone()
+				cloned.AddEdge(10, 30, "cloned")
+				g.AddEdge(20, 40, "orig")
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}, {20, 40}}; !slices.Equal(got, want) {
+					t.Errorf("orig Edges() after clone mutation = %v, want %v", got, want)
+				}
+				if got, want := collectUndirectedEdges(cloned.Edges()), []edgePair{{5, 10}, {10, 20}, {10, 30}}; !slices.Equal(got, want) {
+					t.Errorf("cloned Edges() after clone mutation = %v, want %v", got, want)
+				}
+
+				// Clear resets IDs cleanly for subsequent insertions.
+				g.Clear()
+				g.AddEdge(1, 2, "fresh")
+				g.AddEdge(2, 2, "loop")
+				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() after Clear = %v, want %v", got, want)
+				}
+			},
+		},
+		{
 			name: "directed iterators self-loop deduplication and early termination",
 			opts: []Option{WithDirected()},
 			check: func(t *testing.T, g *LabeledGraph[int, string]) {
@@ -680,7 +755,10 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 					t.Errorf("Successors(2) = %v, want [2 4 5]", succs)
 				}
 
-				// Self-loop (2, 2) must be yielded exactly once by IncidentEdges(2).
+				// Self-loop (2, 2) must yield once in Edges and IncidentEdges.
+				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}, {2, 4}, {2, 5}, {3, 2}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() = %v, want %v", got, want)
+				}
 				if got, want := collectEdges(g.IncidentEdges(2)), []edgePair{{1, 2}, {2, 2}, {2, 4}, {2, 5}, {3, 2}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(2) = %v, want %v", got, want)
 				}
@@ -691,8 +769,24 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 					t.Errorf("OutIncidentEdges(2) = %v, want %v", got, want)
 				}
 
-				// Early termination in directed Predecessors, InIncidentEdges, IncidentEdges (in loop), and IncidentEdges (out loop).
+				// Anti-parallel directed edges (2, 4) and (4, 2) stay distinct.
+				g.AddEdge(4, 2, "back")
+				if got, want := collectEdges(g.Edges()), []edgePair{{1, 2}, {2, 2}, {2, 4}, {2, 5}, {3, 2}, {4, 2}}; !slices.Equal(got, want) {
+					t.Errorf("Edges() with anti-parallel = %v, want %v", got, want)
+				}
+
+				// Early termination across directed iterators (both loops of
+				// IncidentEdges).
 				count := 0
+				for range g.Edges() {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("Edges early break count = %d, want 1", count)
+				}
+
+				count = 0
 				for range g.Predecessors(2) {
 					count++
 					break
@@ -753,6 +847,7 @@ func TestLabeledGraph_String(t *testing.T) {
 		wantExact  string
 		wantPrefix string
 		wantParts  []string
+		wantCount  int
 	}{
 		{
 			name:      "empty undirected",
@@ -776,6 +871,7 @@ func TestLabeledGraph_String(t *testing.T) {
 			},
 			wantPrefix: "digraph[",
 			wantParts:  []string{"1 -> 2: a", "2 -> 3: b", "10", "20"},
+			wantCount:  4,
 		},
 		{
 			name: "directed only isolated vertices",
@@ -786,17 +882,20 @@ func TestLabeledGraph_String(t *testing.T) {
 			},
 			wantPrefix: "digraph[",
 			wantParts:  []string{"10", "20"},
+			wantCount:  2,
 		},
 		{
-			name: "undirected multiple edges and isolated vertices",
+			name: "undirected multiple edges, self-loop, and isolated vertices",
 			setup: func(g *LabeledGraph[int, string]) {
 				g.AddEdge(1, 2, "a")
 				g.AddEdge(2, 3, "b")
+				g.AddEdge(1, 1, "loop")
 				g.AddVertex(10)
 				g.AddVertex(20)
 			},
 			wantPrefix: "graph[",
-			wantParts:  []string{"10", "20"},
+			wantParts:  []string{"1 - 1: loop", "10", "20"},
+			wantCount:  5,
 		},
 		{
 			name: "undirected only isolated vertices",
@@ -806,6 +905,7 @@ func TestLabeledGraph_String(t *testing.T) {
 			},
 			wantPrefix: "graph[",
 			wantParts:  []string{"10", "20"},
+			wantCount:  2,
 		},
 	}
 
@@ -828,6 +928,9 @@ func TestLabeledGraph_String(t *testing.T) {
 			}
 			inner := strings.TrimSuffix(strings.TrimPrefix(got, tc.wantPrefix), "]")
 			tokens := strings.Split(inner, ", ")
+			if tc.wantCount > 0 && len(tokens) != tc.wantCount {
+				t.Errorf("String() token count = %d (%v), want %d", len(tokens), tokens, tc.wantCount)
+			}
 			for _, part := range tc.wantParts {
 				if !slices.Contains(tokens, part) {
 					t.Errorf("String() tokens %v missing %q", tokens, part)

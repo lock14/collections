@@ -95,8 +95,30 @@ func BenchmarkGraph_Vertices(b *testing.B) {
 	sinkInt = sum
 }
 
-func BenchmarkGraph_Edges(b *testing.B) {
+func buildBenchUndirectedGraph(n int) *graph.Graph[int] {
+	g := graph.New[int](graph.WithCapacity(n))
+	for i := range n {
+		g.AddEdge(i, (i+1)%n)
+		g.AddEdge(i, (i+7)%n)
+	}
+	return g
+}
+
+func BenchmarkGraph_Edges_Directed(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.Edges() {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkGraph_Edges_Undirected(b *testing.B) {
+	g := buildBenchUndirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var sum int
@@ -110,6 +132,19 @@ func BenchmarkGraph_Edges(b *testing.B) {
 
 func BenchmarkGraph_IncidentEdges_Directed(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.IncidentEdges(i % benchSize) {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkGraph_IncidentEdges_Undirected(b *testing.B) {
+	g := buildBenchUndirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var sum int
