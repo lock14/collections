@@ -1,10 +1,11 @@
 // Package treeset provides a sorted, navigable set backed by a B-tree.
 //
-// [TreeSet] implements [collections.MutableNavigableSet] and [fmt.Stringer] on top of
-// [treemap.TreeMap]. Choose treeset when elements must stay sorted for half-open range scans
-// ([TreeSet.From], [TreeSet.To], [TreeSet.Between]) or proximity queries ([TreeSet.Lower],
-// [TreeSet.Floor], [TreeSet.Ceiling], [TreeSet.Higher]). For unordered O(1) membership tests,
-// use package hashset; for dense non-negative integers, use package bitset.
+// [TreeSet] implements [collections.MutableNavigableSet] and [fmt.Stringer] on
+// top of [treemap.TreeMap]. Choose treeset when elements must stay sorted for
+// half-open range scans ([TreeSet.From], [TreeSet.To], [TreeSet.Between]) or
+// proximity queries ([TreeSet.Lower], [TreeSet.Floor], [TreeSet.Ceiling],
+// [TreeSet.Higher]). For unordered O(1) membership tests, use package hashset;
+// for dense non-negative integers, use package bitset.
 //
 // # Complexity
 //
@@ -17,12 +18,14 @@
 //
 // # Construction and behavior
 //
-// Construct a set with [NewOrdered] for [cmp.Ordered] elements, or with [New] and
-// [WithComparator] for custom ordering. Tune B-tree branching with [WithDegree].
+// Construct a set with [NewOrdered] for [cmp.Ordered] elements, or with [New]
+// and [WithComparator] for custom ordering. Tune B-tree branching with
+// [WithDegree].
 //
-// [New] panics if degree is less than 2 or if no non-nil comparator is configured.
-// [TreeSet.Remove], [TreeSet.First], [TreeSet.Last], [TreeSet.PollFirst], and
-// [TreeSet.PollLast] panic when the set is empty. Do not use a zero-value [TreeSet] directly.
+// [New] panics if degree is less than 2 or if no non-nil comparator is
+// configured. [TreeSet.Remove], [TreeSet.First], [TreeSet.Last],
+// [TreeSet.PollFirst], and [TreeSet.PollLast] panic when the set is empty. Do
+// not use a zero-value [TreeSet] directly.
 //
 // # Concurrency
 //

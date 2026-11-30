@@ -1,10 +1,11 @@
 // Package treemap provides a sorted, navigable map backed by a B-tree.
 //
-// [TreeMap] implements [collections.MutableNavigableMap] and [fmt.Stringer]. Choose treemap
-// when keys must stay sorted for half-open range scans ([TreeMap.From], [TreeMap.To],
-// [TreeMap.Between]) or proximity lookups ([TreeMap.Lower], [TreeMap.Floor], [TreeMap.Ceiling],
-// [TreeMap.Higher]). For unordered O(1) lookups, use package hashmap; for insertion or LRU
-// ordering, use package linkedhashmap.
+// [TreeMap] implements [collections.MutableNavigableMap] and [fmt.Stringer].
+// Choose treemap when keys must stay sorted for half-open range scans
+// ([TreeMap.From], [TreeMap.To], [TreeMap.Between]) or proximity lookups
+// ([TreeMap.Lower], [TreeMap.Floor], [TreeMap.Ceiling], [TreeMap.Higher]). For
+// unordered O(1) lookups, use package hashmap; for insertion or LRU ordering,
+// use package linkedhashmap.
 //
 // # Complexity
 //
@@ -17,12 +18,14 @@
 //
 // # Construction and behavior
 //
-// Construct a map with [NewOrdered] for [cmp.Ordered] keys, or with [New] and [WithComparator]
-// for custom key ordering. Tune B-tree branching with [WithDegree] (default [DefaultDegree]).
+// Construct a map with [NewOrdered] for [cmp.Ordered] keys, or with [New] and
+// [WithComparator] for custom key ordering. Tune B-tree branching with
+// [WithDegree] (default [DefaultDegree]).
 //
-// [New] panics if degree is less than 2 or if no non-nil comparator is configured.
-// [TreeMap.First], [TreeMap.Last], [TreeMap.PollFirst], and [TreeMap.PollLast] panic when the
-// map is empty. Do not use a zero-value [TreeMap] directly.
+// [New] panics if degree is less than 2 or if no non-nil comparator is
+// configured. [TreeMap.First], [TreeMap.Last], [TreeMap.PollFirst], and
+// [TreeMap.PollLast] panic when the map is empty. Do not use a zero-value
+// [TreeMap] directly.
 //
 // # Concurrency
 //

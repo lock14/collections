@@ -1,9 +1,11 @@
-// Package comparator provides generic ordering functions for sorted and prioritized collections.
+// Package comparator provides generic ordering functions for sorted and
+// prioritized collections.
 //
-// A [Comparator] compares two values of type T and returns a negative number when t1 < t2,
-// zero when t1 equals t2, and a positive number when t1 > t2, matching [cmp.Compare]. Pass a
-// [Comparator] to WithComparator in packages heap, treemap, and treeset to define custom sort
-// orders for structs or non-ordered types.
+// A [Comparator] compares two values of type T and returns a negative number
+// when t1 < t2, zero when t1 equals t2, and a positive number when t1 > t2,
+// matching [cmp.Compare]. Pass a [Comparator] to WithComparator in packages
+// heap, treemap, and treeset to define custom sort orders for structs or
+// non-ordered types.
 //
 // # Helpers
 //
@@ -12,8 +14,8 @@
 //
 // # Concurrency
 //
-// Comparators returned by [NaturalOrder] and [Reverse] are stateless and safe to share across
-// goroutines when wrapping stateless functions.
+// Comparators returned by [NaturalOrder] and [Reverse] are stateless and safe
+// to share across goroutines when wrapping stateless functions.
 package comparator
 
 import "cmp"

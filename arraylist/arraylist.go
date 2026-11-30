@@ -1,9 +1,10 @@
 // Package arraylist provides a generic slice-backed list and stack wrapper.
 //
-// [SliceWrapper] implements [collections.MutableList], [collections.MutableStack], and
-// [fmt.Stringer] around a built-in Go slice. Choose arraylist for O(1) indexed access and
-// LIFO stack operations when interoperating with Go slices. For efficient insertions and
-// removals at both ends, use package arraydeque or package linkedlist.
+// [SliceWrapper] implements [collections.MutableList],
+// [collections.MutableStack], and [fmt.Stringer] around a built-in Go slice.
+// Choose arraylist for O(1) indexed access and LIFO stack operations when
+// interoperating with Go slices. For efficient insertions and removals at both
+// ends, use package arraydeque or package linkedlist.
 //
 // # Complexity
 //
@@ -13,18 +14,20 @@
 //
 // # Construction and behavior
 //
-// Create an empty list with [New] and optional [WithCapacity], or adapt an existing slice in
-// place with [Wrap] (mutations through the wrapper modify the underlying slice directly). The
-// zero value of [SliceWrapper] is an empty list ready to use. [SliceWrapper.Clear] zeros
-// cleared slots for garbage collection while retaining capacity.
+// Create an empty list with [New] and optional [WithCapacity], or adapt an
+// existing slice in place with [Wrap] (mutations through the wrapper modify the
+// underlying slice directly). The zero value of [SliceWrapper] is an empty list
+// ready to use. [SliceWrapper.Clear] zeros cleared slots for garbage collection
+// while retaining capacity.
 //
-// [New] panics if capacity is negative. [SliceWrapper.Get] and [SliceWrapper.Set] panic on
-// out-of-bounds indices. [SliceWrapper.Remove], [SliceWrapper.Pop], and [SliceWrapper.Peek]
-// panic when the list is empty.
+// [New] panics if capacity is negative. [SliceWrapper.Get] and
+// [SliceWrapper.Set] panic on out-of-bounds indices. [SliceWrapper.Remove],
+// [SliceWrapper.Pop], and [SliceWrapper.Peek] panic when the list is empty.
 //
 // # Concurrency
 //
-// [SliceWrapper] is not safe for concurrent use without external synchronization.
+// [SliceWrapper] is not safe for concurrent use without external
+// synchronization.
 package arraylist
 
 import (

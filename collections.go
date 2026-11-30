@@ -1,34 +1,41 @@
-// Package collections defines composable generic collection interfaces for Go 1.23 and later.
+// Package collections defines composable generic collection interfaces for Go
+// 1.23 and later.
 //
-// Interfaces are split into read-only and mutable layers following the Interface Segregation
-// Principle so concrete types only expose operations they support:
+// Interfaces are split into read-only and mutable layers following the
+// Interface Segregation Principle so concrete types only expose operations they
+// support:
 //
-//   - Sequences: [Iterable], [Collection], [List], [Queue], [Stack], [Deque], and their Mutable counterparts.
-//   - Sets: [Set], [SequencedSet], [SortedSet], [NavigableSet], and their Mutable counterparts.
-//   - Maps: [Map], [SequencedMap], [SortedMap], [NavigableMap], and their Mutable counterparts.
+//   - Sequences: [Iterable], [Collection], [List], [Queue], [Stack], [Deque],
+//     and their Mutable counterparts.
+//   - Sets: [Set], [SequencedSet], [SortedSet], [NavigableSet], and their
+//     Mutable counterparts.
+//   - Maps: [Map], [SequencedMap], [SortedMap], [NavigableMap], and their
+//     Mutable counterparts.
 //
-// Concrete implementations live in dedicated subpackages under github.com/lock14/collections
-// (such as arraydeque, arraylist, bitset, hashmap, hashset, heap, linkedhashmap, linkedhashset,
-// linkedlist, treemap, treeset, trie, graph, labeledgraph, and comparator).
+// Concrete implementations live in dedicated subpackages under
+// github.com/lock14/collections (such as arraydeque, arraylist, bitset,
+// hashmap, hashset, heap, linkedhashmap, linkedhashset, linkedlist, treemap,
+// treeset, trie, graph, labeledgraph, and comparator).
 //
 // # Shared contracts
 //
-// Implementations in this module share consistent runtime contracts matching built-in Go slices
-// and maps:
+// Implementations in this module share consistent runtime contracts matching
+// built-in Go slices and maps:
 //
-//   - Iteration: Range-over-function iterators ([iter.Seq] and [iter.Seq2]) stop immediately
-//     when yield returns false.
-//   - Zero-allocation reads: Read operations such as Get, Contains, Peek, Size, and Empty
-//     avoid heap allocations.
-//   - Panic semantics: Out-of-bounds indexing and positional extraction on empty collections
-//     panic. Missing map lookups return (zero, false), and targeted deletions act as silent
-//     no-ops when absent.
-//   - Formatting: Concrete types implement fmt.Stringer matching Go slice or map syntax.
+//   - Iteration: Range-over-function iterators ([iter.Seq] and [iter.Seq2])
+//     stop immediately when yield returns false.
+//   - Zero-allocation reads: Read operations such as Get, Contains, Peek, Size,
+//     and Empty avoid heap allocations.
+//   - Panic semantics: Out-of-bounds indexing and positional extraction on
+//     empty collections panic. Missing map lookups return (zero, false), and
+//     targeted deletions act as silent no-ops when absent.
+//   - Formatting: Concrete types implement fmt.Stringer matching Go slice or
+//     map syntax.
 //
 // # Concurrency
 //
-// Implementations are single-threaded by contract and are not safe for concurrent use without
-// external synchronization.
+// Implementations are single-threaded by contract and are not safe for
+// concurrent use without external synchronization.
 package collections
 
 import (

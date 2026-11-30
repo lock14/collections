@@ -1,10 +1,11 @@
-// Package hashset provides a generic hash-backed set of unique comparable elements.
+// Package hashset provides a generic hash-backed set of unique comparable
+// elements.
 //
-// [HashSet] implements [collections.MutableSet] and [fmt.Stringer] using map[T]struct{}.
-// Choose hashset for average O(1) membership tests and set operations when iteration order
-// does not matter. For insertion or access ordering, use package linkedhashset; for sorted
-// traversal and range queries, use package treeset; for dense non-negative integers, use
-// package bitset.
+// [HashSet] implements [collections.MutableSet] and [fmt.Stringer] using
+// map[T]struct{}. Choose hashset for average O(1) membership tests and set
+// operations when iteration order does not matter. For insertion or access
+// ordering, use package linkedhashset; for sorted traversal and range queries,
+// use package treeset; for dense non-negative integers, use package bitset.
 //
 // # Complexity
 //
@@ -15,9 +16,10 @@
 //
 // # Construction and behavior
 //
-// Construct an empty set with [New] and optional [WithCapacity]. [HashSet.Remove] drains an
-// arbitrary element from the set and panics when empty, whereas [HashSet.RemoveElement] acts
-// as a silent no-op when the element is absent.
+// Construct an empty set with [New] and optional [WithCapacity].
+// [HashSet.Remove] drains an arbitrary element from the set and panics when
+// empty, whereas [HashSet.RemoveElement] acts as a silent no-op when the
+// element is absent.
 //
 // [New] panics if capacity is negative. Do not write to a zero-value [HashSet].
 //

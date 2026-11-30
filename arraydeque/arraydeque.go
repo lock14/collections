@@ -1,10 +1,12 @@
-// Package arraydeque provides a generic double-ended queue backed by a circular slice.
+// Package arraydeque provides a generic double-ended queue backed by a circular
+// slice.
 //
-// [ArrayDeque] implements [collections.MutableDeque] (including [collections.MutableQueue] and
-// [collections.MutableStack]) and [fmt.Stringer]. Choose arraydeque for FIFO queues, LIFO stacks,
-// or double-ended queues where contiguous memory layout and cache locality matter. For indexed
-// random access, use package arraylist; for pointer-stable node links without resize copies, use
-// package linkedlist.
+// [ArrayDeque] implements [collections.MutableDeque] (including
+// [collections.MutableQueue] and [collections.MutableStack]) and
+// [fmt.Stringer]. Choose arraydeque for FIFO queues, LIFO stacks, or
+// double-ended queues where contiguous memory layout and cache locality matter.
+// For indexed random access, use package arraylist; for pointer-stable node
+// links without resize copies, use package linkedlist.
 //
 // # Complexity
 //
@@ -15,13 +17,15 @@
 //
 // # Construction and behavior
 //
-// Construct a deque with [New] and optional [WithCapacity] (default [DefaultCapacity]). When full,
-// the backing slice doubles below 512 elements, grows by 50% below 2048 elements, and grows by
-// 25% thereafter. The zero value of [ArrayDeque] is an empty deque ready to use.
+// Construct a deque with [New] and optional [WithCapacity] (default
+// [DefaultCapacity]). When full, the backing slice doubles below 512 elements,
+// grows by 50% below 2048 elements, and grows by 25% thereafter. The zero value
+// of [ArrayDeque] is an empty deque ready to use.
 //
-// [New] panics if capacity is negative. [ArrayDeque.Peek], [ArrayDeque.PeekFront],
-// [ArrayDeque.PeekBack], [ArrayDeque.Remove], [ArrayDeque.RemoveFront], [ArrayDeque.RemoveBack],
-// and [ArrayDeque.Pop] panic when the deque is empty.
+// [New] panics if capacity is negative. [ArrayDeque.Peek],
+// [ArrayDeque.PeekFront], [ArrayDeque.PeekBack], [ArrayDeque.Remove],
+// [ArrayDeque.RemoveFront], [ArrayDeque.RemoveBack], and [ArrayDeque.Pop] panic
+// when the deque is empty.
 //
 // # Concurrency
 //

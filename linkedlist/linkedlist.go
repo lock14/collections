@@ -1,9 +1,10 @@
 // Package linkedlist provides a generic doubly linked list implementation.
 //
-// [LinkedList] implements [collections.MutableList], [collections.MutableDeque], and
-// [fmt.Stringer] using a circular doubly linked list with an embedded sentinel node. Choose
-// linkedlist when O(1) front and back updates without slice reallocations are required. For
-// better cache locality on queue or deque workloads, prefer package arraydeque; for O(1)
+// [LinkedList] implements [collections.MutableList],
+// [collections.MutableDeque], and [fmt.Stringer] using a circular doubly linked
+// list with an embedded sentinel node. Choose linkedlist when O(1) front and
+// back updates without slice reallocations are required. For better cache
+// locality on queue or deque workloads, prefer package arraydeque; for O(1)
 // indexed access, prefer package arraylist.
 //
 // # Complexity
@@ -16,13 +17,13 @@
 //
 // # Construction and behavior
 //
-// Construct a list with [New]. The zero value of [LinkedList] is an empty list ready to use
-// and initializes lazily on first insertion.
+// Construct a list with [New]. The zero value of [LinkedList] is an empty list
+// ready to use and initializes lazily on first insertion.
 //
 // [LinkedList.Get] and [LinkedList.Set] panic when the index is out of bounds.
-// [LinkedList.Peek], [LinkedList.PeekFront], [LinkedList.PeekBack], [LinkedList.Remove],
-// [LinkedList.RemoveFront], [LinkedList.RemoveBack], and [LinkedList.Pop] panic when the
-// list is empty.
+// [LinkedList.Peek], [LinkedList.PeekFront], [LinkedList.PeekBack],
+// [LinkedList.Remove], [LinkedList.RemoveFront], [LinkedList.RemoveBack], and
+// [LinkedList.Pop] panic when the list is empty.
 //
 // # Concurrency
 //
