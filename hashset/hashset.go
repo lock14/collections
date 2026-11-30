@@ -1,4 +1,31 @@
-// Package hashset provides a hash-backed set implementing MutableSet.
+// Package hashset provides a generic hash-backed set of unique comparable
+// elements.
+//
+// [HashSet] implements [collections.MutableSet] and [fmt.Stringer] using
+// map[T]struct{}. Choose hashset for average O(1) membership tests and set
+// operations when iteration order does not matter. For insertion or access
+// ordering, use package linkedhashset; for sorted traversal and range queries,
+// use package treeset; for dense non-negative integers, use package bitset.
+//
+// # Complexity
+//
+//   - Add, Remove, RemoveElement, Contains: average O(1)
+//   - Size, Empty, Clear: O(1)
+//   - All: O(n) in unspecified iteration order
+//   - AddAll, ContainsAll, RemoveAll, RetainAll: O(m) for input size m
+//
+// # Construction and behavior
+//
+// Construct an empty set with [New] and optional [WithCapacity].
+// [HashSet.Remove] drains an arbitrary element from the set and panics when
+// empty, whereas [HashSet.RemoveElement] acts as a silent no-op when the
+// element is absent.
+//
+// [New] panics if capacity is negative. Do not write to a zero-value [HashSet].
+//
+// # Concurrency
+//
+// [HashSet] is not safe for concurrent use without external synchronization.
 package hashset
 
 import (
