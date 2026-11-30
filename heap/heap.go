@@ -81,13 +81,13 @@ func NewOrdered[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	return New[T](allOpts...)
 }
 
-// Min creates a new Min-Heap using natural ordering and optional configuration.
+// Min creates a new min-heap using natural ordering and optional configuration.
 // Panics if a subsequent option sets a nil comparator or negative capacity.
 func Min[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	return NewOrdered[T](opts...)
 }
 
-// Max creates a new Max-Heap using reversed natural ordering and optional configuration.
+// Max creates a new max-heap using reversed natural ordering and optional configuration.
 // Panics if a subsequent option sets a nil comparator or negative capacity.
 func Max[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	allOpts := make([]Option[T], 0, len(opts)+1)
