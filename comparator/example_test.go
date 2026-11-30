@@ -9,11 +9,11 @@ import (
 )
 
 func ExampleReverse() {
-	// Let's say we have some numbers we want to sort
+	// Start with an unsorted slice of integers.
 	numbers := []int{5, 2, 9, 1, 7}
 
-	// comparator.Reverse takes any existing comparator and reverses its ordering.
-	// We can use it to reverse NaturalOrder to sort in descending order.
+	// comparator.Reverse inverts any existing comparator.
+	// Combine it with NaturalOrder to sort in descending order.
 	descendingCmp := comparator.Reverse(comparator.NaturalOrder[int]())
 
 	slices.SortFunc(numbers, descendingCmp)

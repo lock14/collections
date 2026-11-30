@@ -363,7 +363,7 @@ func ExampleLabeledGraph_shortestPath() {
 		dist   int
 	}
 
-	// We want to find the shortest path from "A" to all other nodes.
+	// Compute the shortest path from "A" to all other nodes.
 	start := "A"
 
 	// Priority queue to select the node with the minimum distance
@@ -383,7 +383,7 @@ func ExampleLabeledGraph_shortestPath() {
 	for !pq.Empty() {
 		current := pq.Remove()
 
-		// If we already found a shorter path to this node, skip processing
+		// Skip stale queue entries when a shorter path already exists.
 		if current.dist > distances[current.vertex] {
 			continue
 		}
@@ -392,7 +392,7 @@ func ExampleLabeledGraph_shortestPath() {
 			weight, _ := g.Label(current.vertex, neighbor)
 			newDist := current.dist + weight
 
-			// If we haven't visited the neighbor, or found a shorter path
+			// Record the neighbor if unvisited or reachable via a shorter path.
 			if d, visited := distances[neighbor]; !visited || newDist < d {
 				distances[neighbor] = newDist
 				previous[neighbor] = current.vertex

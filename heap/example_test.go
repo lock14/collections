@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleHeap_min() {
-	// A basic Min-Heap for ordered types
+	// Basic min-heap for ordered types.
 	h := heap.Min[int]()
 
 	h.Add(10)
@@ -52,7 +52,7 @@ func ExampleHeap_priorityQueue() {
 		Priority int // Higher is more important
 	}
 
-	// Custom comparator: We want higher priorities first (Max-Heap by Priority)
+	// Order higher priorities first (max-heap by Priority).
 	pq := heap.New[Task](heap.WithComparator(func(a, b Task) int {
 		return cmp.Compare(b.Priority, a.Priority)
 	}))

@@ -9,7 +9,7 @@ import (
 )
 
 func ExampleTreeSet() {
-	// TreeSet is backed by a B-Tree and implements the MutableNavigableSet interface.
+	// TreeSet is backed by a B-tree and implements the MutableNavigableSet interface.
 	// Elements are kept sorted and can be queried based on proximity.
 	set := treeset.NewOrdered[int]()
 

@@ -8,7 +8,7 @@ import (
 )
 
 func ExampleTreeMap() {
-	// TreeMap is a map backed by a B-Tree, maintaining entries sorted by key.
+	// TreeMap is a map backed by a B-tree, maintaining entries sorted by key.
 	// It implements the MutableNavigableMap interface.
 	m := treemap.NewOrdered[int, string]()
 

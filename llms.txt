@@ -44,20 +44,20 @@ The root package (`collections.go`) defines composable read-only and mutable int
   `AddAll(iter.Seq[T])`, and `Clear()`.
 - `List[T]` and `MutableList[T]`: Indexable sequences with `Get(idx int) T` and `Set(idx int, t T)`.
 - `Queue[T]` and `MutableQueue[T]`: Queues with `Peek() T` (enqueue via `Add` and dequeue via `Remove`).
-- `Stack[T]` and `MutableStack[T]`: Last-in, first-out (LIFO) stacks with `Push(T)`, `Pop() T`, and `Peek() T`.
+- `Stack[T]` and `MutableStack[T]`: Last-in, first-out stacks with `Push(T)`, `Pop() T`, and `Peek() T`.
 - `Deque[T]` and `MutableDeque[T]`: Double-ended queues with `AddFront`, `AddBack`, `RemoveFront`, `RemoveBack`,
   `PeekFront`, and `PeekBack`.
 - `Set[T]` and `MutableSet[T]`: Unique element sets with `Contains`, `ContainsAll`, `RemoveElement`, `RemoveAll`, and
   `RetainAll`.
-- `SequencedSet[T]` and `MutableSequencedSet[T]`: Encounter-ordered sets supporting `First`, `Last`, `Backward`,
-  `PollFirst`, `PollLast`, `AddFirst`, and `AddLast`.
+- `SequencedSet[T]` and `MutableSequencedSet[T]`: Encounter-ordered sets with `First`, `Last`, and `Backward`. Mutable
+  sets add `PollFirst`, `PollLast`, `AddFirst`, and `AddLast`.
 - `SortedSet[T]` and `MutableSortedSet[T]`: Ascending-order sets with half-open `[from, to)` iterators `From`, `To`,
   `Between`, plus `PollFirst` and `PollLast`.
 - `NavigableSet[T]` and `MutableNavigableSet[T]`: Proximity queries `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps supporting `Get`, `Put`, `Remove`, `ContainsKey`, and standard
-  iterators (`All`, `Keys`, and `Values`).
-- `SequencedMap[K, V]` and `MutableSequencedMap[K, V]`: Encounter-ordered maps supporting `First`, `Last`, `PollFirst`,
-  `PollLast`, `PutFirst`, `PutLast`, and reverse iterators (`Backward`, `BackwardKeys`, and `BackwardValues`).
+- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps with `Get`, `Put`, `Remove`, and `ContainsKey`. Iterators include
+  `All`, `Keys`, and `Values`.
+- `SequencedMap[K, V]` and `MutableSequencedMap[K, V]`: Encounter-ordered maps with `First`, `Last`, `PollFirst`,
+  `PollLast`, `PutFirst`, and `PutLast`. Reverse iterators include `Backward`, `BackwardKeys`, and `BackwardValues`.
 - `SortedMap[K, V]` and `MutableSortedMap[K, V]`: Ascending-key maps with `From`, `To`, `Between`, `PollFirst`, and
   `PollLast`.
 - `NavigableMap[K, V]` and `MutableNavigableMap[K, V]`: Proximity lookups `Lower`, `Floor`, `Ceiling`, and `Higher`.
@@ -74,8 +74,8 @@ The root package (`collections.go`) defines composable read-only and mutable int
 - `graph`: Unlabeled directed and undirected `Graph[V]` (`New`, `Option`, `WithDirected`, `WithCapacity`).
 - `hashmap`: Generic wrapper `HashMap[K, V]` around Go's built-in map (`New`, `Wrap`, `Option`, `WithCapacity`).
 - `hashset`: Hash-backed unique element `HashSet[T]` (`New`, `Option`, `WithCapacity`).
-- `heap`: Binary priority `Heap[T]` with `New`, `NewOrdered`, `Min`, `Max`, and options (`Option`, `WithCapacity`, and
-  `WithComparator`).
+- `heap`: Binary priority `Heap[T]` constructed via `New`, `NewOrdered`, `Min`, or `Max`. Accepts `Option`,
+  `WithCapacity`, and `WithComparator`.
 - `labeledgraph`: Edge-labeled directed and undirected `LabeledGraph[V, L]` (`New`, `Option`, `WithDirected`,
   `WithCapacity`).
 - `linkedhashmap`: Hash map `LinkedHashMap[K, V]` supporting insertion or access order and bounded eviction (`New`,

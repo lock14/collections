@@ -1,4 +1,4 @@
-// Package treeset provides a sorted, navigable B-Tree set implementation.
+// Package treeset provides a sorted, navigable B-tree set implementation.
 package treeset
 
 import (
@@ -26,7 +26,7 @@ type config[T any] struct {
 // Option configures a TreeSet.
 type Option[T any] func(*config[T])
 
-// WithDegree configures the minimum degree (t) of the underlying B-Tree.
+// WithDegree configures the minimum degree (t) of the underlying B-tree.
 // Panics in New if degree is less than 2.
 func WithDegree[T any](degree int) Option[T] {
 	return func(c *config[T]) {
@@ -42,7 +42,7 @@ func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 	}
 }
 
-// TreeSet represents a sorted set of unique elements backed by a B-Tree.
+// TreeSet represents a sorted set of unique elements backed by a B-tree.
 type TreeSet[T any] struct {
 	m *treemap.TreeMap[T, struct{}]
 }
