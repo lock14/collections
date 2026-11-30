@@ -20,11 +20,12 @@ package comparator
 
 import "cmp"
 
-// Comparator is a function that compares two elements.
-// It returns a negative number if t1 < t2, a positive number if t1 > t2, and zero if they are equal.
+// Comparator is a function that compares two elements. It returns a negative
+// number if t1 < t2, a positive number if t1 > t2, and zero if they are equal.
 type Comparator[T any] func(t1, t2 T) int
 
-// NaturalOrder returns a comparator that orders elements using their natural ordering.
+// NaturalOrder returns a comparator that orders elements using their natural
+// ordering.
 func NaturalOrder[T cmp.Ordered]() Comparator[T] {
 	return cmp.Compare[T]
 }

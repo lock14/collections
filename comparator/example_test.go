@@ -50,8 +50,8 @@ func ExampleReverse() {
 func ExampleNaturalOrder() {
 	numbers := []int{5, 2, 9, 1, 7}
 
-	// comparator.NaturalOrder returns a comparator that sorts in ascending order
-	// based on the natural ordering of cmp.Ordered types.
+	// comparator.NaturalOrder returns a comparator that sorts in ascending
+	// order based on the natural ordering of cmp.Ordered types.
 	slices.SortFunc(numbers, comparator.NaturalOrder[int]())
 
 	fmt.Println("Ascending:", numbers)

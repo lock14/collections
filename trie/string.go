@@ -75,7 +75,8 @@ func (m *stringMap[V]) Remove(key string) {
 	}
 }
 
-// RemovePrefix removes all key-value pairs whose keys start with the given prefix.
+// RemovePrefix removes all key-value pairs whose keys start with the given
+// prefix.
 func (m *stringMap[V]) RemovePrefix(prefix string) {
 	if prefix == "" {
 		m.Clear()
@@ -90,7 +91,8 @@ func (m *stringMap[V]) Clear() {
 	m.size = 0
 }
 
-// Get returns the value associated with the specified key, and a boolean indicating if it was found.
+// Get returns the value associated with the specified key, and a boolean
+// indicating whether it was found.
 func (m *stringMap[V]) Get(key string) (V, bool) {
 	node := m.getNode(key)
 	if node != nil && node.hasValue {
@@ -116,7 +118,8 @@ func (m *stringMap[V]) Empty() bool {
 	return m.size == 0
 }
 
-// HasPrefix returns true if there is at least one key in the map starting with the given prefix.
+// HasPrefix returns true if at least one key in the map starts with the given
+// prefix.
 func (m *stringMap[V]) HasPrefix(prefix string) bool {
 	if prefix == "" {
 		return m.size > 0
@@ -124,7 +127,8 @@ func (m *stringMap[V]) HasPrefix(prefix string) bool {
 	return m.getNode(prefix) != nil
 }
 
-// LongestPrefixOf returns the longest key in the map that is a prefix of the given query.
+// LongestPrefixOf returns the longest key in the map that is a prefix of the
+// given query.
 func (m *stringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 	node := m.root
 	var longestKey string
@@ -155,7 +159,8 @@ func (m *stringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 	return longestKey, longestVal, found
 }
 
-// ShortestPrefixOf returns the shortest key in the map that is a prefix of the given query.
+// ShortestPrefixOf returns the shortest key in the map that is a prefix of the
+// given query.
 func (m *stringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	node := m.root
 	if node.hasValue {
@@ -178,7 +183,8 @@ func (m *stringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	return "", zero, false
 }
 
-// All returns an iterator over all key-value pairs in the map in lexicographical key order.
+// All returns an iterator over all key-value pairs in the map in
+// lexicographical key order.
 func (m *stringMap[V]) All() iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		if m.size == 0 {
@@ -200,7 +206,8 @@ func (m *stringMap[V]) Keys() iter.Seq[string] {
 	}
 }
 
-// Values returns an iterator over all values in the map in lexicographical key order.
+// Values returns an iterator over all values in the map in lexicographical key
+// order.
 func (m *stringMap[V]) Values() iter.Seq[V] {
 	return func(yield func(V) bool) {
 		if m.size == 0 {
@@ -210,7 +217,8 @@ func (m *stringMap[V]) Values() iter.Seq[V] {
 	}
 }
 
-// EntriesWithPrefix returns an iterator over all key-value pairs where the key starts with the given prefix.
+// EntriesWithPrefix returns an iterator over all key-value pairs whose keys
+// start with the given prefix.
 func (m *stringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.getNode(prefix)
@@ -223,7 +231,8 @@ func (m *stringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
 	}
 }
 
-// KeysWithPrefix returns an iterator over all keys that start with the given prefix.
+// KeysWithPrefix returns an iterator over all keys that start with the given
+// prefix.
 func (m *stringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for k := range m.EntriesWithPrefix(prefix) {
@@ -234,7 +243,8 @@ func (m *stringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
 	}
 }
 
-// ValuesWithPrefix returns an iterator over all values whose keys start with the given prefix.
+// ValuesWithPrefix returns an iterator over all values whose keys start with
+// the given prefix.
 func (m *stringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 	return func(yield func(V) bool) {
 		node := m.getNode(prefix)
@@ -245,7 +255,8 @@ func (m *stringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 	}
 }
 
-// PrefixesOf returns an iterator over all key-value pairs in the map whose keys are a prefix of the given query.
+// PrefixesOf returns an iterator over all key-value pairs in the map whose
+// keys are a prefix of the given query.
 func (m *stringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.root
@@ -305,7 +316,8 @@ func (s *stringSet) AddAll(sequence iter.Seq[string]) {
 	}
 }
 
-// Remove removes and returns an element from the set. It panics if the set is empty.
+// Remove removes and returns an element from the set.
+// It panics if the set is empty.
 func (s *stringSet) Remove() string {
 	for k := range s.m.Keys() {
 		s.m.Remove(k)
@@ -333,7 +345,8 @@ func (s *stringSet) RemoveAll(other collections.Collection[string]) {
 	}
 }
 
-// RetainAll retains only the elements in this set that are contained in the specified collection.
+// RetainAll retains only the elements in this set that are contained in the
+// specified collection.
 func (s *stringSet) RetainAll(other collections.Collection[string]) {
 	if s.Empty() {
 		return
@@ -365,7 +378,8 @@ func (s *stringSet) Contains(item string) bool {
 	return s.m.ContainsKey(item)
 }
 
-// ContainsAll returns true if this set contains all elements of the specified collection.
+// ContainsAll returns true if this set contains all elements of the specified
+// collection.
 func (s *stringSet) ContainsAll(other collections.Collection[string]) bool {
 	if otherSet, ok := other.(*stringSet); ok && otherSet == s {
 		return true
@@ -388,34 +402,40 @@ func (s *stringSet) Empty() bool {
 	return s.m.Empty()
 }
 
-// HasPrefix returns true if there is at least one element in the set starting with the given prefix.
+// HasPrefix returns true if at least one element in the set starts with the
+// given prefix.
 func (s *stringSet) HasPrefix(prefix string) bool {
 	return s.m.HasPrefix(prefix)
 }
 
-// LongestPrefixOf returns the longest element in the set that is a prefix of the given query.
+// LongestPrefixOf returns the longest element in the set that is a prefix of
+// the given query.
 func (s *stringSet) LongestPrefixOf(query string) (string, bool) {
 	k, _, ok := s.m.LongestPrefixOf(query)
 	return k, ok
 }
 
-// ShortestPrefixOf returns the shortest element in the set that is a prefix of the given query.
+// ShortestPrefixOf returns the shortest element in the set that is a prefix of
+// the given query.
 func (s *stringSet) ShortestPrefixOf(query string) (string, bool) {
 	k, _, ok := s.m.ShortestPrefixOf(query)
 	return k, ok
 }
 
-// All returns an iterator over all elements in the set in lexicographical order.
+// All returns an iterator over all elements in the set in lexicographical
+// order.
 func (s *stringSet) All() iter.Seq[string] {
 	return s.m.Keys()
 }
 
-// ElementsWithPrefix returns an iterator over all elements that start with the given prefix.
+// ElementsWithPrefix returns an iterator over all elements that start with the
+// given prefix.
 func (s *stringSet) ElementsWithPrefix(prefix string) iter.Seq[string] {
 	return s.m.KeysWithPrefix(prefix)
 }
 
-// PrefixesOf returns an iterator over all elements in the set that are a prefix of the given query.
+// PrefixesOf returns an iterator over all elements in the set that are a
+// prefix of the given query.
 func (s *stringSet) PrefixesOf(query string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for k := range s.m.PrefixesOf(query) {

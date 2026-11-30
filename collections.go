@@ -62,7 +62,8 @@ type MutableCollection[T any] interface {
 	Collection[T]
 	// Add inserts the specified element into the collection.
 	Add(t T)
-	// Remove removes and returns a single element from the collection. Panics if empty.
+	// Remove removes and returns a single element from the collection. It
+	// panics if the collection is empty.
 	Remove() T
 	// AddAll inserts all elements from the given sequence into the collection.
 	AddAll(iter.Seq[T])
@@ -73,7 +74,8 @@ type MutableCollection[T any] interface {
 // List represents an ordered collection (also known as a sequence).
 type List[T any] interface {
 	Collection[T]
-	// Get returns the element at the specified index. Panics if idx is out of bounds.
+	// Get returns the element at the specified index. It panics if idx is out
+	// of bounds.
 	Get(idx int) T
 }
 
@@ -81,14 +83,16 @@ type List[T any] interface {
 type MutableList[T any] interface {
 	List[T]
 	MutableCollection[T]
-	// Set replaces the element at the specified index with the given element. Panics if idx is out of bounds.
+	// Set replaces the element at the specified index with the given element.
+	// It panics if idx is out of bounds.
 	Set(idx int, t T)
 }
 
-// Queue represents a collection designed for holding elements prior to processing.
+// Queue represents a collection that holds elements prior to processing.
 type Queue[T any] interface {
 	Collection[T]
-	// Peek returns the element at the front of the queue without removing it. Panics if empty.
+	// Peek returns the element at the front of the queue without removing it.
+	// It panics if the queue is empty.
 	Peek() T
 }
 
@@ -101,7 +105,8 @@ type MutableQueue[T any] interface {
 // Stack represents a last-in, first-out (LIFO) stack of elements.
 type Stack[T any] interface {
 	Collection[T]
-	// Peek returns the element at the top of the stack without removing it. Panics if empty.
+	// Peek returns the element at the top of the stack without removing it. It
+	// panics if the stack is empty.
 	Peek() T
 }
 
@@ -111,17 +116,21 @@ type MutableStack[T any] interface {
 	MutableCollection[T]
 	// Push adds the specified element to the top of the stack.
 	Push(t T)
-	// Pop removes and returns the element at the top of the stack. Panics if empty.
+	// Pop removes and returns the element at the top of the stack. It panics
+	// if the stack is empty.
 	Pop() T
 }
 
-// Deque represents a linear collection that supports element insertion and removal at both ends.
+// Deque represents a linear collection supporting insertion and removal at
+// both ends.
 type Deque[T any] interface {
 	Stack[T]
 	Queue[T]
-	// PeekFront returns the element at the front of the deque without removing it. Panics if empty.
+	// PeekFront returns the element at the front of the deque without removing
+	// it. It panics if the deque is empty.
 	PeekFront() T
-	// PeekBack returns the element at the back of the deque without removing it. Panics if empty.
+	// PeekBack returns the element at the back of the deque without removing
+	// it. It panics if the deque is empty.
 	PeekBack() T
 }
 
@@ -133,11 +142,13 @@ type MutableDeque[T any] interface {
 	MutableQueue[T]
 	// AddFront inserts the specified element at the front of the deque.
 	AddFront(t T)
-	// RemoveFront removes and returns the element at the front of the deque. Panics if empty.
+	// RemoveFront removes and returns the element at the front of the deque.
+	// It panics if the deque is empty.
 	RemoveFront() T
 	// AddBack inserts the specified element at the back of the deque.
 	AddBack(t T)
-	// RemoveBack removes and returns the element at the back of the deque. Panics if empty.
+	// RemoveBack removes and returns the element at the back of the deque. It
+	// panics if the deque is empty.
 	RemoveBack() T
 }
 
@@ -146,7 +157,8 @@ type Set[T any] interface {
 	Collection[T]
 	// Contains returns true if this set contains the specified element.
 	Contains(T) bool
-	// ContainsAll returns true if this set contains all elements of the specified collection.
+	// ContainsAll returns true if this set contains all elements of the
+	// specified collection.
 	ContainsAll(Collection[T]) bool
 }
 
@@ -158,19 +170,21 @@ type MutableSet[T any] interface {
 	RemoveElement(T)
 	// RemoveAll removes all elements of the specified collection from this set.
 	RemoveAll(Collection[T])
-	// RetainAll retains only the elements in this set that are contained in the specified collection.
+	// RetainAll retains only the elements in this set that are contained in
+	// the specified collection.
 	RetainAll(Collection[T])
 }
 
 // Map represents a collection of key-value pairs where each key is unique.
 type Map[K any, V any] interface {
-	// Get returns the value associated with the specified key and reports whether the key was found.
+	// Get returns the value associated with the specified key and reports
+	// whether the key was found.
 	Get(K) (V, bool)
 	// Size returns the number of key-value pairs in the map.
 	Size() int
 	// Empty returns true if the map contains no key-value pairs.
 	Empty() bool
-	// ContainsKey returns true if the map contains a mapping for the specified key.
+	// ContainsKey returns true if the map contains a mapping for the key.
 	ContainsKey(K) bool
 	// All returns an iterator over all key-value pairs in the map.
 	All() iter.Seq2[K, V]
@@ -194,9 +208,9 @@ type MutableMap[K any, V any] interface {
 // SequencedSet represents a set with a defined encounter order.
 type SequencedSet[T any] interface {
 	Set[T]
-	// First returns the first element in the set. Panics if empty.
+	// First returns the first element in the set. It panics if empty.
 	First() T
-	// Last returns the last element in the set. Panics if empty.
+	// Last returns the last element in the set. It panics if empty.
 	Last() T
 	// Backward returns an iterator over the elements in reverse order.
 	Backward() iter.Seq[T]
@@ -206,9 +220,11 @@ type SequencedSet[T any] interface {
 type MutableSequencedSet[T any] interface {
 	SequencedSet[T]
 	MutableSet[T]
-	// PollFirst removes and returns the first element in the set. Panics if empty.
+	// PollFirst removes and returns the first element in the set. It panics if
+	// the set is empty.
 	PollFirst() T
-	// PollLast removes and returns the last element in the set. Panics if empty.
+	// PollLast removes and returns the last element in the set. It panics if
+	// the set is empty.
 	PollLast() T
 	// AddFirst inserts the specified element at the front of the set.
 	AddFirst(T)
@@ -219,9 +235,9 @@ type MutableSequencedSet[T any] interface {
 // SequencedMap represents a map with a defined encounter order.
 type SequencedMap[K any, V any] interface {
 	Map[K, V]
-	// First returns the first key-value pair in the map. Panics if empty.
+	// First returns the first key-value pair in the map. It panics if empty.
 	First() (K, V)
-	// Last returns the last key-value pair in the map. Panics if empty.
+	// Last returns the last key-value pair in the map. It panics if empty.
 	Last() (K, V)
 	// Backward returns an iterator over the key-value pairs in reverse order.
 	Backward() iter.Seq2[K, V]
@@ -235,9 +251,11 @@ type SequencedMap[K any, V any] interface {
 type MutableSequencedMap[K any, V any] interface {
 	SequencedMap[K, V]
 	MutableMap[K, V]
-	// PollFirst removes and returns the first key-value pair in the map. Panics if empty.
+	// PollFirst removes and returns the first key-value pair in the map. It
+	// panics if the map is empty.
 	PollFirst() (K, V)
-	// PollLast removes and returns the last key-value pair in the map. Panics if empty.
+	// PollLast removes and returns the last key-value pair in the map. It
+	// panics if the map is empty.
 	PollLast() (K, V)
 	// PutFirst inserts the specified key-value pair at the front of the map.
 	PutFirst(K, V)
@@ -252,7 +270,8 @@ type SortedSet[T any] interface {
 	From(from T) iter.Seq[T]
 	// To returns an iterator over the elements strictly less than to.
 	To(to T) iter.Seq[T]
-	// Between returns an iterator over the elements in the half-open interval [from, to).
+	// Between returns an iterator over the elements in the half-open interval
+	// [from, to).
 	Between(from, to T) iter.Seq[T]
 }
 
@@ -260,20 +279,24 @@ type SortedSet[T any] interface {
 type MutableSortedSet[T any] interface {
 	SortedSet[T]
 	MutableSet[T]
-	// PollFirst removes and returns the first element in the set. Panics if empty.
+	// PollFirst removes and returns the first element in the set. It panics if
+	// the set is empty.
 	PollFirst() T
-	// PollLast removes and returns the last element in the set. Panics if empty.
+	// PollLast removes and returns the last element in the set. It panics if
+	// the set is empty.
 	PollLast() T
 }
 
-// SortedMap represents a map that maintains its entries in ascending order of keys.
+// SortedMap represents a map that maintains its entries in ascending key order.
 type SortedMap[K any, V any] interface {
 	SequencedMap[K, V]
-	// From returns an iterator over the entries whose keys are greater than or equal to from.
+	// From returns an iterator over entries with keys greater than or equal to
+	// from.
 	From(from K) iter.Seq2[K, V]
-	// To returns an iterator over the entries whose keys are strictly less than to.
+	// To returns an iterator over entries with keys strictly less than to.
 	To(to K) iter.Seq2[K, V]
-	// Between returns an iterator over the entries whose keys fall in the half-open interval [from, to).
+	// Between returns an iterator over entries whose keys fall in the
+	// half-open interval [from, to).
 	Between(from, to K) iter.Seq2[K, V]
 }
 
@@ -281,22 +304,28 @@ type SortedMap[K any, V any] interface {
 type MutableSortedMap[K any, V any] interface {
 	SortedMap[K, V]
 	MutableMap[K, V]
-	// PollFirst removes and returns the first key-value pair in the map. Panics if empty.
+	// PollFirst removes and returns the first key-value pair in the map. It
+	// panics if the map is empty.
 	PollFirst() (K, V)
-	// PollLast removes and returns the last key-value pair in the map. Panics if empty.
+	// PollLast removes and returns the last key-value pair in the map. It
+	// panics if the map is empty.
 	PollLast() (K, V)
 }
 
-// NavigableSet represents a sorted set with navigation methods for finding closest matches.
+// NavigableSet represents a sorted set with proximity search methods.
 type NavigableSet[T any] interface {
 	SortedSet[T]
-	// Lower returns the greatest element strictly less than the given element and reports whether one exists.
+	// Lower returns the greatest element strictly less than the given element
+	// and reports whether one exists.
 	Lower(T) (T, bool)
-	// Floor returns the greatest element less than or equal to the given element and reports whether one exists.
+	// Floor returns the greatest element less than or equal to the given
+	// element and reports whether one exists.
 	Floor(T) (T, bool)
-	// Ceiling returns the least element greater than or equal to the given element and reports whether one exists.
+	// Ceiling returns the least element greater than or equal to the given
+	// element and reports whether one exists.
 	Ceiling(T) (T, bool)
-	// Higher returns the least element strictly greater than the given element and reports whether one exists.
+	// Higher returns the least element strictly greater than the given element
+	// and reports whether one exists.
 	Higher(T) (T, bool)
 }
 
@@ -306,16 +335,20 @@ type MutableNavigableSet[T any] interface {
 	MutableSortedSet[T]
 }
 
-// NavigableMap represents a sorted map with navigation methods for finding closest key matches.
+// NavigableMap represents a sorted map with proximity key search methods.
 type NavigableMap[K any, V any] interface {
 	SortedMap[K, V]
-	// Lower returns the entry for the greatest key strictly less than the given key and reports whether one exists.
+	// Lower returns the entry for the greatest key strictly less than the
+	// given key and reports whether one exists.
 	Lower(K) (K, V, bool)
-	// Floor returns the entry for the greatest key less than or equal to the given key and reports whether one exists.
+	// Floor returns the entry for the greatest key less than or equal to the
+	// given key and reports whether one exists.
 	Floor(K) (K, V, bool)
-	// Ceiling returns the entry for the least key greater than or equal to the given key and reports whether one exists.
+	// Ceiling returns the entry for the least key greater than or equal to the
+	// given key and reports whether one exists.
 	Ceiling(K) (K, V, bool)
-	// Higher returns the entry for the least key strictly greater than the given key and reports whether one exists.
+	// Higher returns the entry for the least key strictly greater than the
+	// given key and reports whether one exists.
 	Higher(K) (K, V, bool)
 }
 

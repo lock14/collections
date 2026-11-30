@@ -204,8 +204,9 @@ func TestTreeMap_Properties(t *testing.T) {
 		}
 		beforeK, beforeV := proptest.CollectSeq2(m.All())
 
-		// Deleting absent keys may proactively borrow/merge internal nodes on
-		// descent; logical entries, stored key tags, and invariants must hold.
+		// Deleting absent keys may proactively borrow or merge internal nodes
+		// on descent; logical entries, stored key tags, and invariants must
+		// hold.
 		for range 15 {
 			probe := rapid.IntRange(-60, 60).Draw(t, "probe")
 			if !m.ContainsKey(taggedKey{id: probe}) {
@@ -319,7 +320,8 @@ func TestTreeMap_Complexity(t *testing.T) {
 		m.Put(i*2, i)
 	}
 
-	// Default degree t=32 has height <= 4 and <= 7 binary-search cmps/node.
+	// Default degree t=32 has height <= 4 and <= 7 binary-search comparisons
+	// per node.
 	*callsDef = 0
 	_, _ = m.Get(n - 2)
 	proptest.AssertMaxCalls(t, "Get_DefaultDegree_100k", *callsDef, 35)

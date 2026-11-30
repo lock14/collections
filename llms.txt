@@ -37,7 +37,7 @@ func main() {
 
 ## Public API surface
 
-The root package (`collections.go`) defines composable read-only and mutable interfaces:
+The root package (`collections.go`) and domain subpackages define composable read-only and mutable interfaces:
 
 - `Iterable[T]`: Provides `All() iter.Seq[T]`.
 - `Collection[T]` and `MutableCollection[T]`: Define `Size() int`, `Empty() bool`, `Add(T)`, `Remove() T`,
@@ -49,18 +49,37 @@ The root package (`collections.go`) defines composable read-only and mutable int
   `PeekFront`, and `PeekBack`.
 - `Set[T]` and `MutableSet[T]`: Unique element sets with `Contains`, `ContainsAll`, `RemoveElement`, `RemoveAll`, and
   `RetainAll`.
-- `SequencedSet[T]` and `MutableSequencedSet[T]`: Encounter-ordered sets with `First`, `Last`, and `Backward`. Mutable
-  sets add `PollFirst`, `PollLast`, `AddFirst`, and `AddLast`.
+- `SequencedSet[T]` and `MutableSequencedSet[T]`: Encounter-ordered sets with `First`, `Last`, `Backward`, `PollFirst`,
+  `PollLast`, `AddFirst`, and `AddLast`.
 - `SortedSet[T]` and `MutableSortedSet[T]`: Ascending-order sets with half-open `[from, to)` iterators `From`, `To`,
-  `Between`, plus `PollFirst` and `PollLast`.
+  and `Between`, plus `PollFirst` and `PollLast`.
 - `NavigableSet[T]` and `MutableNavigableSet[T]`: Proximity queries `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps with `Get`, `Put`, `Remove`, and `ContainsKey`. Iterators include
-  `All`, `Keys`, and `Values`.
+- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps with `Get`, `Size`, `Empty`, `ContainsKey`, `Put`, `Remove`, and
+  `Clear`, plus iterators `All`, `Keys`, and `Values`.
 - `SequencedMap[K, V]` and `MutableSequencedMap[K, V]`: Encounter-ordered maps with `First`, `Last`, `PollFirst`,
-  `PollLast`, `PutFirst`, and `PutLast`. Reverse iterators include `Backward`, `BackwardKeys`, and `BackwardValues`.
+  `PollLast`, `PutFirst`, `PutLast`, `Backward`, `BackwardKeys`, and `BackwardValues`.
 - `SortedMap[K, V]` and `MutableSortedMap[K, V]`: Ascending-key maps with `From`, `To`, `Between`, `PollFirst`, and
   `PollLast`.
 - `NavigableMap[K, V]` and `MutableNavigableMap[K, V]`: Proximity lookups `Lower`, `Floor`, `Ceiling`, and `Higher`.
+- `trie.Map[K, V]` and `trie.Set[K]`: Prefix collections adding `HasPrefix`, `KeysWithPrefix`, `ValuesWithPrefix`,
+  `EntriesWithPrefix`, `ElementsWithPrefix`, `RemovePrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `PrefixesOf`.
+- `bitset.BitSet`: Word-aligned non-negative integer `MutableNavigableSet[int]` adding `SetBit`, `ClearBit`, `GetBit`,
+  `Flip`, `FlipRange`, `Length`, `Capacity`, `SetBits`, `ToBytes`, and `FromBytes`.
+- `graph.Graph[V]` and `labeledgraph.LabeledGraph[V, L]`: Directed and undirected graphs providing `AddVertex`,
+  `RemoveVertex`, `AddEdge`, `RemoveEdge`, `SetLabel`, `Label`, `Clear`, `ContainsVertex`, `ContainsEdge`, `Directed`,
+  `Order`, `Size`, `Degree`, `InDegree`, `OutDegree`, `Clone`, `Equal`, `Vertices`, `Neighbors`, `Successors`,
+  `Predecessors`, `Edges`, `IncidentEdges`, `InIncidentEdges`, and `OutIncidentEdges`.
+
+## Functional options and test environment
+
+- Constructor options: `WithCapacity(n)` (`arraydeque`, `arraylist`, `bitset`, `graph`, `hashmap`, `hashset`, `heap`,
+  `labeledgraph`, `linkedhashmap`, `linkedhashset`), `WithComparator(cmp)` (`heap`, `treemap`, `treeset`),
+  `WithDegree(t)` (`treemap`, `treeset`), `WithInsertionOrder()` and `WithAccessOrder()` (`linkedhashmap`,
+  `linkedhashset`), `WithMaxElements(n)` (`linkedhashmap`, `linkedhashset`), and `WithDirected()` (`graph`,
+  `labeledgraph`).
+- Test flags and environment variables: `go test` suites accept `-rapid.checks`, `-rapid.steps`, `-rapid.shrinktime`,
+  and `-rapid.seed` for `Test*_Properties`, plus `RUN_EMPIRICAL_COMPLEXITY=1` to enable `Test*_EmpiricalComplexity`
+  Big-O curve-fitting suites.
 
 ## Architecture and modular packages
 
@@ -74,12 +93,13 @@ The root package (`collections.go`) defines composable read-only and mutable int
 - `graph`: Unlabeled directed and undirected `Graph[V]` (`New`, `Option`, `WithDirected`, `WithCapacity`).
 - `hashmap`: Generic wrapper `HashMap[K, V]` around Go's built-in map (`New`, `Wrap`, `Option`, `WithCapacity`).
 - `hashset`: Hash-backed unique element `HashSet[T]` (`New`, `Option`, `WithCapacity`).
-- `heap`: Binary priority `Heap[T]` constructed via `New`, `NewOrdered`, `Min`, or `Max`. Accepts `Option`,
-  `WithCapacity`, and `WithComparator`.
+- `heap`: Binary priority `Heap[T]` (`New`, `NewOrdered`, `Min`, `Max`, `Option`, `WithCapacity`, `WithComparator`,
+  `DefaultCapacity`).
 - `labeledgraph`: Edge-labeled directed and undirected `LabeledGraph[V, L]` (`New`, `Option`, `WithDirected`,
   `WithCapacity`).
 - `linkedhashmap`: Hash map `LinkedHashMap[K, V]` supporting insertion or access order and bounded eviction (`New`,
-  `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
+  `Option`, `KeyOrder`, `InsertionOrder`, `AccessOrder`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`,
+  `WithMaxElements`).
 - `linkedhashset`: Hash set `LinkedHashSet[T]` supporting insertion or access order and bounded eviction (`New`,
   `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedlist`: Doubly linked `LinkedList[T]` implementing `MutableList` and `MutableDeque` (`New`).

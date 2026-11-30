@@ -10,7 +10,8 @@
 //
 // # Complexity
 //
-// Let w = maxBit/64 + 1 be the number of active 64-bit words:
+// Let n be s.Size() and w = maxBit/64 + 1 be the number of active 64-bit
+// words:
 //
 //   - SetBit, Add: O(1) within capacity; O(bit/64) when growing capacity
 //   - ClearBit, RemoveElement: O(1), or O(w) when clearing the highest set bit
@@ -19,7 +20,8 @@
 //     RemoveAll, or RetainAll
 //   - First, PollFirst, PollLast, Lower, Floor, Ceiling, Higher: O(w) worst
 //     case
-//   - FlipRange, Clear, All, Backward: O(w)
+//   - FlipRange, Clear, ToBytes: O(w)
+//   - SetBits, All, Backward, From, To, Between, String: O(w + n)
 //   - Flip: O(Capacity/64)
 //   - RemoveAll, RetainAll, ContainsAll: O(w) when given a *BitSet; O(m) or
 //     O(w + n) for general collections of size m
@@ -79,16 +81,18 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// BitSet represents a dynamically growing vector of bits implementing MutableNavigableSet[int].
+// BitSet represents a dynamically growing vector of bits implementing
+// collections.MutableNavigableSet[int].
 type BitSet struct {
 	bits         []uint64
 	maxWordInUse int
 	size         int
 }
 
-// New creates a BitSet whose initial capacity is large enough to represent bits
-// with indices in the range [0, capacity) without resizing. If no options are provided,
-// DefaultCapacity is used. All bits are initially false. Panics if capacity is negative.
+// New creates a BitSet whose initial capacity can represent bits with indices
+// in the range [0, capacity) without resizing. If no options are provided,
+// DefaultCapacity is used. All bits are initially false. It panics if capacity
+// is negative.
 func New(opts ...Option) *BitSet {
 	cfg := defaultConfig()
 	for _, option := range opts {
@@ -104,7 +108,8 @@ func New(opts ...Option) *BitSet {
 	}
 }
 
-// FromBytes creates a new BitSet containing all set bits from data interpreted in little-endian byte order.
+// FromBytes creates a new BitSet containing all set bits from data interpreted
+// in little-endian byte order.
 func FromBytes(data []byte) *BitSet {
 	s := New(WithCapacity(len(data) * 8))
 	k := 0
@@ -122,7 +127,7 @@ func FromBytes(data []byte) *BitSet {
 }
 
 // SetBit sets the bit at the specified non-negative index to true.
-// Panics if bit is negative.
+// It panics if bit is negative.
 func (s *BitSet) SetBit(bit int) {
 	index, shift := convert(bit)
 	s.ensureSize(index)
@@ -138,7 +143,7 @@ func (s *BitSet) SetBit(bit int) {
 }
 
 // ClearBit sets the bit at the specified non-negative index to false.
-// Panics if bit is negative.
+// It panics if bit is negative.
 func (s *BitSet) ClearBit(bit int) {
 	index, shift := convert(bit)
 	if index >= s.maxWordInUse {
@@ -158,7 +163,8 @@ func (s *BitSet) ClearBit(bit int) {
 	}
 }
 
-// Flip sets each bit in [0, s.Capacity()) to the complement of its current value.
+// Flip sets each bit in [0, s.Capacity()) to the complement of its current
+// value.
 func (s *BitSet) Flip() {
 	for i := 0; i < len(s.bits); i++ {
 		s.bits[i] = ^s.bits[i]
@@ -166,8 +172,9 @@ func (s *BitSet) Flip() {
 	s.invalidateSizeFrom(len(s.bits) - 1)
 }
 
-// FlipRange sets each bit in the half-open range [start, end) to the complement of its current value.
-// Panics if start is negative or if end < start.
+// FlipRange sets each bit in the half-open range [start, end) to the
+// complement of its current value. It panics if start is negative or if
+// end < start.
 func (s *BitSet) FlipRange(start, end int) {
 	ensureNonNegative(start)
 	if end < start {
@@ -195,13 +202,13 @@ func (s *BitSet) FlipRange(start, end int) {
 }
 
 // Add inserts the specified non-negative integer into the set.
-// Panics if t is negative.
+// It panics if t is negative.
 func (s *BitSet) Add(t int) {
 	s.SetBit(t)
 }
 
 // AddAll inserts all elements from the given sequence into the set.
-// Panics if any element is negative.
+// It panics if any element is negative.
 func (s *BitSet) AddAll(seq iter.Seq[int]) {
 	for v := range seq {
 		s.SetBit(v)
@@ -209,13 +216,13 @@ func (s *BitSet) AddAll(seq iter.Seq[int]) {
 }
 
 // Remove removes and returns the smallest set bit in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *BitSet) Remove() int {
 	return s.PollFirst()
 }
 
-// RemoveElement removes the specified non-negative integer from the set if present.
-// Panics if t is negative.
+// RemoveElement removes the specified non-negative integer from the set if
+// present. It panics if t is negative.
 func (s *BitSet) RemoveElement(t int) {
 	s.ClearBit(t)
 }
@@ -234,7 +241,8 @@ func (s *BitSet) RemoveAll(col collections.Collection[int]) {
 	}
 }
 
-// RetainAll retains only the elements in this set that are also contained in col.
+// RetainAll retains only the elements in this set that are also contained in
+// col.
 func (s *BitSet) RetainAll(col collections.Collection[int]) {
 	if other, ok := col.(*BitSet); ok {
 		for i := 0; i < s.maxWordInUse; i++ {
@@ -268,7 +276,7 @@ func (s *BitSet) RetainAll(col collections.Collection[int]) {
 }
 
 // PollFirst removes and returns the smallest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *BitSet) PollFirst() int {
 	if s.Empty() {
 		panic("bitset: PollFirst called on empty set")
@@ -279,7 +287,7 @@ func (s *BitSet) PollFirst() int {
 }
 
 // PollLast removes and returns the largest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *BitSet) PollLast() int {
 	if s.Empty() {
 		panic("bitset: PollLast called on empty set")
@@ -297,7 +305,7 @@ func (s *BitSet) Clear() {
 }
 
 // GetBit returns the value of the bit at the specified non-negative index.
-// Panics if bit is negative.
+// It panics if bit is negative.
 func (s *BitSet) GetBit(bit int) bool {
 	index, shift := convert(bit)
 	if index >= s.maxWordInUse {
@@ -306,8 +314,8 @@ func (s *BitSet) GetBit(bit int) bool {
 	return (s.bits[index]>>shift)&1 == 1
 }
 
-// Contains returns true if this set contains the specified non-negative integer.
-// Panics if t is negative.
+// Contains returns true if this set contains the specified non-negative
+// integer. It panics if t is negative.
 func (s *BitSet) Contains(t int) bool {
 	return s.GetBit(t)
 }
@@ -334,7 +342,8 @@ func (s *BitSet) ContainsAll(col collections.Collection[int]) bool {
 	return true
 }
 
-// Capacity returns the number of bits this BitSet can hold in its active word slice without growing.
+// Capacity returns the number of bits this BitSet can hold in its active word
+// slice without growing.
 func (s *BitSet) Capacity() int {
 	return len(s.bits) * wordSize
 }
@@ -347,8 +356,8 @@ func (s *BitSet) Size() int {
 	return s.size
 }
 
-// Length returns the logical length of the BitSet: the index of the highest set bit plus one,
-// or zero if the BitSet is empty.
+// Length returns the logical length of the BitSet: the index of the highest
+// set bit plus one, or zero if the BitSet is empty.
 func (s *BitSet) Length() int {
 	if s.maxWordInUse == 0 {
 		return 0
@@ -362,7 +371,7 @@ func (s *BitSet) Empty() bool {
 }
 
 // First returns the smallest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *BitSet) First() int {
 	if s.Empty() {
 		panic("bitset: First called on empty set")
@@ -375,7 +384,7 @@ func (s *BitSet) First() int {
 }
 
 // Last returns the largest element in the set.
-// Panics if the set is empty.
+// It panics if the set is empty.
 func (s *BitSet) Last() int {
 	if s.Empty() {
 		panic("bitset: Last called on empty set")
@@ -384,7 +393,8 @@ func (s *BitSet) Last() int {
 	return i*wordSize + (wordSize - 1 - bits.LeadingZeros64(s.bits[i]))
 }
 
-// Lower returns the greatest element strictly less than t, or (0, false) if no such element exists.
+// Lower returns the greatest element strictly less than t, or (0, false) if no
+// such element exists.
 func (s *BitSet) Lower(t int) (int, bool) {
 	if t <= 0 {
 		return 0, false
@@ -392,7 +402,8 @@ func (s *BitSet) Lower(t int) (int, bool) {
 	return s.Floor(t - 1)
 }
 
-// Floor returns the greatest element less than or equal to t, or (0, false) if no such element exists.
+// Floor returns the greatest element less than or equal to t, or (0, false) if
+// no such element exists.
 func (s *BitSet) Floor(t int) (int, bool) {
 	if t < 0 || s.Empty() {
 		return 0, false
@@ -415,7 +426,8 @@ func (s *BitSet) Floor(t int) (int, bool) {
 	return 0, false
 }
 
-// Ceiling returns the least element greater than or equal to t, or (0, false) if no such element exists.
+// Ceiling returns the least element greater than or equal to t, or (0, false)
+// if no such element exists.
 func (s *BitSet) Ceiling(t int) (int, bool) {
 	if s.Empty() {
 		return 0, false
@@ -440,7 +452,8 @@ func (s *BitSet) Ceiling(t int) (int, bool) {
 	return 0, false
 }
 
-// Higher returns the least element strictly greater than t, or (0, false) if no such element exists.
+// Higher returns the least element strictly greater than t, or (0, false) if
+// no such element exists.
 func (s *BitSet) Higher(t int) (int, bool) {
 	if t == math.MaxInt {
 		return 0, false
@@ -451,7 +464,8 @@ func (s *BitSet) Higher(t int) (int, bool) {
 	return s.Ceiling(t + 1)
 }
 
-// ToBytes returns a minimal little-endian byte slice representing all set bits in the BitSet.
+// ToBytes returns a minimal little-endian byte slice representing all set bits
+// in the BitSet.
 func (s *BitSet) ToBytes() []byte {
 	n := s.maxWordInUse
 	if n == 0 {
@@ -513,7 +527,8 @@ func (s *BitSet) Backward() iter.Seq[int] {
 	}
 }
 
-// From returns an iterator over all elements greater than or equal to from in ascending order.
+// From returns an iterator over all elements greater than or equal to from in
+// ascending order.
 func (s *BitSet) From(from int) iter.Seq[int] {
 	return func(yield func(int) bool) {
 		if from < 0 {
@@ -546,7 +561,8 @@ func (s *BitSet) From(from int) iter.Seq[int] {
 	}
 }
 
-// To returns an iterator over all elements strictly less than to in ascending order.
+// To returns an iterator over all elements strictly less than to in ascending
+// order.
 func (s *BitSet) To(to int) iter.Seq[int] {
 	return func(yield func(int) bool) {
 		if to <= 0 {
@@ -569,7 +585,8 @@ func (s *BitSet) To(to int) iter.Seq[int] {
 	}
 }
 
-// Between returns an iterator over all elements in the half-open range [from, to) in ascending order.
+// Between returns an iterator over all elements in the half-open range
+// [from, to) in ascending order.
 func (s *BitSet) Between(from, to int) iter.Seq[int] {
 	return func(yield func(int) bool) {
 		if from >= to || to <= 0 {
@@ -603,7 +620,8 @@ func (s *BitSet) Between(from, to int) iter.Seq[int] {
 	}
 }
 
-// String returns a string representation of the BitSet matching Go slice formatting.
+// String returns a string representation of the BitSet matching Go slice
+// formatting.
 func (s *BitSet) String() string {
 	if s.Empty() {
 		return "[]"

@@ -61,14 +61,15 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// SliceWrapper is a wrapper around the built-in slice that implements collections.MutableList and collections.MutableStack.
-// The zero value for SliceWrapper is an empty list ready to use.
+// SliceWrapper wraps a built-in slice to implement collections.MutableList and
+// collections.MutableStack. The zero value for SliceWrapper is an empty list
+// ready to use.
 type SliceWrapper[T any] struct {
 	slice []T
 }
 
-// New creates a new empty SliceWrapper with optional configuration.
-// Panics if a negative capacity is provided via WithCapacity.
+// New creates a new empty SliceWrapper with optional configuration. It panics
+// if a negative capacity is provided via WithCapacity.
 func New[T any](opts ...Option) *SliceWrapper[T] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -107,14 +108,14 @@ func (l *SliceWrapper[T]) AddAll(sequence iter.Seq[T]) {
 	}
 }
 
-// Set replaces the element at the specified index with the given item.
-// Panics if index is out of bounds (index < 0 || index >= Size()).
+// Set replaces the element at the specified index with the given item. It
+// panics if index is out of bounds (index < 0 || index >= Size()).
 func (l *SliceWrapper[T]) Set(index int, item T) {
 	l.slice[index] = item
 }
 
-// Remove removes and returns the last element from the list.
-// Panics if the list is empty.
+// Remove removes and returns the last element from the list. It panics if the
+// list is empty.
 func (l *SliceWrapper[T]) Remove() T {
 	if len(l.slice) == 0 {
 		panic("arraylist: cannot remove from an empty list")
@@ -127,8 +128,8 @@ func (l *SliceWrapper[T]) Remove() T {
 	return t
 }
 
-// Pop removes and returns the element at the top of the stack (end of the list).
-// Panics if the stack is empty.
+// Pop removes and returns the element at the top of the stack (end of the
+// list). It panics if the stack is empty.
 func (l *SliceWrapper[T]) Pop() T {
 	return l.Remove()
 }
@@ -139,14 +140,14 @@ func (l *SliceWrapper[T]) Clear() {
 	l.slice = l.slice[:0]
 }
 
-// Get returns the element at the specified index.
-// Panics if index is out of bounds (index < 0 || index >= Size()).
+// Get returns the element at the specified index. It panics if index is out of
+// bounds (index < 0 || index >= Size()).
 func (l *SliceWrapper[T]) Get(index int) T {
 	return l.slice[index]
 }
 
-// Peek returns the element at the top of the stack (end of the list) without removing it.
-// Panics if the stack is empty.
+// Peek returns the element at the top of the stack (end of the list) without
+// removing it. It panics if the stack is empty.
 func (l *SliceWrapper[T]) Peek() T {
 	if len(l.slice) == 0 {
 		panic("arraylist: cannot peek from an empty list")
@@ -169,7 +170,8 @@ func (l *SliceWrapper[T]) All() iter.Seq[T] {
 	return slices.Values(l.slice)
 }
 
-// String returns a string representation of the list matching Go slice formatting.
+// String returns a string representation of the list matching Go slice
+// formatting.
 func (l *SliceWrapper[T]) String() string {
 	if l.Empty() {
 		return "[]"

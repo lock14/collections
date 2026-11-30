@@ -49,17 +49,22 @@ func main() {
 Configurable collections accept functional options (`Option`) and expose standard Go 1.23 `iter` iterators for
 traversal:
 
-- **Preallocate capacity**: Pass `WithCapacity(n)` to `New` on slice-backed, map-backed, or graph collections (such as
-  `arraydeque.New`, `hashmap.New`, or `graph.New`) to avoid resize allocations.
-- **Configure custom ordering**: Use `NewOrdered` for `cmp.Ordered` types, or pass `WithComparator` to `New` on
-  `treemap`, `treeset`, and `heap` with helpers from `comparator`. `heap.Min` and `heap.Max` also accept `Option`
-  arguments.
-- **Query ranges and neighbors**: Call `From`, `To`, and `Between` for range iteration on `treemap.TreeMap`,
-  `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity lookups.
-- **Match prefixes**: Use `trie.NewMap`, `trie.NewSet`, `trie.NewSliceMap`, and `trie.NewSliceSet` for prefix lookups.
-  Supported operations include `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `ShortestPrefixOf`.
-- **Bound cache size**: Pass `WithAccessOrder()` and `WithMaxElements(n)` to `linkedhashmap.New` or `linkedhashset.New`
-  to evict least recently used entries automatically.
+- **Preallocate capacity or wrap existing storage**: Pass `WithCapacity(n)` to `New` on slice-backed, map-backed, or
+  graph collections (such as `arraydeque.New`, `hashmap.New`, or `graph.New`) to avoid resize allocations, or call
+  `arraylist.Wrap` and `hashmap.Wrap` to adapt existing Go slices and maps without copying.
+- **Configure ordering and B-tree degree**: Use `NewOrdered` for `cmp.Ordered` types, or pass `WithComparator` to `New`
+  on `treemap`, `treeset`, and `heap` with helpers from `comparator` (`heap.Min` and `heap.Max` also accept `Option`
+  values). Tune B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
+- **Query ranges, neighbors, and bitsets**: Call `From`, `To`, and `Between` for half-open range iteration on
+  `treemap.TreeMap`, `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity
+  lookups, and serialize integer bitsets with `bitset.FromBytes` and `BitSet.ToBytes`.
+- **Match string and slice prefixes**: Construct tries with `trie.NewMap` and `trie.NewSet` for strings or
+  `trie.NewSliceMap` and `trie.NewSliceSet` for comparable slices. Query stored prefixes using `HasPrefix`,
+  `KeysWithPrefix`, `LongestPrefixOf`, and `ShortestPrefixOf`.
+- **Model undirected and directed graphs**: Build undirected graphs by default with `graph.New` and `labeledgraph.New`,
+  or pass `WithDirected()` to create directed graphs.
+- **Preserve order and bound cache size**: `linkedhashmap.New` and `linkedhashset.New` default to `WithInsertionOrder()`.
+  Combine `WithAccessOrder()` with `WithMaxElements(n)` to evict least recently used entries automatically.
 
 ## Package reference
 
@@ -71,7 +76,7 @@ Concrete implementations live in dedicated subpackages:
 | :--- | :--- | :--- | :--- |
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Queue and deque | `ArrayDeque[T]` | Double-ended queue backed by a dynamic ring buffer |
 | [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List and stack | `SliceWrapper[T]` | Slice-backed list and stack wrapper (`New` and `Wrap`) |
-| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` |
+| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` (`New` and `FromBytes`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
 | [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Graph[V]` | Directed and undirected graphs without edge labels (`WithDirected`) |
 | [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |

@@ -38,14 +38,16 @@ func init() {
 	}
 }
 
-// testSliceCollection is a minimal collections.Collection[int] (non-Set) for testing generic fallbacks.
+// testSliceCollection is a minimal collections.Collection[int] (non-Set) for
+// testing generic fallbacks.
 type testSliceCollection []int
 
 func (c testSliceCollection) All() iter.Seq[int] { return slices.Values(c) }
 func (c testSliceCollection) Size() int          { return len(c) }
 func (c testSliceCollection) Empty() bool        { return len(c) == 0 }
 
-// testIntSet is a minimal collections.Set[int] (non-*BitSet) for testing Set-specialized fallbacks.
+// testIntSet is a minimal collections.Set[int] (non-*BitSet) for testing
+// Set-specialized fallbacks.
 type testIntSet map[int]struct{}
 
 func newTestIntSet(vals ...int) testIntSet {
@@ -261,7 +263,7 @@ func TestBitOperations(t *testing.T) {
 				if s.GetBit(10) || s.Length() != 6 || s.Size() != 1 {
 					t.Errorf("unexpected state after ClearBit(10)")
 				}
-				// Clear unset bit & out-of-range bit are no-ops
+				// Clearing an unset bit and an out-of-range bit are no-ops.
 				s.ClearBit(3)
 				s.ClearBit(1000)
 				if !s.GetBit(5) || s.Capacity() != 64 {
@@ -321,7 +323,8 @@ func TestFlipAndFlipRange(t *testing.T) {
 					t.Errorf("expected 64 set bits after Flip()")
 				}
 				s.Flip()
-				// Regression test for Bug #1: Empty/First/Last/Remove/Higher(-1) after Flip clears all bits
+				// Regression test for Bug #1: Empty, First, Last, Remove, and
+				// Higher(-1) after Flip clears all bits.
 				if !s.Empty() {
 					t.Fatalf("expected Empty()=true after second Flip()")
 				}
@@ -351,7 +354,8 @@ func TestFlipAndFlipRange(t *testing.T) {
 			name: "flip_range_zero_capacity_noop_and_growth",
 			opts: []Option{WithCapacity(0)},
 			check: func(t *testing.T, s *BitSet) {
-				// Regression test for Bug #2: FlipRange(0, 0) on capacity 0 must not panic
+				// Regression test for Bug #2: FlipRange(0, 0) on capacity 0
+				// must not panic.
 				s.FlipRange(0, 0)
 				if !s.Empty() || s.Capacity() != 0 {
 					t.Errorf("expected noop for FlipRange(0,0) on cap 0")
@@ -366,7 +370,8 @@ func TestFlipAndFlipRange(t *testing.T) {
 			name: "flip_range_at_exact_capacity_boundary_is_noop",
 			opts: []Option{WithCapacity(64)},
 			check: func(t *testing.T, s *BitSet) {
-				// Regression test for Bug #2: FlipRange(64, 64) on capacity 64 must not panic
+				// Regression test for Bug #2: FlipRange(64, 64) on capacity 64
+				// must not panic.
 				s.FlipRange(64, 64)
 				if !s.Empty() || s.Capacity() != 64 {
 					t.Errorf("expected noop at capacity boundary")
@@ -377,7 +382,8 @@ func TestFlipAndFlipRange(t *testing.T) {
 			name: "flip_range_exact_word_multiple_does_not_overallocate_words",
 			opts: []Option{WithCapacity(64)},
 			check: func(t *testing.T, s *BitSet) {
-				// Regression test for Bug #2: FlipRange(0, 128) needs 2 words (128 bits), not 3 (192 bits)
+				// Regression test for Bug #2: FlipRange(0, 128) needs 2 words
+				// (128 bits), not 3 (192 bits).
 				s.FlipRange(0, 128)
 				if got := s.Capacity(); got != 128 {
 					t.Errorf("Capacity() = %d, want 128", got)
@@ -402,7 +408,7 @@ func TestFlipAndFlipRange(t *testing.T) {
 				if got := slices.Collect(s.SetBits()); !slices.Equal(got, []int{2, 3, 4}) {
 					t.Errorf("got %v, want [2 3 4]", got)
 				}
-				// Flip same range back to empty -> test Bug #1 invariant
+				// Flip same range back to empty to test the Bug #1 invariant.
 				s.FlipRange(2, 5)
 				if !s.Empty() || s.Size() != 0 {
 					t.Errorf("expected empty after unflipping [2, 5)")
@@ -466,7 +472,8 @@ func TestMutableSetOperations(t *testing.T) {
 		{
 			name: "remove_all_bitset_set_and_generic_collection",
 			check: func(t *testing.T) {
-				// BitSet fast path clearing all bits -> Empty() must be true (Bug #1 regression)
+				// When the BitSet fast path clears all bits, Empty() must be
+				// true (Bug #1 regression).
 				s := New()
 				s.AddAll(slices.Values([]int{1, 2, 3}))
 				other := New()
@@ -503,7 +510,8 @@ func TestMutableSetOperations(t *testing.T) {
 		{
 			name: "retain_all_bitset_set_and_generic_collection",
 			check: func(t *testing.T) {
-				// Disjoint RetainAll(*BitSet) -> Empty() must be true (Bug #1 regression)
+				// After a disjoint RetainAll(*BitSet), Empty() must be true
+				// (Bug #1 regression).
 				s := New()
 				s.AddAll(slices.Values([]int{1, 2, 100}))
 				other := New()
@@ -561,7 +569,8 @@ func TestMutableSetOperations(t *testing.T) {
 					t.Errorf("expected ContainsAll(wider)=false")
 				}
 
-				// Defensive check when other has artificially inflated maxWordInUse with zero upper words
+				// Defensive check when other has an artificially inflated
+				// maxWordInUse with zero upper words.
 				padded := New()
 				padded.Add(2)
 				padded.ensureSize(4)
@@ -690,7 +699,8 @@ func TestSequencedAndNavigable(t *testing.T) {
 					{"Higher(63)", s.Higher, 63, 64, true},
 					{"Higher(127)", s.Higher, 127, 195, true},
 					{"Higher(195)", s.Higher, 195, 0, false},
-					// Regression test for Bug #2: Higher(math.MaxInt) must not overflow to MinInt and panic
+					// Regression test for Bug #2: Higher(math.MaxInt) must
+					// not overflow to MinInt and panic.
 					{"Higher(MaxInt)", s.Higher, math.MaxInt, 0, false},
 				}
 

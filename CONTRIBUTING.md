@@ -22,13 +22,15 @@ Every package in this repository follows consistent design invariants:
 
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and minimize iterator allocations in loops.
+  leaking resources, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`) without `defer`
+  allocations inside iterator closures.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching Go's built-in slice and map
   philosophy. Never add internal mutexes or sync primitives to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
   allocations (`0 B/op` and `0 allocs/op` in benchmarks).
-- **Predictable memory and growth**: Keep growth policies amortized O(1), such as geometric resizing, and expose explicit
-  capacity configuration through `Option` and `WithCapacity`.
+- **Predictable memory and growth**: Keep growth policies amortized O(1), such as geometric resizing, and expose
+  capacity configuration through `Option` and `WithCapacity`. Scope `Clear` and word scans to active elements rather
+  than unused capacity.
 - **String representations**: Match Go's built-in `fmt.Stringer` output formats. Format `Collection[T]` as `[e1 e2 e3]`
   (`[]` when empty), `Map[K, V]` as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
   `digraph[...]`.
@@ -53,7 +55,7 @@ Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `tre
 1. `<pkg>.go`: Primary implementation with type declarations, compile-time assertions, options, constructors, and
    exported or unexported methods.
 2. `<pkg>_test.go`: Table-driven unit tests verifying correctness, edge cases, and bounds checks (`package <pkg>`).
-3. `prop_test.go`: White-box property-based and stateful model tests using `pgregory.net/rapid` and
+3. `prop_test.go`: White-box property-based, stateful model, and complexity tests using `pgregory.net/rapid` and
    `internal/proptest` (`package <pkg>`).
 4. `bench_test.go`: Black-box performance benchmarks measuring throughput and zero-allocation invariants against the
    public API (`package <pkg>_test`).
@@ -62,8 +64,8 @@ Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `tre
 
 Multi-file packages (`treemap` with `btree.go` and `trie` with `string.go` and `slice.go`) keep entry points,
 interfaces, and constructors in `<pkg>.go`, use symmetric variant filenames (`string_test.go` and `slice_test.go`), and
-share a single `prop_test.go`. Shared property-testing contract suites live in `internal/proptest` and are imported only
-by `*_test.go` files so all public packages keep zero external runtime dependencies.
+share a single `prop_test.go`. Only `*_test.go` files import `internal/proptest` and `pgregory.net/rapid` so all public
+packages keep zero external runtime dependencies.
 
 ## Development setup and workflow
 
@@ -71,7 +73,8 @@ Install the prerequisites before running local checks:
 
 - Go 1.23 or later
 - Git
-- Optional linters and analysis tools: `golangci-lint`, `revive`, `staticcheck`, `govulncheck`, and `benchdiff`
+- Optional linters and benchmark tools: `golangci-lint`, `revive`, `staticcheck`, `govulncheck`, `benchstat`, and
+  `benchdiff`
 
 ### Clone and test
 
@@ -85,7 +88,7 @@ cd collections
 # Verify dependencies
 go mod verify
 
-# Run all unit tests with race detection
+# Run all unit, property, and deterministic complexity tests with race detection
 go test -race ./...
 
 # Run all benchmarks
@@ -101,23 +104,25 @@ Write unit tests using the table-driven pattern:
 - Rebind `tc := tc` and call `t.Run(tc.name, func(t *testing.T) { ... })`.
 - Call `t.Parallel()` where appropriate using independent collection instances.
 
-### Property-based testing
+### Property-based and complexity testing
 
-Write property-based and stateful model tests in `prop_test.go` (`package <pkg>`) using `pgregory.net/rapid` and the
-shared suites in `internal/proptest`:
+Write property-based, stateful model, and complexity tests in `prop_test.go` (`package <pkg>`) using
+`pgregory.net/rapid` and `internal/proptest`:
 
 - Reuse the matching `internal/proptest` contract suite (`MutableList`, `MutableDeque`, `MutableSet`,
   `MutableNavigableMap`, and peers) and attach a `CheckInternal` callback to verify private structural invariants after
   every mutation.
-- Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification.
-- Keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
-- Run extended stress checks locally or replay a counterexample seed reported by the nightly workflow:
+- Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification, and
+  keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
+- Pass `-rapid.checks`, `-rapid.steps`, and `-rapid.shrinktime` to run extended stress checks locally, or pass
+  `-rapid.seed` to replay a counterexample reported by the nightly workflow:
 
 ```bash
 # Run extended checks and deeper state-machine trajectories on a package
-go test -race -shuffle=on -count=1 -run '_Properties' ./treemap -rapid.checks=50000 -rapid.steps=100 -rapid.shrinktime=2m
+go test -race -shuffle=on -count=1 -run '_Properties' ./treemap \
+  -rapid.checks=50000 -rapid.steps=100 -rapid.shrinktime=2m
 
-# Replay a specific failing seed or failfile on a single package
+# Replay a specific failing seed on a single package
 go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 ```
 
@@ -125,19 +130,21 @@ go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 
 Follow these rules when adding or modifying benchmarks:
 
-- Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) named `func Benchmark<Type>_<Method>(b *testing.B)`.
-- Call `b.ReportAllocs()` in every benchmark function.
-- Isolate setup code with `b.ResetTimer()`.
-- Verify that read-path benchmarks report `0 B/op` and `0 allocs/op`.
-- Compare local performance against `main` with `benchdiff`:
+- Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) using the `Benchmark<Type>_<Method>` naming
+  convention.
+- Call `b.ReportAllocs()` in every benchmark function, isolate setup with `b.ResetTimer()`, and batch `b.StopTimer()`
+  and `b.StartTimer()` outside fast inner loops.
+- Verify that read-path benchmarks report `0 B/op` and `0 allocs/op`, and compare local throughput against `main` with
+  `benchstat` and `benchdiff`:
 
 ```bash
+go install golang.org/x/perf/cmd/benchstat@latest
 go install filippo.io/mostly-harmless/benchdiff@latest
 benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=6 ./...
 ```
 
-- Verify deterministic operation and allocation bounds, or run multi-scale empirical Big-O curve fits across all
-  packages:
+- Run deterministic operation and allocation ceiling checks (`Test*_Complexity`) or enable `RUN_EMPIRICAL_COMPLEXITY=1`
+  to fit multi-scale Big-O curves (`Test*_EmpiricalComplexity`):
 
 ```bash
 # Run deterministic comparator, active-word, and allocation ceiling checks
@@ -157,30 +164,34 @@ Write consumer examples in `example_test.go` (`package <pkg>_test`) following th
   and `trie` slice variants) with Go's `// Unordered output:` rather than collecting and sorting slices.
 - Keep helper structs local to each `Example*` function body so `pkg.go.dev` renders self-contained snippets.
 
-## Verification checklist
+## Verification checklist and reference
 
 Run every verification command locally and confirm zero errors or warnings before opening a pull request:
 
 ```bash
-# 1. Format code
 gofmt -s -w .
-
-# 2. Verify module hygiene
-go mod tidy
-git diff --exit-code go.mod go.sum
-
-# 3. Run static analysis
+go mod tidy && git diff --exit-code go.mod go.sum
 go vet ./...
 revive -config revive.toml -formatter friendly ./...
 staticcheck ./...
 golangci-lint run ./...
-
-# 4. Scan for vulnerabilities
 govulncheck ./...
-
-# 5. Run unit tests with race detection
 go test -race ./...
 ```
+
+| Command, flag, or variable | Surface or scope | Behavior |
+| :--- | :--- | :--- |
+| `gofmt -s -w .` | All `*.go` files | Formats and simplifies Go source files |
+| `go mod tidy` | `go.mod`, `go.sum` | Prunes unused module entries and verifies dependency sums |
+| `go test -race ./...` | Unit, property, and complexity suites | Runs deterministic tests and 100-check `rapid` properties under the race detector |
+| `-rapid.checks=<n>` | `Test*_Properties` | Overrides the number of generated `rapid` trials per property (default `100`) |
+| `-rapid.steps=<n>` | `Test*_Properties` | Sets the average number of `t.Repeat` state-machine transitions (default `30`) |
+| `-rapid.shrinktime=<d>` | `Test*_Properties` | Caps time spent minimizing a failing counterexample (default `30s`) |
+| `-rapid.seed=<uint>` | `Test*_Properties` | Replays a specific deterministic pseudorandom seed |
+| `RUN_EMPIRICAL_COMPLEXITY=1` | `Test*_EmpiricalComplexity` | Enables multi-scale Big-O curve-fitting tests across `N = 256..65536` |
+| `benchdiff -base-ref origin/main` | `bench_test.go` | Compares benchmark latency and allocations against `origin/main` via `benchstat` |
+| `revive`, `staticcheck`, `go vet` | All packages | Enforces exported doc comments, naming conventions, and static correctness |
+| `govulncheck ./...` | Module call graph | Scans reachable symbols for known Go vulnerabilities |
 
 ## Pull request guidelines
 
@@ -188,9 +199,11 @@ Follow these steps when preparing a pull request:
 
 1. **Branch naming**: Use descriptive branch names such as `feat/new-collection`, `fix/bounds-check`, or
    `perf/hash-distribution`.
-2. **Commit messages**: Write concise Conventional Commit subjects such as `feat: add LinkedHashSet` or
-   `fix: correct deque wrap-around index`.
-3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a clear
-   summary, architecture checks, and verification results.
+2. **Commit messages**: Write capitalized imperative commit subjects up to 50 characters without trailing periods or
+   Conventional Commit prefixes, separated by a blank line from a 72-column body explaining the motivation for the
+   change.
+3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a concise
+   opening summary and atomic list items. When a summary group spans multiple packages or distinct behaviors, use a
+   `- **Group**:` category stem and place each item on its own indented sub-bullet.
 4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt` in the
    same pull request whenever APIs or behaviors change.

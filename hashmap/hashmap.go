@@ -2,7 +2,7 @@
 //
 // [HashMap] implements [collections.MutableMap] and [fmt.Stringer]. Choose
 // hashmap for average O(1) lookups and updates when iteration order does not
-// matter. For insertion or least-recently-used ordering, use package
+// matter. For insertion or least recently used ordering, use package
 // linkedhashmap; for sorted keys and range queries, use package treemap.
 //
 // # Complexity
@@ -48,21 +48,21 @@ type config struct {
 // Option configures a HashMap.
 type Option func(*config)
 
-// WithCapacity configures the initial capacity hint of the HashMap.
-// Panics in New if capacity is negative.
+// WithCapacity configures the initial capacity hint of the HashMap. New panics
+// if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		c.capacity = capacity
 	}
 }
 
-// HashMap is a wrapper around Go's built-in map that implements collections.MutableMap.
+// HashMap wraps Go's built-in map to implement collections.MutableMap.
 type HashMap[K comparable, V any] struct {
 	m map[K]V
 }
 
-// New creates an empty HashMap configured with the given options.
-// Panics if configured with a negative capacity.
+// New creates an empty HashMap configured with the given options. It panics if
+// configured with a negative capacity.
 func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -76,9 +76,9 @@ func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 	}
 }
 
-// Wrap wraps an existing built-in map without copying its entries.
-// Mutations through the returned HashMap directly modify raw, and vice versa.
-// If raw is nil, a new empty map is allocated so that subsequent writes do not panic.
+// Wrap wraps an existing built-in map without copying its entries. Mutations
+// through the returned HashMap directly modify raw, and vice versa. If raw is
+// nil, a new empty map is allocated so that subsequent writes do not panic.
 func Wrap[K comparable, V any](raw map[K]V) *HashMap[K, V] {
 	if raw == nil {
 		raw = make(map[K]V)
@@ -103,7 +103,8 @@ func (m *HashMap[K, V]) Clear() {
 	m.m = make(map[K]V)
 }
 
-// Get returns the value associated with the specified key, and a boolean indicating if it was found.
+// Get returns the value associated with the specified key and a boolean
+// indicating whether it was found.
 func (m *HashMap[K, V]) Get(key K) (V, bool) {
 	v, ok := m.m[key]
 	return v, ok
@@ -140,7 +141,8 @@ func (m *HashMap[K, V]) Values() iter.Seq[V] {
 	return maps.Values(m.m)
 }
 
-// String returns a string representation of the map matching Go's built-in map format.
+// String returns a string representation of the map matching Go's built-in map
+// format.
 func (m *HashMap[K, V]) String() string {
 	if len(m.m) == 0 {
 		return "map[]"

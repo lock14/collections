@@ -13,8 +13,8 @@ This file defines architecture invariants, package layout, coding standards, and
   receivers).
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources or doing extra work, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`).
-  Update `iterDepth` guards explicitly rather than with `defer` inside `iter` closures so loops retain `0 allocs/op`.
+  leaking resources, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`). Update `iterDepth`
+  guards explicitly rather than with `defer` inside `iter` closures so loops retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
   Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
@@ -49,7 +49,7 @@ String formatting (`fmt.Stringer`) and panic contracts must match built-in Go ty
      `internal/proptest` (`package <pkg>`).
   4. `bench_test.go`: Black-box throughput and zero-allocation benchmarks against the public API (`package <pkg>_test`).
   5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` (`package <pkg>_test`).
-- **Multi-file packages**: Packages with multiple representations (`trie` with `string.go` and `slice.go`) or a dedicated
+- **Multi-file packages**: Packages with multiple representations (`trie` with `string.go` and `slice.go`) or a separate
   algorithmic engine (`treemap` with `btree.go`) keep entry points, interfaces, and constructors in `<pkg>.go`, use
   symmetric variant test names (such as `string_test.go` and `slice_test.go`), and share a single `prop_test.go`.
   Keep `pgregory.net/rapid` and `internal/proptest` test-only so all public packages retain zero runtime dependencies.
@@ -76,10 +76,10 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (such as `max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names like `maxElements`, `capacity`, `cmpFunc`, or `limit`.
 - **Doc comments and formatting**: Write complete Go doc comments starting with the symbol name for all exported
-  symbols in accordance with Go and Revive rules. Wrap Go doc comments at 80 columns so they render cleanly in `go doc`
-  and split PR diffs. Document package purpose, complexity, construction and panic behavior, and concurrency at the top
-  of `<pkg>.go` using Go 1.19+ `# Heading` sections rather than adding per-package `README.md` or `doc.go` files. Run
-  `gofmt -s -w .` after every edit.
+  symbols in accordance with Go and Revive rules. Wrap Go doc and implementation comments at 80 columns so they render
+  cleanly in `go doc` and split PR diffs. Document package purpose, complexity, construction and panic behavior, and
+  concurrency at the top of `<pkg>.go` using Go 1.19+ `# Heading` sections rather than adding per-package `README.md`
+  or `doc.go` files. Run `gofmt -s -w .` after every edit.
 
 ## Testing, benchmarking, and examples
 

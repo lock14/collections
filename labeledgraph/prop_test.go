@@ -152,8 +152,8 @@ func assertGraphMatchesModel(
 		proptest.Equal(t, "len(OutIncidentEdges) == OutDegree", len(outEdges), outDeg)
 		proptest.Equal(t, "len(InIncidentEdges) == InDegree", len(inEdges), inDeg)
 
-		// Verify exact set agreement between Neighbors/Successors/Predecessors
-		// and OutIncidentEdges/InIncidentEdges!
+		// Verify exact set agreement across Neighbors, Successors,
+		// Predecessors, OutIncidentEdges, and InIncidentEdges.
 		wantSuccs := make([]int, len(outEdges))
 		for i, e := range outEdges {
 			proptest.Equal(t, "OutIncidentEdges source", e.u, v)

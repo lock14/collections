@@ -43,7 +43,7 @@ import (
 
 var _ fmt.Stringer = (*LabeledGraph[int, string])(nil)
 
-// config holds configuration values for New to use when constructing a LabeledGraph.
+// config holds configuration values for New when constructing a LabeledGraph.
 type config struct {
 	directed bool
 	capacity int
@@ -59,8 +59,8 @@ func WithDirected() Option {
 	}
 }
 
-// WithCapacity configures New to preallocate the graph with the given vertex capacity.
-// Panics in New if capacity is negative.
+// WithCapacity configures New to preallocate the graph with the given vertex
+// capacity. New panics if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		c.capacity = capacity
@@ -69,11 +69,12 @@ func WithCapacity(capacity int) Option {
 
 type edges[V comparable, L any] struct {
 	out map[V]L
-	in  map[V]struct{} // nil when !g.isDirected
+	in  map[V]struct{} // nil for undirected graphs
 	id  uint64         // unique insertion ID for undirected edge deduplication
 }
 
-// LabeledGraph is a graph with vertices of type V and edges labeled with type L.
+// LabeledGraph is a graph with vertices of type V and edges labeled with
+// type L.
 type LabeledGraph[V comparable, L any] struct {
 	nodes      map[V]edges[V, L]
 	edgeCount  int
@@ -82,7 +83,7 @@ type LabeledGraph[V comparable, L any] struct {
 }
 
 // New returns a new LabeledGraph constructed according to the given options.
-// Panics if configured with a negative capacity.
+// It panics if configured with a negative capacity.
 func New[V comparable, L any](opts ...Option) *LabeledGraph[V, L] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -130,7 +131,8 @@ func (g *LabeledGraph[V, L]) RemoveVertex(v V) {
 	delete(g.nodes, v)
 }
 
-// AddEdge adds the edge (u, v) with the given label to the graph, inserting missing vertices if needed.
+// AddEdge adds the edge (u, v) with the given label to the graph, inserting
+// missing vertices if needed.
 func (g *LabeledGraph[V, L]) AddEdge(u, v V, label L) {
 	eu, ok := g.nodes[u]
 	if !ok {
@@ -210,8 +212,8 @@ func (g *LabeledGraph[V, L]) ContainsEdge(u, v V) bool {
 	return exists
 }
 
-// Label returns the label for edge (u, v) and true if the edge exists in the graph.
-// If no such edge exists, the zero value of L and false are returned.
+// Label returns the label for edge (u, v) and true if the edge exists in the
+// graph. If no such edge exists, the zero value of L and false are returned.
 func (g *LabeledGraph[V, L]) Label(u, v V) (L, bool) {
 	eu, ok := g.nodes[u]
 	if !ok {
@@ -237,10 +239,11 @@ func (g *LabeledGraph[V, L]) Size() int {
 	return g.edgeCount
 }
 
-// Degree returns the number of edges incident to the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
+// Degree returns the number of edges incident to the given vertex and true if
+// the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
 //   - For directed graphs, Degree is the sum of InDegree and OutDegree.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are synonymous.
 func (g *LabeledGraph[V, L]) Degree(u V) (int, bool) {
 	eu, ok := g.nodes[u]
 	if !ok {
@@ -252,10 +255,12 @@ func (g *LabeledGraph[V, L]) Degree(u V) (int, bool) {
 	return len(eu.out), true
 }
 
-// InDegree returns the number of edges coming into the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
-//   - For directed graphs, InDegree is the number of incoming edges terminating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+// InDegree returns the number of edges coming into the given vertex and true
+// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
+//   - For directed graphs, InDegree is the number of incoming edges
+//     terminating at the vertex.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are synonymous.
 func (g *LabeledGraph[V, L]) InDegree(u V) (int, bool) {
 	eu, ok := g.nodes[u]
 	if !ok {
@@ -267,10 +272,12 @@ func (g *LabeledGraph[V, L]) InDegree(u V) (int, bool) {
 	return len(eu.out), true
 }
 
-// OutDegree returns the number of edges going out of the given vertex and true if the vertex exists in the graph.
-// If the vertex is not in the graph, 0 and false are returned.
-//   - For directed graphs, OutDegree is the number of outgoing edges originating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all synonymous.
+// OutDegree returns the number of edges going out of the given vertex and true
+// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
+// false are returned.
+//   - For directed graphs, OutDegree is the number of outgoing edges
+//     originating at the vertex.
+//   - For undirected graphs, Degree, InDegree, and OutDegree are synonymous.
 func (g *LabeledGraph[V, L]) OutDegree(u V) (int, bool) {
 	eu, ok := g.nodes[u]
 	if !ok {
@@ -297,8 +304,8 @@ func (g *LabeledGraph[V, L]) Clone() *LabeledGraph[V, L] {
 	return cloned
 }
 
-// Equal returns true if the two graphs are structurally identical and all edge labels are equal
-// according to the provided labelEq function.
+// Equal returns true if the two graphs are structurally identical and all edge
+// labels are equal according to the provided labelEq function.
 func (g *LabeledGraph[V, L]) Equal(other *LabeledGraph[V, L], labelEq func(L, L) bool) bool {
 	if g == nil || other == nil {
 		return g == other
@@ -337,10 +344,12 @@ func (g *LabeledGraph[V, L]) Neighbors(v V) iter.Seq[V] {
 	return g.Successors(v)
 }
 
-// Successors returns an iterator over the successors of the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Successors is the set of vertices v such that (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all synonymous.
+// Successors returns an iterator over the successors of the given vertex in
+// the graph, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, Successors is the set of vertices v such that
+//     (u, v) is an edge in the graph.
+//   - For undirected graphs, Predecessors, Successors, and Neighbors are
+//     synonymous.
 func (g *LabeledGraph[V, L]) Successors(u V) iter.Seq[V] {
 	return func(yield func(V) bool) {
 		eu, ok := g.nodes[u]
@@ -355,10 +364,12 @@ func (g *LabeledGraph[V, L]) Successors(u V) iter.Seq[V] {
 	}
 }
 
-// Predecessors returns an iterator over the predecessors of the given vertex in the graph,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Predecessors is the set of vertices u such that (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all synonymous.
+// Predecessors returns an iterator over the predecessors of the given vertex
+// in the graph, or an empty sequence if the vertex is not in the graph.
+//   - For directed graphs, Predecessors is the set of vertices u such that
+//     (u, v) is an edge in the graph.
+//   - For undirected graphs, Predecessors, Successors, and Neighbors are
+//     synonymous.
 func (g *LabeledGraph[V, L]) Predecessors(v V) iter.Seq[V] {
 	return func(yield func(V) bool) {
 		ev, ok := g.nodes[v]

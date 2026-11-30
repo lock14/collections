@@ -51,9 +51,9 @@ const (
 	// doublingThreshold is the capacity threshold below which an ArrayDeque
 	// doubles its capacity when resized.
 	doublingThreshold = 512
-	// fiftyPercentThreshold is the capacity threshold below which (and at or above
-	// doublingThreshold) an ArrayDeque increases its capacity by 50% when resized.
-	// At or above this threshold, capacity increases by 25%.
+	// fiftyPercentThreshold is the capacity threshold below which (and at or
+	// above doublingThreshold) an ArrayDeque increases its capacity by 50%
+	// when resized. At or above this threshold, capacity increases by 25%.
 	fiftyPercentThreshold = 2048
 )
 
@@ -73,8 +73,9 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// ArrayDeque represents a double-ended queue of elements of type T backed by a circular slice.
-// The zero value for ArrayDeque is an empty deque ready to use.
+// ArrayDeque represents a double-ended queue of elements of type T backed by a
+// circular slice. The zero value for ArrayDeque is an empty deque ready to
+// use.
 type ArrayDeque[T any] struct {
 	slice     []T
 	front     int
@@ -83,8 +84,8 @@ type ArrayDeque[T any] struct {
 	iterDepth int
 }
 
-// New creates an empty ArrayDeque whose initial size is 0.
-// Panics if a negative capacity is provided via WithCapacity.
+// New creates an empty ArrayDeque whose initial size is 0. It panics if a
+// negative capacity is provided via WithCapacity.
 func New[T any](opts ...Option) *ArrayDeque[T] {
 	cfg := defaultConfig()
 	for _, opt := range opts {
@@ -136,7 +137,8 @@ func (d *ArrayDeque[T]) Push(t T) {
 	d.AddFront(t)
 }
 
-// AddAll appends all elements from the given sequence to the back of this deque.
+// AddAll appends all elements from the given sequence to the back of this
+// deque.
 func (d *ArrayDeque[T]) AddAll(sequence iter.Seq[T]) {
 	var buf []T
 	buffered := false
@@ -153,14 +155,14 @@ func (d *ArrayDeque[T]) AddAll(sequence iter.Seq[T]) {
 	}
 }
 
-// Remove removes and returns the element at the front of this deque.
-// It is an alias for RemoveFront. Panics if this deque is empty.
+// Remove removes and returns the element at the front of this deque. It is an
+// alias for RemoveFront and panics if this deque is empty.
 func (d *ArrayDeque[T]) Remove() T {
 	return d.RemoveFront()
 }
 
-// RemoveFront removes and returns the element at the front of this deque.
-// Panics if this deque is empty.
+// RemoveFront removes and returns the element at the front of this deque. It
+// panics if this deque is empty.
 func (d *ArrayDeque[T]) RemoveFront() T {
 	if d.Empty() {
 		panic("arraydeque: cannot remove from an empty deque")
@@ -176,8 +178,8 @@ func (d *ArrayDeque[T]) RemoveFront() T {
 	return t
 }
 
-// RemoveBack removes and returns the element at the back of this deque.
-// Panics if this deque is empty.
+// RemoveBack removes and returns the element at the back of this deque. It
+// panics if this deque is empty.
 func (d *ArrayDeque[T]) RemoveBack() T {
 	if d.Empty() {
 		panic("arraydeque: cannot remove from an empty deque")
@@ -193,13 +195,14 @@ func (d *ArrayDeque[T]) RemoveBack() T {
 	return t
 }
 
-// Pop removes and returns the element at the front of this deque.
-// It is an alias for RemoveFront. Panics if this deque is empty.
+// Pop removes and returns the element at the front of this deque. It is an
+// alias for RemoveFront and panics if this deque is empty.
 func (d *ArrayDeque[T]) Pop() T {
 	return d.RemoveFront()
 }
 
-// Clear removes all elements from this deque and releases backing memory for garbage collection.
+// Clear removes all elements from this deque and releases backing memory for
+// garbage collection.
 func (d *ArrayDeque[T]) Clear() {
 	if d.size > 0 {
 		if d.front < d.back {
@@ -215,14 +218,14 @@ func (d *ArrayDeque[T]) Clear() {
 	d.size = 0
 }
 
-// Peek returns the element at the front of this deque without removing it.
-// It is an alias for PeekFront. Panics if this deque is empty.
+// Peek returns the element at the front of this deque without removing it. It
+// is an alias for PeekFront and panics if this deque is empty.
 func (d *ArrayDeque[T]) Peek() T {
 	return d.PeekFront()
 }
 
-// PeekFront returns the element at the front of this deque without removing it.
-// Panics if this deque is empty.
+// PeekFront returns the element at the front of this deque without removing
+// it. It panics if this deque is empty.
 func (d *ArrayDeque[T]) PeekFront() T {
 	if d.Empty() {
 		panic("arraydeque: cannot peek from an empty deque")
@@ -231,7 +234,7 @@ func (d *ArrayDeque[T]) PeekFront() T {
 }
 
 // PeekBack returns the element at the back of this deque without removing it.
-// Panics if this deque is empty.
+// It panics if this deque is empty.
 func (d *ArrayDeque[T]) PeekBack() T {
 	if d.Empty() {
 		panic("arraydeque: cannot peek from an empty deque")
@@ -274,7 +277,8 @@ func (d *ArrayDeque[T]) All() iter.Seq[T] {
 	}
 }
 
-// Backward returns an iterator over all elements in this deque from back to front.
+// Backward returns an iterator over all elements in this deque from back to
+// front.
 func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		d.iterDepth++
@@ -298,7 +302,8 @@ func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	}
 }
 
-// String returns a string representation of this deque matching Go slice formatting.
+// String returns a string representation of this deque matching Go slice
+// formatting.
 func (d *ArrayDeque[T]) String() string {
 	if d.Empty() {
 		return "[]"

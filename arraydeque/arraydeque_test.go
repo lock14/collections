@@ -72,7 +72,8 @@ func TestNew(t *testing.T) {
 			name: "large_growth_thresholds",
 			opts: []Option{WithCapacity(4)},
 			check: func(t *testing.T, d *ArrayDeque[int]) {
-				// Exceed doublingThreshold (512) and fiftyPercentThreshold (2048)
+				// Exceed doublingThreshold (512) and
+				// fiftyPercentThreshold (2048).
 				for i := 0; i < 3000; i++ {
 					d.AddBack(i)
 				}
@@ -843,7 +844,8 @@ func TestArrayDeque_Backward(t *testing.T) {
 			name: "backward_wrapped",
 			check: func(t *testing.T, _ *ArrayDeque[int]) {
 				d := New[int](WithCapacity(4))
-				d.AddAll(slices.Values([]int{1, 2, 3, 4})) // full cap 4, back wraps to 0
+				// Fill capacity 4 so back wraps to 0.
+				d.AddAll(slices.Values([]int{1, 2, 3, 4}))
 				if d.PeekBack() != 4 {
 					t.Errorf("PeekBack when back==0: got %d, want 4", d.PeekBack())
 				}
@@ -858,7 +860,8 @@ func TestArrayDeque_Backward(t *testing.T) {
 				if d.String() != "[3 4 5 6]" {
 					t.Errorf("wrapped String() = %q, want [3 4 5 6]", d.String())
 				}
-				// RemoveBack across wrap boundary (back 2 -> 1 -> 0 -> 3)
+				// RemoveBack across wrap boundary (back moves from 2 to 1
+				// to 0 to 3).
 				for _, exp := range want {
 					if got := d.RemoveBack(); got != exp {
 						t.Errorf("RemoveBack() = %d, want %d", got, exp)

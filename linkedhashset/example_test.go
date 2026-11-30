@@ -15,7 +15,8 @@ func ExampleLinkedHashSet() {
 	set.Add("Second")
 	set.Add("Third")
 
-	// Adding an existing element does not change its position in insertion order
+	// Adding an existing element does not change its position in insertion
+	// order.
 	set.Add("First")
 
 	fmt.Println("Iterating over LinkedHashSet:")

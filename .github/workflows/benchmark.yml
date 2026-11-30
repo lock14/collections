@@ -53,7 +53,7 @@ jobs:
             if [ "$dir" = "." ] || [ ! -f "$dir/bench_test.go" ]; then
               continue
             fi
-            # Check if the directory exists in both base branch (to compare against) and current HEAD (to run benchmarks on)
+            # Verify the directory exists in both base and HEAD before adding it to the matrix
             if git rev-parse --verify "$BASE:$dir" >/dev/null 2>&1 && [ -d "$dir" ]; then
               PKGS+=("./$dir")
             else
@@ -115,7 +115,8 @@ jobs:
           # -count=6 allows benchstat to compute valid 95% confidence intervals
           ERR_FILE=$(mktemp)
           set +e
-          OUTPUT=$(benchdiff -base-ref "$BASE" -- -run '^$' -bench . -benchmem -count=6 -benchtime=500ms -timeout=15m "${{ matrix.pkg }}" 2>"$ERR_FILE")
+          OUTPUT=$(benchdiff -base-ref "$BASE" -- \
+            -run '^$' -bench . -benchmem -count=6 -benchtime=500ms -timeout=15m "${{ matrix.pkg }}" 2>"$ERR_FILE")
           EXIT_CODE=$?
           set -e
 
@@ -138,7 +139,7 @@ jobs:
             echo ""
             echo "<details open><summary><b>Benchmark diff report</b></summary>"
             echo ""
-            echo '```'
+            echo '```text'
             echo "$OUTPUT"
             echo '```'
             echo ""

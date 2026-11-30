@@ -36,7 +36,7 @@ jobs:
           go-version: 'stable'
 
   codeql:
-    name: CodeQL Analysis
+    name: CodeQL analysis
     runs-on: ubuntu-latest
     steps:
       - name: Checkout code
@@ -50,5 +50,5 @@ jobs:
       - name: Autobuild
         uses: github/codeql-action/autobuild@v4
 
-      - name: Perform CodeQL Analysis
+      - name: Perform CodeQL analysis
         uses: github/codeql-action/analyze@v4
