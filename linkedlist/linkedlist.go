@@ -110,7 +110,7 @@ func (l *LinkedList[T]) AddAll(sequence iter.Seq[T]) {
 }
 
 // Set replaces the element at the specified index with the given element.
-// Panics if idx is out of bounds (idx < 0 || idx >= Size()).
+// It panics if idx is out of bounds (idx < 0 || idx >= Size()).
 func (l *LinkedList[T]) Set(idx int, t T) {
 	if n := l.get(idx); n != nil {
 		n.data = t
@@ -120,13 +120,13 @@ func (l *LinkedList[T]) Set(idx int, t T) {
 }
 
 // Remove removes and returns the element at the front of the list.
-// It is an alias for RemoveFront. Panics if the list is empty.
+// It is an alias for RemoveFront. It panics if the list is empty.
 func (l *LinkedList[T]) Remove() T {
 	return l.RemoveFront()
 }
 
 // RemoveFront removes and returns the element at the front of the list.
-// Panics if the list is empty.
+// It panics if the list is empty.
 func (l *LinkedList[T]) RemoveFront() T {
 	if l.Empty() {
 		panic("linkedlist: cannot remove from an empty list")
@@ -139,7 +139,7 @@ func (l *LinkedList[T]) RemoveFront() T {
 }
 
 // RemoveBack removes and returns the element at the back of the list.
-// Panics if the list is empty.
+// It panics if the list is empty.
 func (l *LinkedList[T]) RemoveBack() T {
 	if l.Empty() {
 		panic("linkedlist: cannot remove from an empty list")
@@ -152,7 +152,7 @@ func (l *LinkedList[T]) RemoveBack() T {
 }
 
 // Pop removes and returns the element at the front of the list.
-// It is an alias for RemoveFront. Panics if the list is empty.
+// It is an alias for RemoveFront. It panics if the list is empty.
 func (l *LinkedList[T]) Pop() T {
 	return l.RemoveFront()
 }
@@ -165,7 +165,7 @@ func (l *LinkedList[T]) Clear() {
 }
 
 // Get returns the element at the specified index.
-// Panics if idx is out of bounds (idx < 0 || idx >= Size()).
+// It panics if idx is out of bounds (idx < 0 || idx >= Size()).
 func (l *LinkedList[T]) Get(idx int) T {
 	if n := l.get(idx); n != nil {
 		return n.data
@@ -174,13 +174,13 @@ func (l *LinkedList[T]) Get(idx int) T {
 }
 
 // Peek returns the element at the front of the list without removing it.
-// It is an alias for PeekFront. Panics if the list is empty.
+// It is an alias for PeekFront. It panics if the list is empty.
 func (l *LinkedList[T]) Peek() T {
 	return l.PeekFront()
 }
 
 // PeekFront returns the element at the front of the list without removing it.
-// Panics if the list is empty.
+// It panics if the list is empty.
 func (l *LinkedList[T]) PeekFront() T {
 	if l.Empty() {
 		panic("linkedlist: cannot peek from an empty list")
@@ -189,7 +189,7 @@ func (l *LinkedList[T]) PeekFront() T {
 }
 
 // PeekBack returns the element at the back of the list without removing it.
-// Panics if the list is empty.
+// It panics if the list is empty.
 func (l *LinkedList[T]) PeekBack() T {
 	if l.Empty() {
 		panic("linkedlist: cannot peek from an empty list")
@@ -224,7 +224,8 @@ func (l *LinkedList[T]) All() iter.Seq[T] {
 	}
 }
 
-// Backward returns an iterator over all elements of the list in reverse order from back to front.
+// Backward returns an iterator over all elements of the list in reverse order
+// from back to front.
 func (l *LinkedList[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if l.list.prev == nil {
@@ -241,7 +242,8 @@ func (l *LinkedList[T]) Backward() iter.Seq[T] {
 	}
 }
 
-// String returns a string representation of the list matching Go slice formatting.
+// String returns a string representation of the list matching Go slice
+// formatting.
 func (l *LinkedList[T]) String() string {
 	if l.Empty() {
 		return "[]"

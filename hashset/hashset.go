@@ -52,21 +52,22 @@ type config struct {
 // Option configures a HashSet.
 type Option func(*config)
 
-// WithCapacity configures the initial capacity hint of the HashSet.
-// Panics in New if capacity is negative.
+// WithCapacity configures the initial capacity hint of the HashSet. New panics
+// if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		c.capacity = capacity
 	}
 }
 
-// HashSet represents an unordered set of unique elements backed by a hash table.
+// HashSet represents an unordered set of unique elements backed by a hash
+// table.
 type HashSet[T comparable] struct {
 	m map[T]struct{}
 }
 
-// New creates an empty HashSet configured with the given options.
-// Panics if configured with a negative capacity.
+// New creates an empty HashSet configured with the given options. It panics if
+// configured with a negative capacity.
 func New[T comparable](opts ...Option) *HashSet[T] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -92,8 +93,8 @@ func (s *HashSet[T]) AddAll(sequence iter.Seq[T]) {
 	}
 }
 
-// Remove removes and returns an arbitrary element from the set.
-// Panics if the set is empty.
+// Remove removes and returns an arbitrary element from the set. It panics if
+// the set is empty.
 func (s *HashSet[T]) Remove() T {
 	for item := range s.m {
 		delete(s.m, item)
@@ -121,7 +122,8 @@ func (s *HashSet[T]) RemoveAll(other collections.Collection[T]) {
 	}
 }
 
-// RetainAll retains only the elements in this set that are contained in the specified collection.
+// RetainAll retains only the elements in this set that are contained in the
+// specified collection.
 func (s *HashSet[T]) RetainAll(other collections.Collection[T]) {
 	if len(s.m) == 0 {
 		return
@@ -169,7 +171,8 @@ func (s *HashSet[T]) Contains(item T) bool {
 	return present
 }
 
-// ContainsAll returns true if the set contains all elements of the specified collection.
+// ContainsAll returns true if the set contains all elements of the specified
+// collection.
 func (s *HashSet[T]) ContainsAll(other collections.Collection[T]) bool {
 	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
 		return true
@@ -197,7 +200,8 @@ func (s *HashSet[T]) All() iter.Seq[T] {
 	return maps.Keys(s.m)
 }
 
-// String returns a string representation of the set matching Go's built-in slice format.
+// String returns a string representation of the set matching Go's built-in
+// slice format.
 func (s *HashSet[T]) String() string {
 	if len(s.m) == 0 {
 		return "[]"

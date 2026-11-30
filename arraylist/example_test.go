@@ -8,7 +8,7 @@ import (
 )
 
 func ExampleSliceWrapper() {
-	// ArrayList is a dynamically resizing array, providing O(1) random access.
+	// SliceWrapper provides a dynamically resizing list with O(1) access.
 	list := arraylist.New[string]()
 
 	list.Add("Apple")

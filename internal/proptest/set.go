@@ -23,7 +23,7 @@ func (c sliceCollection[T]) Empty() bool      { return len(c.items) == 0 }
 
 // mapSet implements collections.Set[T] as a foreign concrete Set type so bulk
 // operations (ContainsAll, RemoveAll, RetainAll) exercise the collections.Set
-// interface fast path independently of concrete *BitSet / *HashSet checks.
+// interface fast path independently of concrete *BitSet or *HashSet checks.
 type mapSet[T comparable] struct {
 	m map[T]struct{}
 }
@@ -314,7 +314,7 @@ func MutableSet[T comparable](t *testing.T, spec SetSpec[T]) {
 		True(t, "A ContainsAll (A ∩ B)", a.ContainsAll(aInterB))
 		True(t, "(A ∪ B) ContainsAll (A ∩ B)", aUnionB.ContainsAll(aInterB))
 
-		// Antisymmetry: A ⊇ B && B ⊇ A <==> sameMembers(A, B)
+		// Antisymmetry: A ⊇ B && B ⊇ A is equivalent to sameMembers(A, B).
 		Equal(t, "ContainsAll antisymmetry", a.ContainsAll(colB) && b.ContainsAll(a), sameMembers(a, b))
 	})
 
@@ -421,7 +421,7 @@ func MutableSequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 		s.Add(mid)
 		SliceEqual(t, "Add(existing) keeps order", CollectSeq(s.All()), xs)
 
-		// AddFirst / AddLast relocate existing without changing Size.
+		// AddFirst and AddLast relocate existing without changing Size.
 		s.AddFirst(mid)
 		Equal(t, "AddFirst(existing) Size", s.Size(), len(xs))
 		Equal(t, "AddFirst(existing) First", s.First(), mid)
@@ -556,7 +556,7 @@ func MutableSequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 }
 
 // MutableNavigableSet verifies the collections.MutableNavigableSet contract
-// (sorted order, proximity queries, range-proximity duality, Higher/Lower
+// (sorted order, proximity queries, range-proximity duality, Higher and Lower
 // stepping, range iterators, and stateful equivalence) in addition to
 // MutableSet.
 func MutableNavigableSet[T comparable](t *testing.T, spec NavigableSetSpec[T]) {
@@ -680,8 +680,8 @@ func MutableNavigableSet[T comparable](t *testing.T, spec NavigableSetSpec[T]) {
 			Equal(t, "Between(a,b) empty when a > b", len(betweenAB), 0)
 		}
 
-		// Repeatability, re-entrancy, and strict early break on Backward + all
-		// range iterators.
+		// Repeatability, re-entrancy, and strict early break on Backward and
+		// all range iterators.
 		rev := slices.Clone(sorted)
 		slices.Reverse(rev)
 		AssertSeqContract(t, "Backward", s.Backward(), true)

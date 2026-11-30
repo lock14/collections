@@ -81,8 +81,8 @@ type Heap[T any] struct {
 	iterDepth  int
 }
 
-// New creates a new Heap with the given options.
-// Panics if no comparator (or a nil comparator) is configured, or if capacity is negative.
+// New creates a new Heap with the given options. It panics if no comparator
+// (or a nil comparator) is configured, or if capacity is negative.
 func New[T any](opts ...Option[T]) *Heap[T] {
 	cfg := defaultConfig[T]()
 	for _, opt := range opts {
@@ -100,8 +100,9 @@ func New[T any](opts ...Option[T]) *Heap[T] {
 	}
 }
 
-// NewOrdered creates a new min-heap for ordered types using natural ordering and optional configuration.
-// Panics if a subsequent option sets a nil comparator or negative capacity.
+// NewOrdered creates a new min-heap for ordered types using natural ordering
+// and optional configuration. It panics if a subsequent option sets a nil
+// comparator or negative capacity.
 func NewOrdered[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	allOpts := make([]Option[T], 0, len(opts)+1)
 	allOpts = append(allOpts, WithComparator(comparator.NaturalOrder[T]()))
@@ -109,14 +110,16 @@ func NewOrdered[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	return New[T](allOpts...)
 }
 
-// Min creates a new min-heap using natural ordering and optional configuration.
-// Panics if a subsequent option sets a nil comparator or negative capacity.
+// Min creates a new min-heap using natural ordering and optional
+// configuration. It panics if a subsequent option sets a nil comparator or
+// negative capacity.
 func Min[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	return NewOrdered[T](opts...)
 }
 
-// Max creates a new max-heap using reversed natural ordering and optional configuration.
-// Panics if a subsequent option sets a nil comparator or negative capacity.
+// Max creates a new max-heap using reversed natural ordering and optional
+// configuration. It panics if a subsequent option sets a nil comparator or
+// negative capacity.
 func Max[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	allOpts := make([]Option[T], 0, len(opts)+1)
 	allOpts = append(allOpts, WithComparator(comparator.Reverse(comparator.NaturalOrder[T]())))
@@ -147,8 +150,8 @@ func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
 	}
 }
 
-// Remove removes and returns the top element from the heap.
-// Panics if the heap is empty.
+// Remove removes and returns the top element from the heap. It panics if the
+// heap is empty.
 func (h *Heap[T]) Remove() T {
 	if h.Empty() {
 		panic("heap: cannot remove from an empty heap")
@@ -162,8 +165,8 @@ func (h *Heap[T]) Clear() {
 	h.elements = h.elements[:0]
 }
 
-// Peek returns the top element from the heap without removing it.
-// Panics if the heap is empty.
+// Peek returns the top element from the heap without removing it. It panics if
+// the heap is empty.
 func (h *Heap[T]) Peek() T {
 	if h.Empty() {
 		panic("heap: cannot peek from an empty heap")
@@ -181,7 +184,8 @@ func (h *Heap[T]) Empty() bool {
 	return len(h.elements) == 0
 }
 
-// All returns an iterator over all elements in the heap in internal slice order.
+// All returns an iterator over all elements in the heap in internal slice
+// order.
 func (h *Heap[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		h.iterDepth++
@@ -195,7 +199,8 @@ func (h *Heap[T]) All() iter.Seq[T] {
 	}
 }
 
-// String returns a string representation of the heap elements matching Go slice formatting.
+// String returns a string representation of the heap elements matching Go
+// slice formatting.
 func (h *Heap[T]) String() string {
 	if h.Empty() {
 		return "[]"

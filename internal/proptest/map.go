@@ -24,7 +24,8 @@ type MapSpec[K, V comparable] struct {
 	Key *rapid.Generator[K]
 	// Value generates values for the map.
 	Value *rapid.Generator[V]
-	// OrderedIter reports whether All/Keys/Values iterate deterministically.
+	// OrderedIter reports whether All, Keys, and Values iterate in a
+	// deterministic order.
 	OrderedIter bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
 	CheckInternal func(t *rapid.T, m collections.MutableMap[K, V])
@@ -115,7 +116,7 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		True(t, "Get ok after overwrite", ok)
 		Equal(t, "Get v2", got, v2)
 
-		// Put + Remove cancellation for an absent key leaves m intact.
+		// Put and Remove cancellation for an absent key leaves m intact.
 		if other != k {
 			m.Put(other, v1)
 			m.Remove(other)
@@ -235,8 +236,8 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 		Equal(t, "singleton First==Last key", fk, lk)
 		Equal(t, "singleton First==Last val", fv, lv)
 
-		// Put(existing) updates value in place without moving; PutFirst/PutLast
-		// relocate without changing Size.
+		// Put(existing) updates value in place without moving; PutFirst and
+		// PutLast relocate without changing Size.
 		ks := rapid.SliceOfNDistinct(spec.Key, 2, 12, rapid.ID[K]).Draw(t, "ks")
 		m.Clear()
 		for _, k := range ks {
@@ -358,7 +359,7 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 }
 
 // MutableNavigableMap verifies the collections.MutableNavigableMap contract
-// (sorted keys, proximity lookups, range-proximity duality, Higher/Lower
+// (sorted keys, proximity lookups, range-proximity duality, Higher and Lower
 // stepping, 9-iterator contracts, and stateful equivalence) in addition to
 // MutableMap.
 func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K, V]) {

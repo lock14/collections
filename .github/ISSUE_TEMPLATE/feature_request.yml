@@ -23,10 +23,8 @@ body:
       label: Proposed solution and API design
       description: Describe the proposed API, types, constructors, and method signatures.
       placeholder: |
-        ```go
         type MyNewDataStructure[T any] struct { ... }
         func New[T any]() *MyNewDataStructure[T]
-        ```
       render: go
     validations:
       required: true

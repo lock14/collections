@@ -1,6 +1,7 @@
 ## Summary
 
-Summarize the problem or motivation in one or two short sentences, then list the key changes below.
+Summarize the problem or motivation in one or two short sentences, then list the changes as atomic bullets using a
+`- **Group**:` stem with one indented sub-bullet per package or change.
 
 ## Type of change
 
@@ -14,25 +15,19 @@ Summarize the problem or motivation in one or two short sentences, then list the
 ## Architecture checklist
 
 - [ ] **Generics and type safety**: Uses Go generics cleanly and avoids unnecessary `any` boxing or runtime assertions.
-- [ ] **Interface compliance**: Concrete structs declare compile-time assertions
-  (`var _ collections.Interface = (*Type)(nil)`).
-- [ ] **Standard iteration**: Exposes Go 1.23+ `iter.Seq` or `iter.Seq2` iterators that stop immediately when `yield`
-  returns `false`.
-- [ ] **Zero-allocation reads**: Read operations (`Get`, `Contains`, `Peek`, `Size`, and `Empty`) report `0 B/op` and
-  `0 allocs/op` in benchmarks.
+- [ ] **Interface compliance**: Concrete structs declare compile-time assertions (`var _ collections.Interface = (*Type)(nil)`).
+- [ ] **Standard iteration**: Exposes Go 1.23+ `iter.Seq` or `iter.Seq2` iterators that stop when `yield` returns `false`.
+- [ ] **Zero-allocation reads**: Read paths such as `Get`, `Contains`, `Peek`, and `Size` report `0 B/op` and `0 allocs/op`.
 - [ ] **Stringer**: Implements `fmt.Stringer` matching Go slice `[e1 e2]`, map `map[k:v]`, or graph formatting.
-- [ ] **Panic semantics**: Indexing panics out of bounds, empty positional extraction panics, and targeted map or set
-  removals act as silent no-ops.
-- [ ] **Package layout**: Follows the five-file package layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`,
-  `bench_test.go`, and `example_test.go`).
+- [ ] **Panic semantics**: Out-of-bounds indexing and empty extractions panic, and targeted deletions act as silent no-ops.
+- [ ] **Package layout**: Follows the five-file layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`, `bench_test.go`, `example_test.go`).
 
 ## Verification
 
-- [ ] Ran `gofmt -s -w .` with no unformatted files.
-- [ ] Ran `go test -race ./...` with all unit tests passing.
-- [ ] Ran `golangci-lint run ./...` (or `revive -config revive.toml ./...`, `staticcheck ./...`, and `go vet ./...`)
-  with zero warnings.
-- [ ] Added or updated table-driven unit tests in `<pkg>_test.go`.
+- [ ] Ran `gofmt -s -w .` and `go mod tidy && git diff --exit-code go.mod go.sum` with clean diffs.
+- [ ] Ran `go test -race ./...` with all unit, property, and complexity tests passing.
+- [ ] Ran `golangci-lint run ./...` (or `revive`, `staticcheck`, and `go vet`) and `govulncheck ./...` with zero issues.
+- [ ] Added or updated table-driven unit tests in `<pkg>_test.go` and property or complexity suites in `prop_test.go`.
 - [ ] Added or updated black-box benchmarks in `bench_test.go` and checked regressions with `benchdiff` and `benchstat`.
 - [ ] Added or updated runnable examples with `// Output:` or `// Unordered output:` in `example_test.go`.
 - [ ] Synchronized Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt`.

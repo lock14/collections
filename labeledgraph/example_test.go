@@ -19,7 +19,8 @@ func ExampleNew() {
 }
 
 func ExampleLabeledGraph() {
-	// Create a directed graph with string vertices and string edge labels (relationships)
+	// Create a directed graph with string vertices and string edge labels
+	// (relationships).
 	g := labeledgraph.New[string, string](labeledgraph.WithDirected())
 
 	g.AddEdge("Alice", "Bob", "Knows")
@@ -361,7 +362,8 @@ func ExampleLabeledGraph_String() {
 }
 
 func ExampleLabeledGraph_shortestPath() {
-	// Create a directed graph with string vertices and int edge weights (distances)
+	// Create a directed graph with string vertices and int edge weights
+	// (distances).
 	g := labeledgraph.New[string, int](labeledgraph.WithDirected())
 
 	// Add edges and their weights
@@ -486,7 +488,8 @@ func ExampleLabeledGraph_minimumSpanningTree() {
 	for !pq.Empty() {
 		e := pq.Remove()
 
-		// If the destination is already visited, this edge forms a cycle in the MST
+		// If the destination is already visited, this edge forms a cycle in
+		// the MST.
 		if visited.Contains(e.v) {
 			continue
 		}

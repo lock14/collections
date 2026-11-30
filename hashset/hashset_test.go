@@ -6,8 +6,9 @@ import (
 	"testing"
 )
 
-// testSliceCollection implements collections.Collection[T] without implementing collections.Set[T],
-// allowing tests to exercise generic non-Set bulk paths in RetainAll/RemoveAll/ContainsAll.
+// testSliceCollection implements collections.Collection[T] without
+// implementing collections.Set[T], allowing tests to exercise generic non-Set
+// bulk paths in RetainAll, RemoveAll, and ContainsAll.
 type testSliceCollection[T any] []T
 
 func (c testSliceCollection[T]) All() iter.Seq[T] {
@@ -204,7 +205,7 @@ func TestHashSet_BulkAndIteration(t *testing.T) {
 			check: func(t *testing.T, s *HashSet[int]) {
 				other := New[int]()
 				other.Add(1)
-				// Empty receiver early-return branch
+				// Empty receiver early return branch.
 				s.RemoveAll(other)
 				if !s.Empty() {
 					t.Errorf("expected empty set to remain empty")
@@ -230,7 +231,7 @@ func TestHashSet_BulkAndIteration(t *testing.T) {
 			check: func(t *testing.T, s *HashSet[int]) {
 				otherSet := New[int]()
 				otherSet.Add(2)
-				// Empty receiver early-return branch
+				// Empty receiver early return branch.
 				s.RetainAll(otherSet)
 				if !s.Empty() {
 					t.Errorf("expected empty set to remain empty")

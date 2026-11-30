@@ -28,7 +28,8 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 				if m.ContainsKey("a") {
 					t.Errorf("ContainsKey('a') should be false")
 				}
-				// Removing missing keys (empty, nil children, missing branch) is a no-op
+				// Removing missing keys (empty, nil children, or missing
+				// branch) is a no-op.
 				m.Remove("")
 				m.Remove("missing")
 				if !m.Empty() {
@@ -55,16 +56,18 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 					t.Errorf("Get('ab') = (%d, %v)", v, ok)
 				}
 
-				// Remove absent deeper key ("abcd" hits nil children, "ax" hits !ok, "a_absent" after removing "a")
+				// Remove absent deeper keys ("abcd" hits nil children, and
+				// "ax" hits a missing child branch).
 				m.Remove("abcd")
 				m.Remove("ax")
 				if m.Size() != 4 {
 					t.Errorf("expected size 4, got %d", m.Size())
 				}
 
-				// Remove intermediate key "ab" (keeps child "abc")
+				// Remove intermediate key "ab" (keeps child "abc"); the second
+				// call hits an unvalued node at depth == len(key).
 				m.Remove("ab")
-				m.Remove("ab") // second remove hits !node.hasValue at depth==len(key)
+				m.Remove("ab")
 				if m.ContainsKey("ab") || !m.ContainsKey("abc") || m.Size() != 3 {
 					t.Errorf("unexpected state after removing 'ab': %s", m)
 				}
@@ -156,7 +159,8 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 				if _, _, ok := m.ShortestPrefixOf("apple_extra"); !ok {
 					t.Errorf("expected ShortestPrefixOf('apple_extra') true")
 				}
-				// Leaf nil-children break in ShortestPrefixOf when single char has nil children
+				// Exercise nil-children break in ShortestPrefixOf when a leaf
+				// has nil children.
 				m2 := NewMap[int]()
 				m2.Put("x", 1)
 				if _, _, ok := m2.ShortestPrefixOf("y"); ok {
@@ -167,7 +171,8 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 				if _, _, ok := m3.ShortestPrefixOf("x"); ok {
 					t.Errorf("expected false on intermediate non-valued prefix")
 				}
-				// Put "" at root -> ShortestPrefixOf & LongestPrefixOf match ""
+				// Putting "" at the root makes ShortestPrefixOf and
+				// LongestPrefixOf match "".
 				m.Put("", 0)
 				if sk, sv, ok := m.ShortestPrefixOf("anything"); !ok || sk != "" || sv != 0 {
 					t.Errorf("ShortestPrefixOf with root key = (%q, %d, %v)", sk, sv, ok)
@@ -180,23 +185,24 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 		{
 			name: "remove_prefix_all_branches",
 			check: func(t *testing.T, m Map[string, int]) {
-				// Empty map branches (depth==0 nil children & depth<len-1 nil children)
+				// Empty map branches (depth == 0 and depth < len-1 with nil
+				// children).
 				m.RemovePrefix("x")
 				m.RemovePrefix("xyz")
 
 				m.Put("a", 1)
-				// depth==len-1 nil children ("ab" when "a" is leaf)
+				// depth == len-1 nil children ("ab" when "a" is leaf).
 				m.RemovePrefix("ab")
-				// depth<len-1 nil children ("abc" when "a" is leaf)
+				// depth < len-1 nil children ("abc" when "a" is leaf).
 				m.RemovePrefix("abc")
 				if m.Size() != 1 {
 					t.Errorf("expected size 1, got %d", m.Size())
 				}
 
 				m.Put("ac", 2)
-				// depth==len-1 !ok ("ab" when "a" has child 'c')
+				// Missing child at depth == len-1 ("ab" when "a" has 'c').
 				m.RemovePrefix("ab")
-				// depth<len-1 !ok ("bx" when root only has 'a')
+				// Missing child at depth < len-1 ("bx" when root only has 'a').
 				m.RemovePrefix("bx")
 				if m.Size() != 2 {
 					t.Errorf("expected size 2, got %d", m.Size())
@@ -249,7 +255,9 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 					t.Errorf("expected nil on missing prefix")
 				}
 
-				// Early exits at stop=1 (root) and stop=2 (child) across All, Keys, Values, EntriesWithPrefix, KeysWithPrefix, ValuesWithPrefix, PrefixesOf
+				// Early exits at stop=1 (root) and stop=2 (child) across All,
+				// Keys, Values, EntriesWithPrefix, KeysWithPrefix,
+				// ValuesWithPrefix, and PrefixesOf.
 				for _, stop := range []int{1, 2} {
 					c := 0
 					for range m.All() {
@@ -285,7 +293,8 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 					}
 				}
 
-				// PrefixesOf hitting nil children ("abxyz" after leaf "ab") and missing child ("ac" on non-leaf "a")
+				// PrefixesOf hitting nil children ("abxyz" after leaf "ab")
+				// and a missing child ("ac" on non-leaf "a").
 				var pKeys []string
 				for k := range m.PrefixesOf("abxyz") {
 					pKeys = append(pKeys, k)

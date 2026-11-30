@@ -14,7 +14,8 @@ func ExampleLinkedHashMap() {
 	m.Put("Second", "B")
 	m.Put("Third", "C")
 
-	// Updating an existing key does not change its position in the insertion order
+	// Updating an existing key does not change its position in insertion
+	// order.
 	m.Put("First", "A+")
 
 	fmt.Println("Iterating over LinkedHashMap:")

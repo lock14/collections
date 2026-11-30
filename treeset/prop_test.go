@@ -243,7 +243,7 @@ func TestTreeSet_Complexity(t *testing.T) {
 	proptest.AssertMaxCalls(t, "Between_k20_of_100k", *calls, 80)
 
 	// Verify AddAll performs a single B-tree pass per item (matching loop Add)
-	// rather than double-searching via Contains + Add.
+	// rather than double-searching via Contains and Add.
 	cmp1, calls1 := proptest.CountingComparator(cmp.Compare[int])
 	cmp2, calls2 := proptest.CountingComparator(cmp.Compare[int])
 	s1 := New[int](WithComparator[int](cmp1))

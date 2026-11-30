@@ -225,7 +225,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 				m.Put([]byte("apple"), 2)
 				m.Put([]byte("bat"), 3)
 
-				// Mutate prefix slice BEFORE and DURING prefix iteration!
+				// Mutate prefix slice before and during prefix iteration.
 				prefix := []byte("app")
 				entriesSeq := m.EntriesWithPrefix(prefix)
 				valsSeq := m.ValuesWithPrefix(prefix)
@@ -234,7 +234,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 				var gotEntries []string
 				for k := range entriesSeq {
 					gotEntries = append(gotEntries, string(k))
-					k[0] = 'Y' // Mutate yielded key slice during iteration!
+					k[0] = 'Y' // Mutate yielded key slice during iteration.
 				}
 				slices.Sort(gotEntries)
 				if !slices.Equal(gotEntries, []string{"app", "apple"}) {
@@ -246,7 +246,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					t.Errorf("ValuesWithPrefix after caller mutation = %v", gotVals)
 				}
 
-				// Mutate query slice BEFORE and DURING PrefixesOf!
+				// Mutate query slice before and during PrefixesOf.
 				query := []byte("apple pie")
 				prefSeq := m.PrefixesOf(query)
 				query[0] = 'Q'
@@ -297,7 +297,8 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					}
 				}
 
-				// Exhaust PrefixesOf past leaf to cover node.children == nil break
+				// Exhaust PrefixesOf past leaf to cover the nil-children
+				// break.
 				var allPref []string
 				for k := range m.PrefixesOf([]byte("apple_xyz")) {
 					allPref = append(allPref, string(k))
