@@ -1,4 +1,32 @@
-// Package heap provides a binary heap priority queue.
+// Package heap provides a generic binary heap priority queue.
+//
+// [Heap] implements [collections.MutableQueue] and [fmt.Stringer] over a
+// contiguous slice. Choose heap when repeatedly extracting the minimum or
+// maximum element according to natural ordering or a custom
+// [comparator.Comparator]. For full sorted iteration, range queries, or
+// membership lookups, use package treeset.
+//
+// # Complexity
+//
+//   - Add, Remove: O(log n)
+//   - Peek, Size, Empty: O(1)
+//   - Clear, All: O(n)
+//
+// # Construction and behavior
+//
+// Construct a min-heap or max-heap for [cmp.Ordered] types with [Min], [Max],
+// or [NewOrdered], or supply a custom comparator via [New] and
+// [WithComparator]. All constructors accept [WithCapacity] (default
+// [DefaultCapacity]). [Heap.All] yields elements in internal heap-slice order
+// rather than sorted order.
+//
+// [New], [NewOrdered], [Min], and [Max] panic if capacity is negative or if no
+// non-nil comparator is configured. [Heap.Peek] and [Heap.Remove] panic when
+// the heap is empty. Do not use a zero-value [Heap] directly.
+//
+// # Concurrency
+//
+// [Heap] is not safe for concurrent use without external synchronization.
 package heap
 
 import (
