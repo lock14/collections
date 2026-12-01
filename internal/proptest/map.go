@@ -83,6 +83,8 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		if str, ok := m.(fmt.Stringer); ok {
 			Equal(t, "String", str.String(), "map[]")
 		}
+		m.PutAll(maps.All(map[K]V(nil)))
+		Equal(t, "Size after empty PutAll", m.Size(), 0)
 		m.Clear()
 		m.Clear()
 		Equal(t, "Size after double Clear", m.Size(), 0)
@@ -163,6 +165,13 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		}
 		Equal(t, "Keys prefix len", len(CollectSeqPrefix(m.Keys(), limit)), wantLen)
 		Equal(t, "Values prefix len", len(CollectSeqPrefix(m.Values(), limit)), wantLen)
+
+		// Self-PutAll is idempotent on maps and terminates cleanly.
+		m.PutAll(m.All())
+		assertMapMatchesModel(t, m, model)
+		if spec.CheckInternal != nil {
+			spec.CheckInternal(t, m)
+		}
 	})
 
 	Check(t, "Map/Stateful_model_and_String_format", func(t *rapid.T) {
@@ -181,6 +190,23 @@ func MutableMap[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 				v := spec.Value.Draw(t, "v")
 				m.Put(k, v)
 				model[k] = v
+			},
+			"PutAll": func(t *rapid.T) {
+				batchLen := rapid.IntRange(0, 6).Draw(t, "batchLen")
+				entries := make([]mapEntry[K, V], batchLen)
+				for i := range batchLen {
+					k := spec.Key.Draw(t, "k")
+					v := spec.Value.Draw(t, "v")
+					entries[i] = mapEntry[K, V]{key: k, val: v}
+					model[k] = v
+				}
+				m.PutAll(func(yield func(K, V) bool) {
+					for _, e := range entries {
+						if !yield(e.key, e.val) {
+							return
+						}
+					}
+				})
 			},
 			"Get": func(t *rapid.T) {
 				k := spec.Key.Draw(t, "k")
@@ -263,6 +289,10 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 		AssertSeq2Contract(t, "Backward", m.Backward(), true)
 		AssertSeqContract(t, "BackwardKeys", m.BackwardKeys(), true)
 		AssertSeqContract(t, "BackwardValues", m.BackwardValues(), true)
+
+		beforeKeys := CollectSeq(m.Keys())
+		m.PutAll(m.Backward())
+		SliceEqual(t, "PutAll(Backward) keeps insertion order", CollectSeq(m.Keys()), beforeKeys)
 	})
 
 	Check(t, "SequencedMap/Stateful_encounter_order_model", func(t *rapid.T) {
@@ -289,6 +319,27 @@ func MutableSequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K,
 				} else {
 					order = append(order, mapEntry[K, V]{key: k, val: v})
 				}
+			},
+			"PutAll": func(t *rapid.T) {
+				batchLen := rapid.IntRange(0, 6).Draw(t, "batchLen")
+				entries := make([]mapEntry[K, V], batchLen)
+				for i := range batchLen {
+					k := spec.Key.Draw(t, "k")
+					v := spec.Value.Draw(t, "v")
+					entries[i] = mapEntry[K, V]{key: k, val: v}
+					if idx := findIdx(k); idx >= 0 {
+						order[idx].val = v
+					} else {
+						order = append(order, mapEntry[K, V]{key: k, val: v})
+					}
+				}
+				m.PutAll(func(yield func(K, V) bool) {
+					for _, e := range entries {
+						if !yield(e.key, e.val) {
+							return
+						}
+					}
+				})
 			},
 			"PutFirst": func(t *rapid.T) {
 				k := spec.Key.Draw(t, "k")
@@ -562,6 +613,23 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 				m.Put(k, v)
 				model[k] = v
 			},
+			"PutAll": func(t *rapid.T) {
+				batchLen := rapid.IntRange(0, 6).Draw(t, "batchLen")
+				entries := make([]mapEntry[K, V], batchLen)
+				for i := range batchLen {
+					k := spec.Key.Draw(t, "k")
+					v := spec.Value.Draw(t, "v")
+					entries[i] = mapEntry[K, V]{key: k, val: v}
+					model[k] = v
+				}
+				m.PutAll(func(yield func(K, V) bool) {
+					for _, e := range entries {
+						if !yield(e.key, e.val) {
+							return
+						}
+					}
+				})
+			},
 			"Remove": func(t *rapid.T) {
 				k := spec.Key.Draw(t, "k")
 				m.Remove(k)
@@ -605,6 +673,8 @@ func MutableNavigableMap[K, V comparable](t *testing.T, spec NavigableMapSpec[K,
 				gotK, gotV := CollectSeq2(m.Between(a, b))
 				SliceEqual(t, "Between keys", gotK, wantK)
 				SliceEqual(t, "Between vals", gotV, wantV)
+				m.PutAll(m.Backward())
+				assertOrderedMap(t, m, sorted)
 			},
 			"Clear": func(_ *rapid.T) {
 				m.Clear()

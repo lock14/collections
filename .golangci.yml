@@ -1,40 +1,56 @@
+version: "2"
+
 run:
-  timeout: 5m
   tests: true
 
-issues:
-  max-issues-per-linter: 0
-  max-same-issues: 50
-  exclude-rules:
-    - path: (^|/|\\)bench_test\.go$
-      linters:
-        - unused
-
 linters:
-  disable-all: true
+  default: none
   enable:
+    - dupword
     - errcheck
     - gocyclo
     - govet
     - ineffassign
     - misspell
     - nolintlint
+    - predeclared
     - revive
     - staticcheck
     - unconvert
     - unused
     - whitespace
-
-linters-settings:
-  gocyclo:
-    min-complexity: 55
-  revive:
+  settings:
+    gocyclo:
+      min-complexity: 30
+    nolintlint:
+      require-explanation: true
+      require-specific: true
+    revive:
+      rules:
+        - name: exported
+        - name: package-comments
+        - name: blank-imports
+        - name: dot-imports
+        - name: var-naming
+  exclusions:
+    generated: lax
     rules:
-      - name: exported
-      - name: package-comments
-      - name: blank-imports
-      - name: dot-imports
-      - name: var-naming
-  nolintlint:
-    require-explanation: true
-    require-specific: true
+      - linters:
+          - unused
+        path: (^|/|\\)bench_test\.go$
+      - linters:
+          - gocyclo
+        path: _test\.go$
+
+issues:
+  max-issues-per-linter: 0
+  max-same-issues: 50
+
+formatters:
+  enable:
+    - gofmt
+  settings:
+    gofmt:
+      simplify: true
+  exclusions:
+    generated: lax

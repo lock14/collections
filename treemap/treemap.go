@@ -10,6 +10,7 @@
 // # Complexity
 //
 //   - Get, Put, Remove, ContainsKey: O(log n)
+//   - PutAll: O(k log(n + k)) for k input entries
 //   - First, Last, PollFirst, PollLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded entries
@@ -79,12 +80,19 @@ func WithComparator[K any](cmpFunc comparator.Comparator[K]) Option[K] {
 }
 
 // TreeMap is a B-tree backed map that implements
-// collections.MutableNavigableMap.
+// collections.MutableNavigableMap. Do not use a zero-value TreeMap directly;
+// construct one with New or NewOrdered.
 type TreeMap[K any, V any] struct {
 	root       *node[K, V]
 	size       int
 	degree     int
 	comparator comparator.Comparator[K]
+	iterDepth  int
+}
+
+type kvPair[K, V any] struct {
+	key K
+	val V
 }
 
 // New creates an empty TreeMap configured with the given options.
@@ -123,6 +131,24 @@ func NewOrdered[K cmp.Ordered, V any](opts ...Option[K]) *TreeMap[K, V] {
 // Put associates the specified value with the specified key in the map.
 func (m *TreeMap[K, V]) Put(key K, value V) {
 	m.put(key, value)
+}
+
+// PutAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys.
+func (m *TreeMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	var buf []kvPair[K, V]
+	buffered := false
+	for k, v := range seq {
+		if buffered || m.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, kvPair[K, V]{key: k, val: v})
+			continue
+		}
+		m.put(k, v)
+	}
+	for _, entry := range buf {
+		m.put(entry.key, entry.val)
+	}
 }
 
 // Remove removes the mapping for the specified key from the map if present.
@@ -314,7 +340,9 @@ func (m *TreeMap[K, V]) Higher(key K) (K, V, bool) {
 // All returns an iterator over all key-value pairs in ascending key order.
 func (m *TreeMap[K, V]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
+		m.iterDepth++
 		m.inOrder(m.root, yield)
+		m.iterDepth--
 	}
 }
 
@@ -344,7 +372,9 @@ func (m *TreeMap[K, V]) Values() iter.Seq[V] {
 // order.
 func (m *TreeMap[K, V]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
+		m.iterDepth++
 		m.reverseInOrder(m.root, yield)
+		m.iterDepth--
 	}
 }
 
@@ -375,7 +405,9 @@ func (m *TreeMap[K, V]) BackwardValues() iter.Seq[V] {
 func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
+		m.iterDepth++
 		m.rangeInOrder(m.root, from, zero, true, false, yield)
+		m.iterDepth--
 	}
 }
 
@@ -384,7 +416,9 @@ func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 func (m *TreeMap[K, V]) To(to K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
+		m.iterDepth++
 		m.rangeInOrder(m.root, zero, to, false, true, yield)
+		m.iterDepth--
 	}
 }
 
@@ -395,7 +429,9 @@ func (m *TreeMap[K, V]) Between(from, to K) iter.Seq2[K, V] {
 		if m.root == nil || m.comparator(from, to) >= 0 {
 			return
 		}
+		m.iterDepth++
 		m.rangeInOrder(m.root, from, to, true, true, yield)
+		m.iterDepth--
 	}
 }
 
@@ -474,7 +510,7 @@ func (m *TreeMap[K, V]) rangeInOrder(n *node[K, V], from, to K, checkFrom, check
 	}
 
 	for i := startIdx; i < len(n.keys); i++ {
-		if !n.leaf && !(i == startIdx && foundFrom) {
+		if !n.leaf && (i != startIdx || !foundFrom) {
 			cmpTo := -1
 			if checkTo {
 				cmpTo = m.comparator(n.keys[i], to)

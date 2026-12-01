@@ -1,7 +1,6 @@
 package linkedlist
 
 import (
-	"iter"
 	"slices"
 	"testing"
 
@@ -65,9 +64,8 @@ func TestLinkedList_Properties(t *testing.T) {
 	})
 
 	proptest.MutableDeque(t, proptest.DequeSpec[int]{
-		New:      func() collections.MutableDeque[int] { return New[int]() },
-		Elem:     rapid.IntRange(-50, 50),
-		Backward: func(d collections.MutableDeque[int]) iter.Seq[int] { return d.(*LinkedList[int]).Backward() },
+		New:  func() collections.MutableDeque[int] { return New[int]() },
+		Elem: rapid.IntRange(-50, 50),
 		CheckInternal: func(t *rapid.T, d collections.MutableDeque[int]) {
 			assertLinkedListInvariants(t, d.(*LinkedList[int]))
 		},
@@ -123,6 +121,22 @@ func TestLinkedList_Properties(t *testing.T) {
 				proptest.True(t, "unlinked back prev nil", victim.prev == nil)
 				proptest.True(t, "unlinked back next nil", victim.next == nil)
 				proptest.True(t, "unlinked back data nil", victim.data == nil)
+			},
+			"Insert": func(t *rapid.T) {
+				idx := rapid.IntRange(0, l.Size()).Draw(t, "idx")
+				v := rapid.Int().Draw(t, "v")
+				l.Insert(idx, &v)
+			},
+			"RemoveAt_zeros_unlinked_node": func(t *rapid.T) {
+				if l.Empty() {
+					return
+				}
+				idx := rapid.IntRange(0, l.Size()-1).Draw(t, "idx")
+				victim := l.get(idx)
+				_ = l.RemoveAt(idx)
+				proptest.True(t, "unlinked RemoveAt prev nil", victim.prev == nil)
+				proptest.True(t, "unlinked RemoveAt next nil", victim.next == nil)
+				proptest.True(t, "unlinked RemoveAt data nil", victim.data == nil)
 			},
 			"Clear": func(_ *rapid.T) {
 				l.Clear()
@@ -242,7 +256,7 @@ func TestLinkedList_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Isomorphism/Matches_SliceWrapper_on_List_and_Stack_operations", func(t *rapid.T) {
+	proptest.Check(t, "Isomorphism/Matches_ArrayList_on_List_and_Stack_operations", func(t *rapid.T) {
 		ll := New[int]()
 		sw := arraylist.New[int]()
 		elemGen := rapid.IntRange(-40, 40)
@@ -251,6 +265,7 @@ func TestLinkedList_Properties(t *testing.T) {
 			"": func(t *rapid.T) {
 				proptest.Equal(t, "Size", ll.Size(), sw.Size())
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(ll.All()), proptest.CollectSeq(sw.All()))
+				proptest.SliceEqual(t, "Backward", proptest.CollectSeq(ll.Backward()), proptest.CollectSeq(sw.Backward()))
 				proptest.Equal(t, "String", ll.String(), sw.String())
 				for i := range ll.Size() {
 					proptest.Equal(t, "Get(i)", ll.Get(i), sw.Get(i))
@@ -269,6 +284,19 @@ func TestLinkedList_Properties(t *testing.T) {
 				v := elemGen.Draw(t, "v")
 				ll.Set(idx, v)
 				sw.Set(idx, v)
+			},
+			"Insert": func(t *rapid.T) {
+				idx := rapid.IntRange(0, ll.Size()).Draw(t, "idx")
+				v := elemGen.Draw(t, "v")
+				ll.Insert(idx, v)
+				sw.Insert(idx, v)
+			},
+			"RemoveAt": func(t *rapid.T) {
+				if ll.Empty() {
+					return
+				}
+				idx := rapid.IntRange(0, ll.Size()-1).Draw(t, "idx")
+				proptest.Equal(t, "RemoveAt", ll.RemoveAt(idx), sw.RemoveAt(idx))
 			},
 			"Clear": func(_ *rapid.T) {
 				ll.Clear()
@@ -305,6 +333,10 @@ func TestLinkedList_Complexity(t *testing.T) {
 	proptest.AssertMaxAllocs(t, "AddBack_SingleNodeAlloc", 1, func() {
 		l.AddBack(1)
 		sink = l.RemoveBack()
+	})
+	proptest.AssertMaxAllocs(t, "Insert_RemoveAt_Middle_SingleNodeAlloc", 1, func() {
+		l.Insert(5, 42)
+		sink = l.RemoveAt(5)
 	})
 	_ = sink
 }

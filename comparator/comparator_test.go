@@ -169,4 +169,14 @@ func TestReverse(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("reverse_nil_panics", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if r := recover(); r == nil {
+				t.Errorf("expected panic for Reverse(nil)")
+			}
+		}()
+		_ = Reverse[int](nil)
+	})
 }

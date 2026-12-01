@@ -10,11 +10,11 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[[]byte, int])
+		check func(*testing.T, MutableMap[[]byte, int])
 	}{
 		{
 			name: "empty_state_and_missing_lookups",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				if !m.Empty() || m.Size() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Size())
 				}
@@ -33,7 +33,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "put_overwrite_empty_key_and_remove_pruning",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				m.Put([]byte{}, 99)
 				m.Put([]byte("a"), 1)
 				m.Put([]byte("ab"), 2)
@@ -80,7 +80,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "string_representation",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				sm := m.(*sliceMap[byte, int])
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
@@ -111,11 +111,11 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[[]byte, int])
+		check func(*testing.T, MutableMap[[]byte, int])
 	}{
 		{
 			name: "has_prefix_longest_shortest_and_prefixes_of",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				if m.HasPrefix(nil) || m.HasPrefix([]byte("a")) {
 					t.Errorf("expected HasPrefix false on empty map")
 				}
@@ -139,7 +139,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 				if !ok || string(lk) != "apple" || lv != 2 {
 					t.Errorf("LongestPrefixOf = (%q, %d, %v)", lk, lv, ok)
 				}
-				// Mutating returned slice must not corrupt trie
+				// Mutating returned slice must not corrupt trie.
 				lk[0] = 'X'
 				if !m.ContainsKey([]byte("apple")) {
 					t.Errorf("LongestPrefixOf returned aliased slice")
@@ -174,7 +174,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 		},
 		{
 			name: "remove_prefix_all_branches",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				m.RemovePrefix([]byte("x"))
 				m.RemovePrefix([]byte("xyz"))
 
@@ -207,7 +207,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 		},
 		{
 			name: "iterators_early_exits_and_caller_slice_mutation_safety",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m MutableMap[[]byte, int]) {
 				if slices.Collect(m.Keys()) != nil || slices.Collect(m.Values()) != nil {
 					t.Errorf("expected empty iterators on empty map")
 				}
@@ -217,7 +217,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 
 				keyBuf := []byte("app")
 				m.Put(keyBuf, 1)
-				keyBuf[0] = 'Z' // Mutate caller slice after Put
+				keyBuf[0] = 'Z' // Mutate caller slice after Put.
 				if !m.ContainsKey([]byte("app")) {
 					t.Fatalf("Put aliased caller slice")
 				}
@@ -261,7 +261,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					t.Errorf("PrefixesOf after caller mutation = %v", gotPref)
 				}
 
-				// Early exits at stop=1 and stop=2
+				// Exercise early exits at stop=1 and stop=2.
 				for _, stop := range []int{1, 2} {
 					c := 0
 					for range m.All() {
@@ -350,11 +350,11 @@ func TestSliceSet_Operations(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Set[[]byte])
+		check func(*testing.T, MutableSet[[]byte])
 	}{
 		{
 			name: "add_remove_contains_and_empty_panic",
-			check: func(t *testing.T, s Set[[]byte]) {
+			check: func(t *testing.T, s MutableSet[[]byte]) {
 				if !s.Empty() || s.Size() != 0 {
 					t.Errorf("expected empty set")
 				}
@@ -380,7 +380,7 @@ func TestSliceSet_Operations(t *testing.T) {
 		},
 		{
 			name: "bulk_operations_and_self_aliasing",
-			check: func(t *testing.T, s Set[[]byte]) {
+			check: func(t *testing.T, s MutableSet[[]byte]) {
 				other := NewSliceSet[byte]()
 				other.Add([]byte("a"))
 				s.RemoveAll(other)
@@ -425,7 +425,7 @@ func TestSliceSet_Operations(t *testing.T) {
 		},
 		{
 			name: "prefix_operations_iterators_and_string",
-			check: func(t *testing.T, s Set[[]byte]) {
+			check: func(t *testing.T, s MutableSet[[]byte]) {
 				ss := s.(*sliceSet[byte])
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
@@ -476,6 +476,17 @@ func TestSliceSet_Operations(t *testing.T) {
 				if s.Size() != 1 || !s.Contains([]byte("bat")) {
 					t.Errorf("RemovePrefix failed")
 				}
+
+				m1 := NewSliceMap[byte, int]()
+				m1.Put([]byte("a"), 1)
+				m1.Put([]byte("ab"), 2)
+				m2 := NewSliceMap[byte, int]()
+				m2.PutAll(m1.All())
+				m2.PutAll(m2.EntriesWithPrefix([]byte("a")))
+				m2.PutAll(m2.PrefixesOf([]byte("ab")))
+				if m2.Size() != 2 || m2.String() == "map[]" {
+					t.Errorf("unexpected m2 after PutAll: size=%d str=%q", m2.Size(), m2.String())
+				}
 			},
 		},
 	}
@@ -486,5 +497,24 @@ func TestSliceSet_Operations(t *testing.T) {
 			t.Parallel()
 			tc.check(t, NewSliceSet[byte]())
 		})
+	}
+}
+
+func TestSliceTrie_ReadOnlyViews(t *testing.T) {
+	t.Parallel()
+	m := NewSliceMap[byte, int]()
+	m.Put([]byte("app"), 1)
+	m.Put([]byte("bat"), 3)
+
+	var roMap Map[[]byte, int] = m
+	if roMap.Size() != 2 || !roMap.ContainsKey([]byte("app")) || !roMap.ContainsKey([]byte("bat")) {
+		t.Fatalf("unexpected read-only map state: %s", roMap.String())
+	}
+
+	s := NewSliceSet[byte]()
+	s.Add([]byte("go"))
+	var roSet Set[[]byte] = s
+	if roSet.Size() != 1 || !roSet.Contains([]byte("go")) {
+		t.Fatalf("unexpected read-only set state: %s", roSet.String())
 	}
 }

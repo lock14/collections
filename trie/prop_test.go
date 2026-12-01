@@ -55,6 +55,7 @@ func hasSlicePrefix(k, prefix []int) bool {
 
 func assertStringMapInvariants[V comparable](t *rapid.T, m *stringMap[V]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
 	proptest.True(t, "root non-nil", m.root != nil)
 	var zero V
 	count := 0
@@ -79,6 +80,7 @@ func assertStringMapInvariants[V comparable](t *rapid.T, m *stringMap[V]) {
 
 func assertSliceMapInvariants[E comparable, V comparable](t *rapid.T, m *sliceMap[E, V]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
 	proptest.True(t, "root non-nil", m.root != nil)
 	var zero V
 	count := 0
@@ -173,7 +175,7 @@ func checkTrieStringProperties(t *testing.T) {
 					proptest.True(t, "HasPrefix(stored)", m.HasPrefix(k))
 				}
 				sb.WriteByte(']')
-				proptest.Equal(t, "String sorted format", m.(fmt.Stringer).String(), sb.String())
+				proptest.Equal(t, "String sorted format", m.String(), sb.String())
 				proptest.Equal(t, "HasPrefix(\"\") == !Empty", m.HasPrefix(""), len(model) > 0)
 			},
 			"Put": func(t *rapid.T) {
@@ -265,7 +267,7 @@ func checkTrieStringProperties(t *testing.T) {
 				}
 				slices.Sort(want)
 				proptest.SliceEqual(t, "All sorted", proptest.CollectSeq(s.All()), want)
-				proptest.Equal(t, "String sorted", s.(fmt.Stringer).String(), fmt.Sprint(want))
+				proptest.Equal(t, "String sorted", s.String(), fmt.Sprint(want))
 			},
 			"Add": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
@@ -358,7 +360,7 @@ func checkTrieSliceMapProperties(t *testing.T) {
 				_ = proptest.CollectSeqPrefix(m.Keys(), 1)
 				_ = proptest.CollectSeqPrefix(m.Values(), 1)
 
-				str := m.(fmt.Stringer).String()
+				str := m.String()
 				if len(model) == 0 {
 					proptest.Equal(t, "empty String", str, "map[]")
 				} else {
@@ -491,7 +493,7 @@ func checkTrieSliceSetProperties(t *testing.T) {
 				proptest.Equal(t, "Size", s.Size(), len(model))
 				proptest.Equal(t, "Empty", s.Empty(), len(model) == 0)
 				proptest.True(t, "ContainsAll(self)", s.ContainsAll(s))
-				str := s.(fmt.Stringer).String()
+				str := s.String()
 				if len(model) == 0 {
 					proptest.Equal(t, "empty String", str, "[]")
 				} else {
@@ -605,7 +607,7 @@ func checkTrieIsomorphisms(t *testing.T) {
 
 				// TreeSet[string] and trie.Set iterate in UTF-8 byte order.
 				proptest.SliceEqual(t, "TreeSet.All == trie.Set.All", proptest.CollectSeq(ts.All()), proptest.CollectSeq(trs.All()))
-				proptest.Equal(t, "TreeSet.String == trie.Set.String", ts.String(), trs.(fmt.Stringer).String())
+				proptest.Equal(t, "TreeSet.String == trie.Set.String", ts.String(), trs.String())
 			},
 			"Add": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
@@ -667,7 +669,7 @@ func checkTrieIsomorphisms(t *testing.T) {
 				trK, trV := proptest.CollectSeq2(trm.All())
 				proptest.SliceEqual(t, "TreeMap.All keys == trie.Map.All keys", tmK, trK)
 				proptest.SliceEqual(t, "TreeMap.All vals == trie.Map.All vals", tmV, trV)
-				proptest.Equal(t, "TreeMap.String == trie.Map.String", tm.String(), trm.(fmt.Stringer).String())
+				proptest.Equal(t, "TreeMap.String == trie.Map.String", tm.String(), trm.String())
 				for i, k := range tmK {
 					hv, hok := hm.Get(k)
 					lv, lok := lhm.Get(k)

@@ -368,7 +368,7 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 					t.Fatal("expected empty Between on nil root")
 				}
 
-				// Put on nil root initializes root node cleanly
+				// Put on nil root initializes root node cleanly.
 				m.Put(5, 50)
 				if v, ok := m.Get(5); !ok || v != 50 {
 					t.Errorf("expected (50, true), got (%d, %v)", v, ok)
@@ -568,15 +568,20 @@ func TestTreeMap_SequencedAndNavigable(t *testing.T) {
 func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 	t.Parallel()
 	const n = 25
-	m := NewOrdered[int, string](WithDegree[int](2))
 	wantKeys := make([]int, 0, n)
 	for i := 1; i <= n; i++ {
-		k := i * 10
-		m.Put(k, fmt.Sprintf("v%d", k))
-		wantKeys = append(wantKeys, k)
+		wantKeys = append(wantKeys, i*10)
 	}
 	wantRevKeys := slices.Clone(wantKeys)
 	slices.Reverse(wantRevKeys)
+
+	buildFixture := func() *TreeMap[int, string] {
+		m := NewOrdered[int, string](WithDegree[int](2))
+		for _, k := range wantKeys {
+			m.Put(k, fmt.Sprintf("v%d", k))
+		}
+		return m
+	}
 
 	collectSeq2Keys := func(seq iter.Seq2[int, string]) []int {
 		var out []int
@@ -588,11 +593,11 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 
 	cases := []struct {
 		name  string
-		check func(*testing.T)
+		check func(*testing.T, *TreeMap[int, string])
 	}{
 		{
 			name: "forward_and_backward_full_and_every_early_exit_position",
-			check: func(t *testing.T) {
+			check: func(t *testing.T, m *TreeMap[int, string]) {
 				if got := slices.Collect(m.Keys()); !slices.Equal(got, wantKeys) {
 					t.Fatalf("Keys() = %v, want %v", got, wantKeys)
 				}
@@ -647,7 +652,7 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 		},
 		{
 			name: "from_to_between_exhaustive_bounds_and_early_breaks",
-			check: func(t *testing.T) {
+			check: func(t *testing.T, m *TreeMap[int, string]) {
 				empty := NewOrdered[int, string](WithDegree[int](2))
 				if collectSeq2Keys(empty.From(10)) != nil {
 					t.Errorf("expected empty From on empty map")
@@ -696,8 +701,8 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					}
 				}
 
-				// Test early break at every stop position inside rangeInOrder
-				expectedSub := wantKeys[2:22] // [30..220]
+				// Test early break at every stop position inside rangeInOrder.
+				expectedSub := wantKeys[2:22] // [30..220].
 				for stop := 1; stop <= len(expectedSub); stop++ {
 					var got []int
 					for k := range m.Between(30, 225) {
@@ -718,7 +723,7 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			tc.check(t)
+			tc.check(t, buildFixture())
 		})
 	}
 }
@@ -759,5 +764,21 @@ func TestTreeMap_String(t *testing.T) {
 				t.Errorf("String() = %q, want %q", got, tc.want)
 			}
 		})
+	}
+}
+
+func TestTreeMap_PutAll(t *testing.T) {
+	t.Parallel()
+	src := NewOrdered[int, string]()
+	src.Put(2, "b")
+	src.Put(1, "a")
+	src.Put(3, "c")
+
+	dst := NewOrdered[int, string]()
+	dst.Put(2, "old")
+	dst.PutAll(src.All())
+	dst.PutAll(dst.From(2))
+	if got := dst.String(); got != "map[1:a 2:b 3:c]" {
+		t.Fatalf("String() after PutAll = %q, want %q", got, "map[1:a 2:b 3:c]")
 	}
 }

@@ -116,3 +116,44 @@ func BenchmarkLinkedList_Backward(b *testing.B) {
 	}
 	sinkInt = sum
 }
+
+func BenchmarkLinkedList_Insert(b *testing.B) {
+	const batch = 64
+	l := linkedlist.New[int]()
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i += batch {
+		count := min(batch, b.N-i)
+		b.StopTimer()
+		l.Clear()
+		for j := range benchSize {
+			l.AddBack(j)
+		}
+		b.StartTimer()
+		for j := range count {
+			l.Insert(l.Size()/2, j)
+		}
+	}
+	sinkInt = l.Size()
+}
+
+func BenchmarkLinkedList_RemoveAt(b *testing.B) {
+	const batch = 64
+	l := linkedlist.New[int]()
+	var r int
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i += batch {
+		count := min(batch, b.N-i)
+		b.StopTimer()
+		l.Clear()
+		for j := range benchSize + count {
+			l.AddBack(j)
+		}
+		b.StartTimer()
+		for range count {
+			r = l.RemoveAt(l.Size() / 2)
+		}
+	}
+	sinkInt = r
+}

@@ -84,3 +84,17 @@ func BenchmarkHashMap_All(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkHashMap_PutAll(b *testing.B) {
+	b.ReportAllocs()
+	src := hashmap.New[int, int](hashmap.WithCapacity(benchSize))
+	for i := 0; i < benchSize; i++ {
+		src.Put(i, i)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dst := hashmap.New[int, int](hashmap.WithCapacity(benchSize))
+		dst.PutAll(src.All())
+		sinkInt = dst.Size()
+	}
+}

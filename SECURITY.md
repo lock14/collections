@@ -2,20 +2,18 @@
 
 ## Supported versions
 
-Security updates apply to the following revisions of `collections`:
+Security updates apply to the following versions of `collections`:
 
 | Version | Supported |
 | :--- | :--- |
+| `0.1.x` | Yes |
 | `main` branch | Yes |
-| Earlier revisions | No |
+| `< 0.1.0` | No |
 
 ## Reporting a vulnerability
 
-Report suspected security vulnerabilities privately rather than opening public GitHub issues or discussions:
-
-1. Submit a private report through
-   [GitHub Private Vulnerability Reporting](https://github.com/lock14/collections/security/advisories/new).
-2. If private vulnerability reporting is unavailable, email the repository maintainer directly.
+Report suspected security vulnerabilities privately rather than opening public GitHub issues or discussions. Submit a
+report through [GitHub Private Vulnerability Reporting](https://github.com/lock14/collections/security/advisories/new).
 
 ### What to include in a report
 

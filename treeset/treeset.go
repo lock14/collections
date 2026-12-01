@@ -10,6 +10,7 @@
 // # Complexity
 //
 //   - Add, Remove, RemoveElement, Contains: O(log n)
+//   - AddAll: O(k log(n + k)) for k input elements
 //   - First, Last, PollFirst, PollLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded elements
@@ -20,7 +21,7 @@
 //
 // Construct a set with [NewOrdered] for [cmp.Ordered] elements, or with [New]
 // and [WithComparator] for custom ordering. Tune B-tree branching with
-// [WithDegree].
+// [WithDegree] (default [DefaultDegree]).
 //
 // [New] panics if degree is less than 2 or if no non-nil comparator is
 // configured. [TreeSet.Remove], [TreeSet.First], [TreeSet.Last],
@@ -48,9 +49,14 @@ var (
 	_ fmt.Stringer                         = (*TreeSet[int])(nil)
 )
 
+const (
+	// DefaultDegree is the default minimum degree (t) of the underlying B-tree.
+	DefaultDegree = treemap.DefaultDegree
+)
+
 // config holds configuration values for constructing a TreeSet.
 type config[T any] struct {
-	degree     *int
+	degree     int
 	comparator comparator.Comparator[T]
 }
 
@@ -61,7 +67,7 @@ type Option[T any] func(*config[T])
 // New panics if degree is less than 2.
 func WithDegree[T any](degree int) Option[T] {
 	return func(c *config[T]) {
-		c.degree = &degree
+		c.degree = degree
 	}
 }
 
@@ -73,7 +79,8 @@ func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 	}
 }
 
-// TreeSet represents a sorted set of unique elements backed by a B-tree.
+// TreeSet represents a sorted set of unique elements backed by a B-tree. Do not
+// use a zero-value TreeSet directly; construct one with New or NewOrdered.
 type TreeSet[T any] struct {
 	m         *treemap.TreeMap[T, struct{}]
 	iterDepth int
@@ -82,21 +89,24 @@ type TreeSet[T any] struct {
 // New creates an empty TreeSet configured with the given options.
 // It panics if degree is less than 2 or if no non-nil comparator is provided.
 func New[T any](opts ...Option[T]) *TreeSet[T] {
-	cfg := &config[T]{}
+	cfg := &config[T]{
+		degree: DefaultDegree,
+	}
 	for _, option := range opts {
 		option(cfg)
 	}
-
-	var mapOpts []treemap.Option[T]
-	if cfg.degree != nil {
-		mapOpts = append(mapOpts, treemap.WithDegree[T](*cfg.degree))
+	if cfg.degree < 2 {
+		panic("treeset: degree must be at least 2")
 	}
-	if cfg.comparator != nil {
-		mapOpts = append(mapOpts, treemap.WithComparator[T](cfg.comparator))
+	if cfg.comparator == nil {
+		panic("treeset: comparator must be provided or use NewOrdered")
 	}
 
 	return &TreeSet[T]{
-		m: treemap.New[T, struct{}](mapOpts...),
+		m: treemap.New[T, struct{}](
+			treemap.WithDegree[T](cfg.degree),
+			treemap.WithComparator[T](cfg.comparator),
+		),
 	}
 }
 

@@ -8,18 +8,19 @@ import (
 )
 
 func ExampleLinkedList() {
-	// LinkedList is a doubly linked list, providing fast O(1) insertions
-	// and deletions at the front and back.
+	// LinkedList is a doubly linked list providing O(1) insertions and
+	// deletions at the front and back.
 	list := linkedlist.New[string]()
 
 	list.AddBack("Middle")
 	list.AddFront("Start")
+	list.Insert(2, "Extra")
 	list.AddBack("End")
 
-	// Set elements at a specific index (requires O(N) traversal to index)
+	// Replace and remove elements by index.
 	list.Set(1, "Second")
+	_ = list.RemoveAt(2)
 
-	// Iteration
 	for val := range list.All() {
 		fmt.Println(val)
 	}
@@ -148,6 +149,27 @@ func ExampleLinkedList_Set() {
 	fmt.Println(list.String())
 	// Output:
 	// [10 99 30]
+}
+
+func ExampleLinkedList_Insert() {
+	list := linkedlist.New[int]()
+	list.Add(10)
+	list.Add(30)
+	list.Insert(1, 20)
+	fmt.Println(list.String())
+	// Output:
+	// [10 20 30]
+}
+
+func ExampleLinkedList_RemoveAt() {
+	list := linkedlist.New[int]()
+	list.AddAll(slices.Values([]int{10, 20, 30}))
+	removed := list.RemoveAt(1)
+	fmt.Println(removed)
+	fmt.Println(list.String())
+	// Output:
+	// 20
+	// [10 30]
 }
 
 func ExampleLinkedList_Pop() {

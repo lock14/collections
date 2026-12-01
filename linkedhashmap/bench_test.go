@@ -128,3 +128,17 @@ func BenchmarkLinkedHashMap_Backward(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkLinkedHashMap_PutAll(b *testing.B) {
+	b.ReportAllocs()
+	src := linkedhashmap.New[int, int](linkedhashmap.WithCapacity(benchSize))
+	for i := 0; i < benchSize; i++ {
+		src.Put(i, i)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dst := linkedhashmap.New[int, int](linkedhashmap.WithCapacity(benchSize))
+		dst.PutAll(src.All())
+		sinkInt = dst.Size()
+	}
+}

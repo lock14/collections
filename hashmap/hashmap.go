@@ -8,16 +8,17 @@
 // # Complexity
 //
 //   - Get, Put, Remove, ContainsKey: average O(1)
+//   - PutAll: average O(k) for k input entries
 //   - Size, Empty, Clear: O(1)
 //   - All, Keys, Values: O(n) in unspecified Go map iteration order
 //
 // # Construction and behavior
 //
 // Construct an empty map with [New] and optional [WithCapacity], or wrap an
-// existing built-in map in place with [Wrap] (mutations alias the provided map;
-// passing nil allocates a fresh map). [HashMap.Get] returns (zero, false) for
-// absent keys, and [HashMap.Remove] acts as a silent no-op when a key is
-// absent.
+// existing built-in map in place with [Wrap] (mutations alias the provided map
+// until [HashMap.Clear] is called; passing nil allocates a fresh map).
+// [HashMap.Get] returns (zero, false) for absent keys, and [HashMap.Remove]
+// acts as a silent no-op when a key is absent.
 //
 // [New] panics if capacity is negative. Do not write to a zero-value [HashMap].
 //
@@ -29,7 +30,6 @@ package hashmap
 import (
 	"fmt"
 	"iter"
-	"maps"
 	"strings"
 
 	"github.com/lock14/collections"
@@ -56,9 +56,16 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// HashMap wraps Go's built-in map to implement collections.MutableMap.
+// HashMap wraps Go's built-in map to implement collections.MutableMap. Do not
+// write to a zero-value HashMap; construct one with New or Wrap.
 type HashMap[K comparable, V any] struct {
-	m map[K]V
+	m         map[K]V
+	iterDepth int
+}
+
+type kvPair[K, V any] struct {
+	key K
+	val V
 }
 
 // New creates an empty HashMap configured with the given options. It panics if
@@ -77,8 +84,9 @@ func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 }
 
 // Wrap wraps an existing built-in map without copying its entries. Mutations
-// through the returned HashMap directly modify raw, and vice versa. If raw is
-// nil, a new empty map is allocated so that subsequent writes do not panic.
+// through the returned HashMap directly modify raw (and vice versa) until
+// Clear is called, which allocates a fresh backing map. If raw is nil, a new
+// empty map is allocated so that subsequent writes do not panic.
 func Wrap[K comparable, V any](raw map[K]V) *HashMap[K, V] {
 	if raw == nil {
 		raw = make(map[K]V)
@@ -91,6 +99,24 @@ func Wrap[K comparable, V any](raw map[K]V) *HashMap[K, V] {
 // Put associates the specified value with the specified key in the map.
 func (m *HashMap[K, V]) Put(key K, value V) {
 	m.m[key] = value
+}
+
+// PutAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys.
+func (m *HashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	var buf []kvPair[K, V]
+	buffered := false
+	for k, v := range seq {
+		if buffered || m.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, kvPair[K, V]{key: k, val: v})
+			continue
+		}
+		m.m[k] = v
+	}
+	for _, entry := range buf {
+		m.m[entry.key] = entry.val
+	}
 }
 
 // Remove removes the mapping for the specified key from the map if present.
@@ -128,17 +154,44 @@ func (m *HashMap[K, V]) Empty() bool {
 
 // All returns an iterator over all key-value pairs in the map.
 func (m *HashMap[K, V]) All() iter.Seq2[K, V] {
-	return maps.All(m.m)
+	return func(yield func(K, V) bool) {
+		m.iterDepth++
+		for k, v := range m.m {
+			if !yield(k, v) {
+				m.iterDepth--
+				return
+			}
+		}
+		m.iterDepth--
+	}
 }
 
 // Keys returns an iterator over all keys in the map.
 func (m *HashMap[K, V]) Keys() iter.Seq[K] {
-	return maps.Keys(m.m)
+	return func(yield func(K) bool) {
+		m.iterDepth++
+		for k := range m.m {
+			if !yield(k) {
+				m.iterDepth--
+				return
+			}
+		}
+		m.iterDepth--
+	}
 }
 
 // Values returns an iterator over all values in the map.
 func (m *HashMap[K, V]) Values() iter.Seq[V] {
-	return maps.Values(m.m)
+	return func(yield func(V) bool) {
+		m.iterDepth++
+		for _, v := range m.m {
+			if !yield(v) {
+				m.iterDepth--
+				return
+			}
+		}
+		m.iterDepth--
+	}
 }
 
 // String returns a string representation of the map matching Go's built-in map

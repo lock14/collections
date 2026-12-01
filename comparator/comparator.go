@@ -31,7 +31,11 @@ func NaturalOrder[T cmp.Ordered]() Comparator[T] {
 }
 
 // Reverse returns a comparator that imposes the reverse ordering of cmpFunc.
+// It panics if cmpFunc is nil.
 func Reverse[T any](cmpFunc Comparator[T]) Comparator[T] {
+	if cmpFunc == nil {
+		panic("comparator: cmpFunc cannot be nil")
+	}
 	return func(t1, t2 T) int {
 		return cmpFunc(t2, t1)
 	}

@@ -87,6 +87,11 @@ func TestNew(t *testing.T) {
 			wantDirected: true,
 		},
 		{
+			name:         "later positive capacity overrides earlier negative capacity",
+			opts:         []Option{WithCapacity(-1), WithCapacity(16)},
+			wantDirected: false,
+		},
+		{
 			name:      "negative capacity panics",
 			opts:      []Option{WithCapacity(-1)},
 			wantPanic: true,
@@ -375,11 +380,11 @@ func TestGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(1) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(1)), []edgePair{{2, 1}, {3, 1}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(1) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(1)), []edgePair{{2, 1}, {3, 1}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(1) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(1) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(1) = %v, want %v", got, want)
 				}
 			},
 		},
@@ -401,11 +406,11 @@ func TestGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(5) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(5) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(5) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(5) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(5) = %v, want %v", got, want)
 				}
 
 				g.RemoveVertex(5)
@@ -446,11 +451,11 @@ func TestGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(2)), []edgePair{{1, 2}, {2, 2}, {2, 3}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(2) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(2)), []edgePair{{1, 2}, {2, 2}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(2) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(2)), []edgePair{{1, 2}, {2, 2}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(2) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(2)), []edgePair{{2, 2}, {2, 3}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(2) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(2)), []edgePair{{2, 2}, {2, 3}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(2) = %v, want %v", got, want)
 				}
 
 				g.AddEdge(3, 2)

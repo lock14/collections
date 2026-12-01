@@ -148,3 +148,17 @@ func BenchmarkTreeMap_Between(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkTreeMap_PutAll(b *testing.B) {
+	b.ReportAllocs()
+	src := treemap.NewOrdered[int, int]()
+	for i := 0; i < benchSize; i++ {
+		src.Put(i, i)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dst := treemap.NewOrdered[int, int]()
+		dst.PutAll(src.All())
+		sinkInt = dst.Size()
+	}
+}

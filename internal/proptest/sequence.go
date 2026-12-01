@@ -2,7 +2,6 @@ package proptest
 
 import (
 	"fmt"
-	"iter"
 	"slices"
 	"testing"
 
@@ -47,7 +46,7 @@ type ListSpec[T comparable] struct {
 	// Elem generates elements to insert into the list.
 	Elem *rapid.Generator[T]
 	// RemoveFromBack reports whether Remove drains from the end (true for
-	// SliceWrapper) or from the front (false for LinkedList).
+	// ArrayList) or from the front (false for LinkedList).
 	RemoveFromBack bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
 	CheckInternal func(t *rapid.T, list collections.MutableList[T])
@@ -69,8 +68,6 @@ type DequeSpec[T comparable] struct {
 	New func() collections.MutableDeque[T]
 	// Elem generates elements to insert into the deque.
 	Elem *rapid.Generator[T]
-	// Backward optionally returns a reverse iterator for the deque.
-	Backward func(collections.MutableDeque[T]) iter.Seq[T]
 	// CheckInternal optionally verifies white-box invariants after mutations.
 	CheckInternal func(t *rapid.T, deque collections.MutableDeque[T])
 }
@@ -283,7 +280,13 @@ func MutableList[T comparable](t *testing.T, spec ListSpec[T]) {
 		Panics(t, "Get(-1)", func() { l.Get(-1) })
 		Panics(t, "Set(0)", func() { l.Set(0, v) })
 		Panics(t, "Set(-1)", func() { l.Set(-1, v) })
+		Panics(t, "Insert(-1)", func() { l.Insert(-1, v) })
+		Panics(t, "Insert(1)", func() { l.Insert(1, v) })
+		Panics(t, "RemoveAt(0)", func() { l.RemoveAt(0) })
+		Panics(t, "RemoveAt(-1)", func() { l.RemoveAt(-1) })
 		Panics(t, "Remove", func() { l.Remove() })
+		SliceEqual(t, "empty Backward", CollectSeq(l.Backward()), nil)
+		AssertSeqContract(t, "empty Backward", l.Backward(), true)
 		if spec.CheckInternal != nil {
 			spec.CheckInternal(t, l)
 		}
@@ -317,6 +320,18 @@ func MutableList[T comparable](t *testing.T, spec ListSpec[T]) {
 		Panics(t, "Get(high)", func() { l.Get(badHigh) })
 		Panics(t, "Set(neg)", func() { l.Set(badNeg, repl) })
 		Panics(t, "Set(high)", func() { l.Set(badHigh, repl) })
+		Panics(t, "Insert(neg)", func() { l.Insert(badNeg, repl) })
+		Panics(t, "Insert(high+1)", func() { l.Insert(badHigh+1, repl) })
+		Panics(t, "RemoveAt(neg)", func() { l.RemoveAt(badNeg) })
+		Panics(t, "RemoveAt(high)", func() { l.RemoveAt(badHigh) })
+
+		// Insert at idx then RemoveAt(idx) cancels out and restores state.
+		stateBefore := CollectSeq(l.All())
+		insIdx := rapid.IntRange(0, l.Size()).Draw(t, "insIdx")
+		l.Insert(insIdx, repl)
+		Equal(t, "Get(insIdx) after Insert", l.Get(insIdx), repl)
+		Equal(t, "RemoveAt(insIdx)", l.RemoveAt(insIdx), repl)
+		SliceEqual(t, "Insert+RemoveAt cancellation", CollectSeq(l.All()), stateBefore)
 		if spec.CheckInternal != nil {
 			spec.CheckInternal(t, l)
 		}
@@ -360,6 +375,9 @@ func MutableList[T comparable](t *testing.T, spec ListSpec[T]) {
 				Equal(t, "Size", l.Size(), len(model))
 				Equal(t, "Empty", l.Empty(), len(model) == 0)
 				SliceEqual(t, "All", CollectSeq(l.All()), model)
+				rev := slices.Clone(model)
+				slices.Reverse(rev)
+				SliceEqual(t, "Backward", CollectSeq(l.Backward()), rev)
 				for i, want := range model {
 					Equal(t, "Get", l.Get(i), want)
 				}
@@ -389,6 +407,23 @@ func MutableList[T comparable](t *testing.T, spec ListSpec[T]) {
 				l.Set(idx, v)
 				model[idx] = v
 			},
+			"Insert": func(t *rapid.T) {
+				idx := rapid.IntRange(0, len(model)).Draw(t, "idx")
+				v := spec.Elem.Draw(t, "v")
+				l.Insert(idx, v)
+				model = slices.Insert(model, idx, v)
+			},
+			"RemoveAt": func(t *rapid.T) {
+				if len(model) == 0 {
+					Panics(t, "RemoveAt on empty", func() { l.RemoveAt(0) })
+					return
+				}
+				idx := rapid.IntRange(0, len(model)-1).Draw(t, "idx")
+				got := l.RemoveAt(idx)
+				want := model[idx]
+				model = slices.Delete(model, idx, idx+1)
+				Equal(t, "RemoveAt", got, want)
+			},
 			"Remove": func(t *rapid.T) {
 				if len(model) == 0 {
 					Panics(t, "Remove on empty", func() { l.Remove() })
@@ -411,6 +446,7 @@ func MutableList[T comparable](t *testing.T, spec ListSpec[T]) {
 			},
 			"IterContract": func(t *rapid.T) {
 				AssertSeqContract(t, "All", l.All(), true)
+				AssertSeqContract(t, "Backward", l.Backward(), true)
 			},
 		})
 	})
@@ -516,10 +552,8 @@ func MutableDeque[T comparable](t *testing.T, spec DequeSpec[T]) {
 		Equal(t, "Size", d.Size(), 0)
 		True(t, "Empty", d.Empty())
 		SliceEqual(t, "All", CollectSeq(d.All()), nil)
-		if spec.Backward != nil {
-			SliceEqual(t, "Backward", CollectSeq(spec.Backward(d)), nil)
-			AssertSeqContract(t, "empty Backward", spec.Backward(d), true)
-		}
+		SliceEqual(t, "Backward", CollectSeq(d.Backward()), nil)
+		AssertSeqContract(t, "empty Backward", d.Backward(), true)
 		if s, ok := d.(fmt.Stringer); ok {
 			Equal(t, "String", s.String(), "[]")
 		}
@@ -583,19 +617,18 @@ func MutableDeque[T comparable](t *testing.T, spec DequeSpec[T]) {
 		d.AddAll(slices.Values(xs))
 		SliceEqual(t, "All", CollectSeq(d.All()), xs)
 
-		if spec.Backward != nil {
-			rev := slices.Clone(xs)
-			slices.Reverse(rev)
-			SliceEqual(t, "Backward", CollectSeq(spec.Backward(d)), rev)
-			AssertSeqContract(t, "Backward", spec.Backward(d), true)
-			limit := rapid.IntRange(0, len(rev)+1).Draw(t, "limit")
-			AssertSeqEarlyBreak(t, "Backward prefix", spec.Backward(d), rev, limit)
+		rev := slices.Clone(xs)
+		slices.Reverse(rev)
+		SliceEqual(t, "Backward", CollectSeq(d.Backward()), rev)
+		AssertSeqContract(t, "Backward", d.Backward(), true)
+		limit := rapid.IntRange(0, len(rev)+1).Draw(t, "limit")
+		AssertSeqEarlyBreak(t, "Backward prefix", d.Backward(), rev, limit)
 
-			dSelf := spec.New()
-			dSelf.AddAll(slices.Values(xs))
-			dSelf.AddAll(spec.Backward(dSelf))
-			SliceEqual(t, "AddAll(Backward)", CollectSeq(dSelf.All()), append(slices.Clone(xs), rev...))
-		}
+		dSelf := spec.New()
+		dSelf.AddAll(slices.Values(xs))
+		dSelf.AddAll(dSelf.Backward())
+		SliceEqual(t, "AddAll(Backward)", CollectSeq(dSelf.All()), append(slices.Clone(xs), rev...))
+
 		for i := len(xs) - 1; i >= 0; i-- {
 			Equal(t, "RemoveBack", d.RemoveBack(), xs[i])
 		}
@@ -616,11 +649,9 @@ func MutableDeque[T comparable](t *testing.T, spec DequeSpec[T]) {
 					Equal(t, "PeekFront", d.PeekFront(), model[0])
 					Equal(t, "PeekBack", d.PeekBack(), model[len(model)-1])
 				}
-				if spec.Backward != nil {
-					rev := slices.Clone(model)
-					slices.Reverse(rev)
-					SliceEqual(t, "Backward", CollectSeq(spec.Backward(d)), rev)
-				}
+				rev := slices.Clone(model)
+				slices.Reverse(rev)
+				SliceEqual(t, "Backward", CollectSeq(d.Backward()), rev)
 				if s, ok := d.(fmt.Stringer); ok {
 					Equal(t, "String", s.String(), fmt.Sprint(model))
 				}

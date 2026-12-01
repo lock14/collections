@@ -89,22 +89,22 @@ func assertGraphMatchesModel(
 			selfLoops++
 		}
 
-		outEdges := collectEdges(g.OutIncidentEdges(v))
-		inEdges := collectEdges(g.InIncidentEdges(v))
+		outEdges := collectEdges(g.OutEdges(v))
+		inEdges := collectEdges(g.InEdges(v))
 		incEdges := collectEdges(g.IncidentEdges(v))
-		proptest.Equal(t, "len(OutIncidentEdges) == OutDegree", len(outEdges), outDeg)
-		proptest.Equal(t, "len(InIncidentEdges) == InDegree", len(inEdges), inDeg)
+		proptest.Equal(t, "len(OutEdges) == OutDegree", len(outEdges), outDeg)
+		proptest.Equal(t, "len(InEdges) == InDegree", len(inEdges), inDeg)
 
 		wantSuccs := make([]int, len(outEdges))
 		for i, e := range outEdges {
-			proptest.Equal(t, "OutIncidentEdges source", e.u, v)
+			proptest.Equal(t, "OutEdges source", e.u, v)
 			wantSuccs[i] = e.v
 		}
 		slices.Sort(wantSuccs)
 
 		wantPreds := make([]int, len(inEdges))
 		for i, e := range inEdges {
-			proptest.Equal(t, "InIncidentEdges target", e.v, v)
+			proptest.Equal(t, "InEdges target", e.v, v)
 			wantPreds[i] = e.u
 		}
 		slices.Sort(wantPreds)
@@ -117,8 +117,8 @@ func assertGraphMatchesModel(
 		slices.Sort(gotPreds)
 
 		proptest.SliceEqual(t, "Neighbors == Successors", gotNeighbors, gotSuccs)
-		proptest.SliceEqual(t, "Successors == OutIncidentEdges targets", gotSuccs, wantSuccs)
-		proptest.SliceEqual(t, "Predecessors == InIncidentEdges sources", gotPreds, wantPreds)
+		proptest.SliceEqual(t, "Successors == OutEdges targets", gotSuccs, wantSuccs)
+		proptest.SliceEqual(t, "Predecessors == InEdges sources", gotPreds, wantPreds)
 
 		if directed {
 			proptest.Equal(t, "directed Degree == In+Out", deg, inDeg+outDeg)
@@ -131,7 +131,7 @@ func assertGraphMatchesModel(
 			proptest.Equal(t, "undirected Degree == InDegree", deg, inDeg)
 			proptest.Equal(t, "undirected Degree == OutDegree", deg, outDeg)
 			proptest.SliceEqual(t, "undirected Predecessors == Neighbors", gotPreds, gotNeighbors)
-			proptest.SliceEqual(t, "undirected IncidentEdges == OutIncidentEdges", incEdges, outEdges)
+			proptest.SliceEqual(t, "undirected IncidentEdges == OutEdges", incEdges, outEdges)
 		}
 	}
 	if directed {
@@ -248,10 +248,10 @@ func runGraphStateMachine(t *rapid.T, directed bool) {
 			proptest.True(t, "Edges prefix(1)", len(ek) <= 1)
 			ik, _ := proptest.CollectSeq2Prefix(g.IncidentEdges(v), 1)
 			proptest.True(t, "IncidentEdges prefix(1)", len(ik) <= 1)
-			ink, _ := proptest.CollectSeq2Prefix(g.InIncidentEdges(v), 1)
-			proptest.True(t, "InIncidentEdges prefix(1)", len(ink) <= 1)
-			outk, _ := proptest.CollectSeq2Prefix(g.OutIncidentEdges(v), 1)
-			proptest.True(t, "OutIncidentEdges prefix(1)", len(outk) <= 1)
+			ink, _ := proptest.CollectSeq2Prefix(g.InEdges(v), 1)
+			proptest.True(t, "InEdges prefix(1)", len(ink) <= 1)
+			outk, _ := proptest.CollectSeq2Prefix(g.OutEdges(v), 1)
+			proptest.True(t, "OutEdges prefix(1)", len(outk) <= 1)
 		},
 		"Clear": func(_ *rapid.T) {
 			g.Clear()
@@ -442,6 +442,12 @@ func TestGraph_Complexity(t *testing.T) {
 		sum := 0
 		for v := range ug.Neighbors(10) {
 			sum += v
+		}
+		for u, v := range ug.InEdges(10) {
+			sum += u + v
+		}
+		for u, v := range ug.OutEdges(10) {
+			sum += u + v
 		}
 		for u, v := range ug.Edges() {
 			sum += u + v

@@ -17,7 +17,7 @@ func ExampleHashMap() {
 	age, ok := m.Get("Bob")
 	fmt.Printf("Bob: %d (found: %t)\n", age, ok)
 
-	// Update an existing key
+	// Update an existing key.
 	m.Put("Alice", 26)
 
 	for k, v := range m.All() {
@@ -76,13 +76,32 @@ func ExampleHashMap_Put() {
 	v, _ := m.Get("Alice")
 	fmt.Println("Alice:", v)
 
-	m.Put("Alice", 30) // Update
+	// Overwrite an existing key.
+	m.Put("Alice", 30)
 	v, _ = m.Get("Alice")
 	fmt.Println("Alice updated:", v)
 
 	// Output:
 	// Alice: 25
 	// Alice updated: 30
+}
+
+func ExampleHashMap_PutAll() {
+	src := hashmap.New[string, int]()
+	src.Put("Alice", 25)
+	src.Put("Bob", 30)
+
+	dst := hashmap.New[string, int]()
+	dst.Put("Alice", 20)
+	dst.PutAll(src.All())
+
+	for k, v := range dst.All() {
+		fmt.Printf("%s: %d\n", k, v)
+	}
+
+	// Unordered output:
+	// Alice: 25
+	// Bob: 30
 }
 
 func ExampleHashMap_Remove() {

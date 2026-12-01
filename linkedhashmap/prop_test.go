@@ -15,6 +15,7 @@ type kvEntry struct {
 
 func assertLinkedHashMapInvariants[K comparable, V any](t *rapid.T, m *LinkedHashMap[K, V]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
 	proptest.True(t, "sentinel non-nil", m.list != nil)
 	proptest.True(t, "len(hashtable) <= maxElements", len(m.hashtable) <= m.maxElements)
 	proptest.True(t, "sentinel.next.prev == sentinel", m.list.next.prev == m.list)

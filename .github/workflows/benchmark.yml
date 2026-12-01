@@ -36,14 +36,18 @@ jobs:
           fi
 
           echo "Base reference: $BASE"
-          GO_FILES=$(git diff --name-only $BASE...HEAD -- '*.go')
+          GO_FILES=$(git diff --name-only "$BASE...HEAD" -- '*.go')
 
           if [ -z "$GO_FILES" ]; then
             echo "No Go files changed. Skipping benchmarks."
-            echo "packages=[]" >> $GITHUB_OUTPUT
-            echo "empty=true" >> $GITHUB_OUTPUT
-            echo "## Benchmark regression check" >> $GITHUB_STEP_SUMMARY
-            echo "No Go files changed. Benchmarks skipped." >> $GITHUB_STEP_SUMMARY
+            {
+              echo "packages=[]"
+              echo "empty=true"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "## Benchmark regression check"
+              echo "No Go files changed. Benchmarks skipped."
+            } >> "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -63,18 +67,26 @@ jobs:
 
           if [ ${#PKGS[@]} -eq 0 ]; then
             echo "No existing packages changed. Skipping benchmarks."
-            echo "packages=[]" >> $GITHUB_OUTPUT
-            echo "empty=true" >> $GITHUB_OUTPUT
-            echo "## Benchmark regression check" >> $GITHUB_STEP_SUMMARY
-            echo "No existing package changes detected. Benchmarks skipped." >> $GITHUB_STEP_SUMMARY
+            {
+              echo "packages=[]"
+              echo "empty=true"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "## Benchmark regression check"
+              echo "No existing package changes detected. Benchmarks skipped."
+            } >> "$GITHUB_STEP_SUMMARY"
           else
             JSON=$(printf "%s\n" "${PKGS[@]}" | jq -R . | jq -s -c .)
             echo "Detected packages for benchmark matrix: $JSON"
-            echo "packages=$JSON" >> $GITHUB_OUTPUT
-            echo "empty=false" >> $GITHUB_OUTPUT
-            echo "## Benchmark regression check plan" >> $GITHUB_STEP_SUMMARY
-            echo "- **Base reference**: \`$BASE\`" >> $GITHUB_STEP_SUMMARY
-            echo "- **Packages to benchmark in parallel**: \`${PKGS[*]}\`" >> $GITHUB_STEP_SUMMARY
+            {
+              echo "packages=$JSON"
+              echo "empty=false"
+            } >> "$GITHUB_OUTPUT"
+            {
+              echo "## Benchmark regression check plan"
+              echo "- **Base reference**: \`$BASE\`"
+              echo "- **Packages to benchmark in parallel**: \`${PKGS[*]}\`"
+            } >> "$GITHUB_STEP_SUMMARY"
           fi
 
   benchmark:
@@ -144,6 +156,6 @@ jobs:
             echo '```'
             echo ""
             echo "</details>"
-          } >> $GITHUB_STEP_SUMMARY
+          } >> "$GITHUB_STEP_SUMMARY"
 
-          exit $EXIT_CODE
+          exit "$EXIT_CODE"

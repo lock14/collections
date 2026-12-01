@@ -82,7 +82,8 @@ func WithCapacity(capacity int) Option {
 }
 
 // BitSet represents a dynamically growing vector of bits implementing
-// collections.MutableNavigableSet[int].
+// collections.MutableNavigableSet[int]. The zero value of BitSet is an empty
+// set ready to use.
 type BitSet struct {
 	bits         []uint64
 	maxWordInUse int
