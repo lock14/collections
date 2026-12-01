@@ -10,8 +10,8 @@
 //   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge, Degree,
 //     InDegree, OutDegree: average O(1)
 //   - Order, Size, Directed, Clear: O(1)
-//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges:
-//     O(deg(v))
+//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges,
+//     InEdges, OutEdges: O(deg(v))
 //   - Vertices, Edges, Clone, Equal: O(V + E)
 //
 // # Construction and behavior
@@ -42,7 +42,8 @@ var _ fmt.Stringer = (*Graph[int])(nil)
 
 // config holds configuration values for New to use when constructing a Graph.
 type config struct {
-	delegateOps []labeledgraph.Option
+	directed bool
+	capacity int
 }
 
 // Option represents a configuration option for constructing a Graph.
@@ -51,7 +52,7 @@ type Option func(c *config)
 // WithDirected configures New to return a directed graph.
 func WithDirected() Option {
 	return func(c *config) {
-		c.delegateOps = append(c.delegateOps, labeledgraph.WithDirected())
+		c.directed = true
 	}
 }
 
@@ -59,28 +60,34 @@ func WithDirected() Option {
 // capacity. New panics if capacity is negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
-		if capacity < 0 {
-			panic("graph: capacity cannot be negative")
-		}
-		c.delegateOps = append(c.delegateOps, labeledgraph.WithCapacity(capacity))
+		c.capacity = capacity
 	}
 }
 
 type void struct{}
 
-// Graph is a graph with vertices of type V.
+// Graph is a graph with vertices of type V. Do not use a zero-value Graph
+// directly; construct one with New.
 type Graph[V comparable] struct {
 	delegate *labeledgraph.LabeledGraph[V, void]
 }
 
-// New returns a new Graph constructed according to the given options.
+// New returns a new Graph constructed according to the given options. It
+// panics if configured with a negative capacity.
 func New[V comparable](opts ...Option) *Graph[V] {
 	cfg := &config{}
 	for _, opt := range opts {
 		opt(cfg)
 	}
+	if cfg.capacity < 0 {
+		panic("graph: capacity cannot be negative")
+	}
+	delegateOps := []labeledgraph.Option{labeledgraph.WithCapacity(cfg.capacity)}
+	if cfg.directed {
+		delegateOps = append(delegateOps, labeledgraph.WithDirected())
+	}
 	return &Graph[V]{
-		delegate: labeledgraph.New[V, void](cfg.delegateOps...),
+		delegate: labeledgraph.New[V, void](delegateOps...),
 	}
 }
 
@@ -229,22 +236,22 @@ func (g *Graph[V]) IncidentEdges(v V) iter.Seq2[V, V] {
 	return g.delegate.IncidentEdges(v)
 }
 
-// InIncidentEdges returns an iterator over the edges coming into the given
-// vertex, or an empty sequence if the vertex is not in the graph.
+// InEdges returns an iterator over the edges coming into the given vertex, or
+// an empty sequence if the vertex is not in the graph.
 //   - For directed graphs, each incoming edge terminating at v is yielded
 //     once as (u, v).
 //   - For undirected graphs, each incident edge is yielded once as (u, v).
-func (g *Graph[V]) InIncidentEdges(v V) iter.Seq2[V, V] {
-	return g.delegate.InIncidentEdges(v)
+func (g *Graph[V]) InEdges(v V) iter.Seq2[V, V] {
+	return g.delegate.InEdges(v)
 }
 
-// OutIncidentEdges returns an iterator over the edges going out of the given
-// vertex, or an empty sequence if the vertex is not in the graph.
+// OutEdges returns an iterator over the edges going out of the given vertex,
+// or an empty sequence if the vertex is not in the graph.
 //   - For directed graphs, each outgoing edge originating at u is yielded
 //     once as (u, v).
 //   - For undirected graphs, each incident edge is yielded once as (u, v).
-func (g *Graph[V]) OutIncidentEdges(u V) iter.Seq2[V, V] {
-	return g.delegate.OutIncidentEdges(u)
+func (g *Graph[V]) OutEdges(u V) iter.Seq2[V, V] {
+	return g.delegate.OutEdges(u)
 }
 
 // String returns a string representation of the graph.

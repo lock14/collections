@@ -11,9 +11,10 @@
 //   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge, Label,
 //     SetLabel, Degree, InDegree, OutDegree: average O(1)
 //   - Order, Size, Directed, Clear: O(1)
-//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges:
-//     O(deg(v))
-//   - Vertices, Edges, Clone, Equal: O(V + E)
+//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges,
+//     InEdges, OutEdges, LabeledIncidentEdges, LabeledInEdges,
+//     LabeledOutEdges: O(deg(v))
+//   - Vertices, Edges, LabeledEdges, Clone, Equal: O(V + E)
 //
 // # Construction and behavior
 //
@@ -22,8 +23,8 @@
 // [LabeledGraph.AddEdge] inserts missing endpoints and overwrites any existing
 // label on the edge, whereas [LabeledGraph.SetLabel] is a no-op if the edge
 // does not exist. On undirected graphs, [LabeledGraph.Edges],
-// [LabeledGraph.Size], and [LabeledGraph.String] each count or yield every
-// edge (including self-loops) once.
+// [LabeledGraph.LabeledEdges], [LabeledGraph.Size], and [LabeledGraph.String]
+// each count or yield every edge (including self-loops) once.
 //
 // [New] panics if capacity is negative. Do not use a zero-value [LabeledGraph]
 // directly.
@@ -67,6 +68,17 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
+// Edge represents a labeled edge from From to To carrying Label.
+type Edge[V comparable, L any] struct {
+	// From is the source vertex (or first endpoint in an undirected graph).
+	From V
+	// To is the destination vertex (or second endpoint in an undirected
+	// graph).
+	To V
+	// Label is the value associated with the edge.
+	Label L
+}
+
 type edges[V comparable, L any] struct {
 	out map[V]L
 	in  map[V]struct{} // nil for undirected graphs
@@ -74,7 +86,8 @@ type edges[V comparable, L any] struct {
 }
 
 // LabeledGraph is a graph with vertices of type V and edges labeled with
-// type L.
+// type L. Do not use a zero-value LabeledGraph directly; construct one with
+// New.
 type LabeledGraph[V comparable, L any] struct {
 	nodes      map[V]edges[V, L]
 	edgeCount  int
@@ -455,12 +468,12 @@ func (g *LabeledGraph[V, L]) IncidentEdges(v V) iter.Seq2[V, V] {
 	}
 }
 
-// InIncidentEdges returns an iterator over the edges coming into the given
-// vertex, or an empty sequence if the vertex is not in the graph.
+// InEdges returns an iterator over the edges coming into the given vertex, or
+// an empty sequence if the vertex is not in the graph.
 //   - For directed graphs, each incoming edge terminating at v is yielded
 //     once as (u, v).
 //   - For undirected graphs, each incident edge is yielded once as (u, v).
-func (g *LabeledGraph[V, L]) InIncidentEdges(v V) iter.Seq2[V, V] {
+func (g *LabeledGraph[V, L]) InEdges(v V) iter.Seq2[V, V] {
 	return func(yield func(V, V) bool) {
 		ev, ok := g.nodes[v]
 		if !ok {
@@ -482,12 +495,12 @@ func (g *LabeledGraph[V, L]) InIncidentEdges(v V) iter.Seq2[V, V] {
 	}
 }
 
-// OutIncidentEdges returns an iterator over the edges going out of the given
-// vertex, or an empty sequence if the vertex is not in the graph.
+// OutEdges returns an iterator over the edges going out of the given vertex,
+// or an empty sequence if the vertex is not in the graph.
 //   - For directed graphs, each outgoing edge originating at u is yielded
 //     once as (u, v).
 //   - For undirected graphs, each incident edge is yielded once as (u, v).
-func (g *LabeledGraph[V, L]) OutIncidentEdges(u V) iter.Seq2[V, V] {
+func (g *LabeledGraph[V, L]) OutEdges(u V) iter.Seq2[V, V] {
 	return func(yield func(V, V) bool) {
 		eu, ok := g.nodes[u]
 		if !ok {
@@ -495,6 +508,124 @@ func (g *LabeledGraph[V, L]) OutIncidentEdges(u V) iter.Seq2[V, V] {
 		}
 		for v := range eu.out {
 			if !yield(u, v) {
+				return
+			}
+		}
+	}
+}
+
+// LabeledEdges returns an iterator over all edges and their labels in the
+// graph.
+//   - For directed graphs, each directed edge is yielded once as an [Edge]
+//     with From: u, To: v, and Label: label.
+//   - For undirected graphs, each edge is yielded once (including self-loops)
+//     with unspecified endpoint order.
+func (g *LabeledGraph[V, L]) LabeledEdges() iter.Seq[Edge[V, L]] {
+	return func(yield func(Edge[V, L]) bool) {
+		if g.isDirected {
+			for u, e := range g.nodes {
+				for v, label := range e.out {
+					if !yield(Edge[V, L]{From: u, To: v, Label: label}) {
+						return
+					}
+				}
+			}
+			return
+		}
+		for u, eu := range g.nodes {
+			for v, label := range eu.out {
+				if eu.id <= g.nodes[v].id {
+					if !yield(Edge[V, L]{From: u, To: v, Label: label}) {
+						return
+					}
+				}
+			}
+		}
+	}
+}
+
+// LabeledIncidentEdges returns an iterator over all edges and their labels
+// incident to the given vertex, or an empty sequence if the vertex is not in
+// the graph.
+//   - For directed graphs, LabeledIncidentEdges yields incoming edges with
+//     From: u and To: v, and outgoing edges with From: v and To: w, yielding
+//     any self-loop (v, v) once.
+//   - For undirected graphs, each incident edge is yielded once with
+//     From: v and To: w.
+func (g *LabeledGraph[V, L]) LabeledIncidentEdges(v V) iter.Seq[Edge[V, L]] {
+	return func(yield func(Edge[V, L]) bool) {
+		ev, ok := g.nodes[v]
+		if !ok {
+			return
+		}
+		if g.isDirected {
+			for u := range ev.in {
+				if !yield(Edge[V, L]{From: u, To: v, Label: g.nodes[u].out[v]}) {
+					return
+				}
+			}
+			for w, label := range ev.out {
+				if w == v {
+					continue
+				}
+				if !yield(Edge[V, L]{From: v, To: w, Label: label}) {
+					return
+				}
+			}
+			return
+		}
+		for w, label := range ev.out {
+			if !yield(Edge[V, L]{From: v, To: w, Label: label}) {
+				return
+			}
+		}
+	}
+}
+
+// LabeledInEdges returns an iterator over the edges and their labels coming
+// into the given vertex, or an empty sequence if the vertex is not in the
+// graph.
+//   - For directed graphs, each incoming edge terminating at v is yielded
+//     once with From: u and To: v.
+//   - For undirected graphs, each incident edge is yielded once with
+//     From: u and To: v.
+func (g *LabeledGraph[V, L]) LabeledInEdges(v V) iter.Seq[Edge[V, L]] {
+	return func(yield func(Edge[V, L]) bool) {
+		ev, ok := g.nodes[v]
+		if !ok {
+			return
+		}
+		if g.isDirected {
+			for u := range ev.in {
+				if !yield(Edge[V, L]{From: u, To: v, Label: g.nodes[u].out[v]}) {
+					return
+				}
+			}
+			return
+		}
+		for u, label := range ev.out {
+			if !yield(Edge[V, L]{From: u, To: v, Label: label}) {
+				return
+			}
+		}
+	}
+}
+
+// LabeledOutEdges returns an iterator over the edges and their labels going
+// out of the given vertex, or an empty sequence if the vertex is not in the
+// graph.
+//   - For directed graphs, each outgoing edge originating at u is yielded
+//     once with From: u and To: v.
+//   - For undirected graphs, each incident edge is yielded once with
+//     From: u and To: v.
+func (g *LabeledGraph[V, L]) LabeledOutEdges(u V) iter.Seq[Edge[V, L]] {
+	return func(yield func(Edge[V, L]) bool) {
+		eu, ok := g.nodes[u]
+		if !ok {
+			return
+		}
+		for v, label := range eu.out {
+			if !yield(Edge[V, L]{From: u, To: v, Label: label}) {
 				return
 			}
 		}

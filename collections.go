@@ -77,6 +77,8 @@ type List[T any] interface {
 	// Get returns the element at the specified index. It panics if idx is out
 	// of bounds.
 	Get(idx int) T
+	// Backward returns an iterator over the elements in reverse index order.
+	Backward() iter.Seq[T]
 }
 
 // MutableList represents an ordered collection that can be modified.
@@ -86,6 +88,12 @@ type MutableList[T any] interface {
 	// Set replaces the element at the specified index with the given element.
 	// It panics if idx is out of bounds.
 	Set(idx int, t T)
+	// Insert inserts the given element at the specified index, shifting
+	// subsequent elements to the right. It panics if idx < 0 or idx > Size().
+	Insert(idx int, t T)
+	// RemoveAt removes and returns the element at the specified index, shifting
+	// subsequent elements to the left. It panics if idx < 0 or idx >= Size().
+	RemoveAt(idx int) T
 }
 
 // Queue represents a collection that holds elements prior to processing.
@@ -132,6 +140,9 @@ type Deque[T any] interface {
 	// PeekBack returns the element at the back of the deque without removing
 	// it. It panics if the deque is empty.
 	PeekBack() T
+	// Backward returns an iterator over the elements in reverse order from
+	// back to front.
+	Backward() iter.Seq[T]
 }
 
 // MutableDeque represents a deque that can be modified.
@@ -199,6 +210,9 @@ type MutableMap[K any, V any] interface {
 	Map[K, V]
 	// Put associates the specified value with the specified key in the map.
 	Put(K, V)
+	// PutAll copies all key-value pairs from the given sequence into the map,
+	// overwriting values for keys that already exist.
+	PutAll(iter.Seq2[K, V])
 	// Remove removes the mapping for the specified key from the map if present.
 	Remove(K)
 	// Clear removes all key-value pairs from the map.

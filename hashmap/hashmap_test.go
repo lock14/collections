@@ -239,6 +239,28 @@ func TestHashMap_Operations(t *testing.T) {
 				if count != 1 {
 					t.Errorf("expected early break count 1, got %d", count)
 				}
+				countK := 0
+				for range m.Keys() {
+					countK++
+					break
+				}
+				countV := 0
+				for range m.Values() {
+					countV++
+					break
+				}
+				if countK != 1 || countV != 1 {
+					t.Errorf("expected Keys/Values early break 1, got %d/%d", countK, countV)
+				}
+
+				other := New[int, string]()
+				other.Put(2, "updated")
+				other.Put(3, "c")
+				m.PutAll(other.All())
+				m.PutAll(m.All())
+				if v, ok := m.Get(2); !ok || v != "updated" || m.Size() != 3 {
+					t.Errorf("unexpected state after PutAll: size=%d v=%q ok=%v", m.Size(), v, ok)
+				}
 			},
 		},
 		{

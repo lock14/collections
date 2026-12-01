@@ -305,13 +305,13 @@ func ExampleGraph_IncidentEdges() {
 	// 3 -> 2
 }
 
-func ExampleGraph_InIncidentEdges() {
+func ExampleGraph_InEdges() {
 	g := graph.New[int](graph.WithDirected())
 	g.AddEdge(1, 3)
 	g.AddEdge(2, 3)
 	g.AddEdge(3, 4)
 
-	for u, v := range g.InIncidentEdges(3) {
+	for u, v := range g.InEdges(3) {
 		fmt.Printf("%d -> %d\n", u, v)
 	}
 
@@ -320,13 +320,13 @@ func ExampleGraph_InIncidentEdges() {
 	// 2 -> 3
 }
 
-func ExampleGraph_OutIncidentEdges() {
+func ExampleGraph_OutEdges() {
 	g := graph.New[int](graph.WithDirected())
 	g.AddEdge(1, 2)
 	g.AddEdge(2, 3)
 	g.AddEdge(2, 4)
 
-	for u, v := range g.OutIncidentEdges(2) {
+	for u, v := range g.OutEdges(2) {
 		fmt.Printf("%d -> %d\n", u, v)
 	}
 

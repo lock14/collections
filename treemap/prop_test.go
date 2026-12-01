@@ -14,6 +14,7 @@ import (
 
 func checkBTreeInvariants[K comparable, V comparable](t *rapid.T, m *TreeMap[K, V]) {
 	t.Helper()
+	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
 	proptest.True(t, "degree >= 2", m.degree >= 2)
 	if m.root == nil {
 		proptest.Equal(t, "nil root size", m.size, 0)

@@ -19,7 +19,7 @@ func TestNew(t *testing.T) {
 				if m.Size() != 0 || !m.Empty() {
 					t.Errorf("expected empty map, got size %d", m.Size())
 				}
-				if m.accessOrder != InsertionOrder {
+				if m.accessOrder != insertionOrder {
 					t.Errorf("expected insertion order by default")
 				}
 				m.Put(1, 10)
@@ -33,7 +33,7 @@ func TestNew(t *testing.T) {
 			name: "access_order",
 			opts: []Option{WithAccessOrder()},
 			check: func(t *testing.T, m *LinkedHashMap[int, int]) {
-				if m.accessOrder != AccessOrder {
+				if m.accessOrder != accessOrder {
 					t.Errorf("expected access order")
 				}
 			},
@@ -42,7 +42,7 @@ func TestNew(t *testing.T) {
 			name: "insertion_order_override",
 			opts: []Option{WithAccessOrder(), WithInsertionOrder()},
 			check: func(t *testing.T, m *LinkedHashMap[int, int]) {
-				if m.accessOrder != InsertionOrder {
+				if m.accessOrder != insertionOrder {
 					t.Errorf("expected insertion order")
 				}
 			},
@@ -351,11 +351,11 @@ func TestLinkedHashMap_Sequenced(t *testing.T) {
 			check: func(t *testing.T, m *LinkedHashMap[int, string]) {
 				m.PutFirst(1, "A")
 				m.PutFirst(2, "B")
-				m.PutFirst(3, "C") // Evicts tail (1)
+				m.PutFirst(3, "C") // Evicts tail (1).
 				if got := slices.Collect(m.Keys()); !slices.Equal(got, []int{3, 2}) {
 					t.Errorf("expected [3 2], got %v", got)
 				}
-				m.PutLast(4, "D") // Evicts head (3)
+				m.PutLast(4, "D") // Evicts head (3).
 				if got := slices.Collect(m.Keys()); !slices.Equal(got, []int{2, 4}) {
 					t.Errorf("expected [2 4], got %v", got)
 				}
@@ -544,6 +544,51 @@ func TestLinkedHashMap_String(t *testing.T) {
 			if got := m.String(); got != tc.want {
 				t.Errorf("String() = %q, want %q", got, tc.want)
 			}
+		})
+	}
+}
+
+func TestLinkedHashMap_PutAllAndZeroValueClear(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name  string
+		check func(*testing.T)
+	}{
+		{
+			name: "putall_and_access_order_self_iteration",
+			check: func(t *testing.T) {
+				src := New[int, int]()
+				src.Put(1, 10)
+				src.Put(2, 20)
+				src.Put(3, 30)
+
+				dst := New[int, int](WithAccessOrder())
+				dst.PutAll(src.All())
+				dst.PutAll(dst.All())
+				dst.PutAll(dst.Backward())
+				if !slices.Equal(slices.Collect(dst.Keys()), []int{3, 2, 1}) {
+					t.Fatalf("unexpected keys after Backward PutAll: %v", slices.Collect(dst.Keys()))
+				}
+			},
+		},
+		{
+			name: "zero_value_clear_initializes_unbounded_capacity",
+			check: func(t *testing.T) {
+				var z LinkedHashMap[int, int]
+				z.Clear()
+				z.Put(1, 100)
+				if v, ok := z.Get(1); !ok || v != 100 || z.Size() != 1 {
+					t.Fatalf("expected Put after Clear on zero-value map to retain entry, got (%d, %v) size=%d", v, ok, z.Size())
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tc.check(t)
 		})
 	}
 }

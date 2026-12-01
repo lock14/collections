@@ -453,11 +453,11 @@ func TestLinkedHashSet_SequencedAndBackward(t *testing.T) {
 			check: func(t *testing.T, s *LinkedHashSet[int]) {
 				s.AddFirst(1)
 				s.AddFirst(2)
-				s.AddFirst(3) // Evicts tail (1)
+				s.AddFirst(3) // Evicts tail (1).
 				if got := slices.Collect(s.All()); !slices.Equal(got, []int{3, 2}) {
 					t.Errorf("expected [3 2], got %v", got)
 				}
-				s.AddLast(4) // Evicts head (3)
+				s.AddLast(4) // Evicts head (3).
 				if got := slices.Collect(s.All()); !slices.Equal(got, []int{2, 4}) {
 					t.Errorf("expected [2 4], got %v", got)
 				}

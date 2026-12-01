@@ -6,6 +6,28 @@ import (
 	"github.com/lock14/collections/trie"
 )
 
+func ExampleMap() {
+	// Populate a MutableMap and pass it to a helper accepting read-only Map.
+	routes := trie.NewMap[string]()
+	routes.Put("/api/v1/users", "users-service")
+	routes.Put("/api/v1/orders", "orders-service")
+
+	resolve := func(table trie.Map[string, string], path string) string {
+		_, target, ok := table.LongestPrefixOf(path)
+		if !ok {
+			return "not-found"
+		}
+		return target
+	}
+
+	fmt.Println(resolve(routes, "/api/v1/users/42"))
+	fmt.Println(resolve(routes, "/healthz"))
+
+	// Output:
+	// users-service
+	// not-found
+}
+
 func ExampleNewMap() {
 	m := trie.NewMap[int]()
 
@@ -130,7 +152,25 @@ func ExampleMap_PrefixesOf() {
 	// abc: 3
 }
 
-func ExampleMap_RemovePrefix() {
+func ExampleMutableMap_PutAll() {
+	defaults := trie.NewMap[int]()
+	defaults.Put("timeout", 30)
+	defaults.Put("retries", 3)
+
+	cfg := trie.NewMap[int]()
+	cfg.Put("retries", 5)
+	cfg.PutAll(defaults.All())
+
+	for k, v := range cfg.All() {
+		fmt.Printf("%s: %d\n", k, v)
+	}
+
+	// Output:
+	// retries: 3
+	// timeout: 30
+}
+
+func ExampleMutableMap_RemovePrefix() {
 	m := trie.NewMap[int]()
 	m.Put("tmp/a", 1)
 	m.Put("tmp/b", 2)

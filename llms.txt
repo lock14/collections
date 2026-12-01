@@ -42,11 +42,12 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - `Iterable[T]`: Provides `All() iter.Seq[T]`.
 - `Collection[T]` and `MutableCollection[T]`: Define `Size() int`, `Empty() bool`, `Add(T)`, `Remove() T`,
   `AddAll(iter.Seq[T])`, and `Clear()`.
-- `List[T]` and `MutableList[T]`: Indexable sequences with `Get(idx int) T` and `Set(idx int, t T)`.
+- `List[T]` and `MutableList[T]`: Indexable sequences with `Get(idx int) T`, `Backward() iter.Seq[T]`,
+  `Set(idx int, t T)`, `Insert(idx int, t T)`, and `RemoveAt(idx int) T`.
 - `Queue[T]` and `MutableQueue[T]`: Queues with `Peek() T` (enqueue via `Add` and dequeue via `Remove`).
 - `Stack[T]` and `MutableStack[T]`: Last-in, first-out stacks with `Push(T)`, `Pop() T`, and `Peek() T`.
 - `Deque[T]` and `MutableDeque[T]`: Double-ended queues with `AddFront`, `AddBack`, `RemoveFront`, `RemoveBack`,
-  `PeekFront`, and `PeekBack`.
+  `PeekFront`, `PeekBack`, and `Backward`.
 - `Set[T]` and `MutableSet[T]`: Unique element sets with `Contains`, `ContainsAll`, `RemoveElement`, `RemoveAll`, and
   `RetainAll`.
 - `SequencedSet[T]` and `MutableSequencedSet[T]`: Encounter-ordered sets with `First`, `Last`, `Backward`, `PollFirst`,
@@ -54,21 +55,23 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - `SortedSet[T]` and `MutableSortedSet[T]`: Ascending-order sets with half-open `[from, to)` iterators `From`, `To`,
   and `Between`, plus `PollFirst` and `PollLast`.
 - `NavigableSet[T]` and `MutableNavigableSet[T]`: Proximity queries `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps with `Get`, `Size`, `Empty`, `ContainsKey`, `Put`, `Remove`, and
-  `Clear`, plus iterators `All`, `Keys`, and `Values`.
+- `Map[K, V]` and `MutableMap[K, V]`: Key-value maps with `Get`, `Size`, `Empty`, `ContainsKey`, `Put`, `PutAll`,
+  `Remove`, and `Clear`, plus iterators `All`, `Keys`, and `Values`.
 - `SequencedMap[K, V]` and `MutableSequencedMap[K, V]`: Encounter-ordered maps with `First`, `Last`, `PollFirst`,
   `PollLast`, `PutFirst`, `PutLast`, `Backward`, `BackwardKeys`, and `BackwardValues`.
 - `SortedMap[K, V]` and `MutableSortedMap[K, V]`: Ascending-key maps with `From`, `To`, `Between`, `PollFirst`, and
   `PollLast`.
 - `NavigableMap[K, V]` and `MutableNavigableMap[K, V]`: Proximity lookups `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `trie.Map[K, V]` and `trie.Set[K]`: Prefix collections adding `HasPrefix`, `KeysWithPrefix`, `ValuesWithPrefix`,
-  `EntriesWithPrefix`, `ElementsWithPrefix`, `RemovePrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `PrefixesOf`.
+- `trie.Map[K, V]`, `trie.MutableMap[K, V]`, `trie.Set[K]`, and `trie.MutableSet[K]`: Read-only and mutable prefix
+  tries implementing `fmt.Stringer` and adding `HasPrefix`, `KeysWithPrefix`, `ValuesWithPrefix`, `EntriesWithPrefix`,
+  `ElementsWithPrefix`, `RemovePrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `PrefixesOf`.
 - `bitset.BitSet`: Word-aligned non-negative integer `MutableNavigableSet[int]` adding `SetBit`, `ClearBit`, `GetBit`,
   `Flip`, `FlipRange`, `Length`, `Capacity`, `SetBits`, `ToBytes`, and `FromBytes`.
 - `graph.Graph[V]` and `labeledgraph.LabeledGraph[V, L]`: Directed and undirected graphs providing `AddVertex`,
   `RemoveVertex`, `AddEdge`, `RemoveEdge`, `SetLabel`, `Label`, `Clear`, `ContainsVertex`, `ContainsEdge`, `Directed`,
   `Order`, `Size`, `Degree`, `InDegree`, `OutDegree`, `Clone`, `Equal`, `Vertices`, `Neighbors`, `Successors`,
-  `Predecessors`, `Edges`, `IncidentEdges`, `InIncidentEdges`, and `OutIncidentEdges`.
+  `Predecessors`, `Edges`, `IncidentEdges`, `InEdges`, `OutEdges`, `Edge[V, L]`, `LabeledEdges`, `LabeledIncidentEdges`,
+  `LabeledInEdges`, and `LabeledOutEdges`.
 
 ## Functional options and test environment
 
@@ -85,7 +88,7 @@ The root package (`collections.go`) and domain subpackages define composable rea
 
 - `arraydeque`: Double-ended queue `ArrayDeque[T]` backed by a dynamic ring buffer (`New`, `Option`, `WithCapacity`,
   `DefaultCapacity`).
-- `arraylist`: Built-in slice wrapper `SliceWrapper[T]` implementing `MutableList` and `MutableStack` (`New`, `Wrap`,
+- `arraylist`: Slice-backed dynamic list `ArrayList[T]` implementing `MutableList` and `MutableStack` (`New`, `Wrap`,
   `Option`, `WithCapacity`).
 - `bitset`: Dense 64-bit word-aligned integer `BitSet` implementing `MutableNavigableSet[int]` (`New`, `FromBytes`,
   `Option`, `WithCapacity`, `DefaultCapacity`).
@@ -95,20 +98,19 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - `hashset`: Hash-backed unique element `HashSet[T]` (`New`, `Option`, `WithCapacity`).
 - `heap`: Binary priority `Heap[T]` (`New`, `NewOrdered`, `Min`, `Max`, `Option`, `WithCapacity`, `WithComparator`,
   `DefaultCapacity`).
-- `labeledgraph`: Edge-labeled directed and undirected `LabeledGraph[V, L]` (`New`, `Option`, `WithDirected`,
-  `WithCapacity`).
+- `labeledgraph`: Edge-labeled directed and undirected `LabeledGraph[V, L]` (`Edge[V, L]`, `New`, `Option`,
+  `WithDirected`, `WithCapacity`).
 - `linkedhashmap`: Hash map `LinkedHashMap[K, V]` supporting insertion or access order and bounded eviction (`New`,
-  `Option`, `KeyOrder`, `InsertionOrder`, `AccessOrder`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`,
-  `WithMaxElements`).
+  `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedhashset`: Hash set `LinkedHashSet[T]` supporting insertion or access order and bounded eviction (`New`,
   `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedlist`: Doubly linked `LinkedList[T]` implementing `MutableList` and `MutableDeque` (`New`).
 - `treemap`: B-tree backed `TreeMap[K, V]` implementing `MutableNavigableMap` (`New`, `NewOrdered`, `Option`,
   `WithComparator`, `WithDegree`, `DefaultDegree`).
 - `treeset`: B-tree backed `TreeSet[T]` implementing `MutableNavigableSet` (`New`, `NewOrdered`, `Option`,
-  `WithComparator`, `WithDegree`).
-- `trie`: Prefix trees for `string` and generic `[]E` slice keys (`Map[K, V]`, `Set[K]`, `NewMap`, `NewSet`,
-  `NewSliceMap`, `NewSliceSet`).
+  `WithComparator`, `WithDegree`, `DefaultDegree`).
+- `trie`: Prefix trees for `string` and generic `[]E` slice keys (`Map[K, V]`, `MutableMap[K, V]`, `Set[K]`,
+  `MutableSet[K]`, `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`).
 
 ## Key design invariants
 
@@ -116,7 +118,7 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` don't allocate on
   the heap.
 - **Panic semantics**:
-  - Out-of-bounds indexing in `Get` and `Set` panics, matching built-in slice indexing.
+  - Out-of-bounds indexing in `Get`, `Set`, `Insert`, and `RemoveAt` panics, matching built-in slice indexing.
   - Positional access or extraction on an empty collection (such as `Remove`, `Pop`, `Peek`, `First`, or `PollFirst`)
     panics.
   - Invalid constructor options (negative `WithCapacity`, non-positive `WithMaxElements`, or degree less than 2) panic

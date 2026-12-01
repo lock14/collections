@@ -12,7 +12,8 @@
 //   - AddFront, AddBack, Add, Push: O(1)
 //   - RemoveFront, RemoveBack, Remove, Pop: O(1)
 //   - PeekFront, PeekBack, Peek, Size, Empty, Clear: O(1)
-//   - Get, Set: O(n) (traverses from the nearer end)
+//   - Get, Set, Insert, RemoveAt: O(n) (traverses from the nearer end; O(1) at
+//     the front or back)
 //   - All, Backward: O(n)
 //
 // # Construction and behavior
@@ -20,7 +21,8 @@
 // Construct a list with [New]. The zero value of [LinkedList] is an empty list
 // ready to use and initializes lazily on first insertion.
 //
-// [LinkedList.Get] and [LinkedList.Set] panic when the index is out of bounds.
+// [LinkedList.Get], [LinkedList.Set], [LinkedList.Insert], and
+// [LinkedList.RemoveAt] panic when the index is out of bounds.
 // [LinkedList.Peek], [LinkedList.PeekFront], [LinkedList.PeekBack],
 // [LinkedList.Remove], [LinkedList.RemoveFront], [LinkedList.RemoveBack], and
 // [LinkedList.Pop] panic when the list is empty.
@@ -117,6 +119,39 @@ func (l *LinkedList[T]) Set(idx int, t T) {
 		return
 	}
 	panic("linkedlist: index out of bounds")
+}
+
+// Insert inserts the given element at the specified index, shifting subsequent
+// elements to the right. It panics if idx is out of bounds (idx < 0 ||
+// idx > Size()).
+func (l *LinkedList[T]) Insert(idx int, t T) {
+	if idx < 0 || idx > l.size {
+		panic("linkedlist: index out of bounds")
+	}
+	if idx == l.size {
+		l.AddBack(t)
+		return
+	}
+	if idx == 0 {
+		l.AddFront(t)
+		return
+	}
+	insertBefore(l.get(idx), t)
+	l.size++
+}
+
+// RemoveAt removes and returns the element at the specified index, shifting
+// subsequent elements to the left. It panics if idx is out of bounds (idx < 0
+// || idx >= Size()).
+func (l *LinkedList[T]) RemoveAt(idx int) T {
+	n := l.get(idx)
+	if n == nil {
+		panic("linkedlist: index out of bounds")
+	}
+	val := n.data
+	unlink(n)
+	l.size--
+	return val
 }
 
 // Remove removes and returns the element at the front of the list.

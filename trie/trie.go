@@ -1,13 +1,14 @@
 // Package trie provides prefix-tree map and set implementations for string and
 // slice keys.
 //
-// [Map] extends [collections.MutableMap] and [Set] extends
-// [collections.MutableSet] with prefix queries (HasPrefix, KeysWithPrefix,
-// ValuesWithPrefix, EntriesWithPrefix, ElementsWithPrefix, RemovePrefix,
-// LongestPrefixOf, ShortestPrefixOf, and PrefixesOf). Choose trie for
-// autocomplete, longest-prefix routing, or bulk prefix deletion. For general
-// sorted range queries without prefix operations, use package treemap or
-// package treeset.
+// Read-only [Map] and [Set] extend [collections.Map] and [collections.Set] with
+// prefix queries (HasPrefix, KeysWithPrefix, ValuesWithPrefix,
+// EntriesWithPrefix, ElementsWithPrefix, LongestPrefixOf, ShortestPrefixOf, and
+// PrefixesOf) and [fmt.Stringer]. [MutableMap] and [MutableSet] add mutation
+// methods ([collections.MutableMap], [collections.MutableSet], and
+// RemovePrefix). Choose trie for autocomplete, longest-prefix routing, or bulk
+// prefix deletion. For general sorted range queries without prefix operations,
+// use package treemap or package treeset.
 //
 // # Variants and ordering
 //
@@ -20,14 +21,21 @@
 // # Complexity
 //
 // Let m be the length of the key or prefix, s be the number of nodes in the
-// matched subtree, and L be the total length of yielded keys:
+// matched subtree (or the full trie for whole-collection operations), and L be
+// the total length of visited terminal keys:
 //
 //   - Get, Put, Remove, ContainsKey, Add, Contains, HasPrefix: O(m)
+//   - PutAll, AddAll: O(M) where M is the total length of input keys
 //   - LongestPrefixOf, ShortestPrefixOf: O(m)
 //   - PrefixesOf: O(m) for string tries; O(m + L) for slice tries
-//   - ValuesWithPrefix, RemovePrefix: O(m + s)
-//   - KeysWithPrefix, EntriesWithPrefix, ElementsWithPrefix: O(m + s + L)
+//   - Values, ValuesWithPrefix, RemovePrefix: O(m + s)
+//   - All, Keys, EntriesWithPrefix, KeysWithPrefix, ElementsWithPrefix:
+//     O(m + s + L)
 //   - Size, Empty, Clear: O(1)
+//
+// # Behavior
+//
+// Remove on a [MutableSet] panics when the set is empty.
 //
 // # Concurrency
 //
@@ -36,15 +44,17 @@
 package trie
 
 import (
+	"fmt"
 	"iter"
 
 	"github.com/lock14/collections"
 )
 
-// Map is a trie that implements collections.MutableMap and provides prefix
-// operations.
+// Map is a read-only prefix tree that extends collections.Map with prefix
+// queries and fmt.Stringer formatting.
 type Map[K any, V any] interface {
-	collections.MutableMap[K, V]
+	collections.Map[K, V]
+	fmt.Stringer
 
 	// HasPrefix returns true if at least one key in the map starts with the
 	// given prefix.
@@ -62,10 +72,6 @@ type Map[K any, V any] interface {
 	// keys start with the given prefix.
 	EntriesWithPrefix(prefix K) iter.Seq2[K, V]
 
-	// RemovePrefix removes all key-value pairs whose keys start with the
-	// given prefix.
-	RemovePrefix(prefix K)
-
 	// LongestPrefixOf returns the longest key in the map that is a prefix
 	// of the given query.
 	LongestPrefixOf(query K) (K, V, bool)
@@ -79,10 +85,22 @@ type Map[K any, V any] interface {
 	PrefixesOf(query K) iter.Seq2[K, V]
 }
 
-// Set is a trie that implements collections.MutableSet and provides prefix
-// operations.
+// MutableMap is a modifiable prefix-tree map that extends Map and
+// collections.MutableMap with prefix deletion.
+type MutableMap[K any, V any] interface {
+	Map[K, V]
+	collections.MutableMap[K, V]
+
+	// RemovePrefix removes all key-value pairs whose keys start with the
+	// given prefix.
+	RemovePrefix(prefix K)
+}
+
+// Set is a read-only prefix tree that extends collections.Set with prefix
+// queries and fmt.Stringer formatting.
 type Set[K any] interface {
-	collections.MutableSet[K]
+	collections.Set[K]
+	fmt.Stringer
 
 	// HasPrefix returns true if at least one element in the set starts with
 	// the given prefix.
@@ -91,9 +109,6 @@ type Set[K any] interface {
 	// ElementsWithPrefix returns an iterator over all elements that start
 	// with the given prefix.
 	ElementsWithPrefix(prefix K) iter.Seq[K]
-
-	// RemovePrefix removes all elements that start with the given prefix.
-	RemovePrefix(prefix K)
 
 	// LongestPrefixOf returns the longest element in the set that is a
 	// prefix of the given query.
@@ -108,24 +123,34 @@ type Set[K any] interface {
 	PrefixesOf(query K) iter.Seq[K]
 }
 
-// NewMap creates an empty trie map for string keys.
-func NewMap[V any]() Map[string, V] {
+// MutableSet is a modifiable prefix-tree set that extends Set and
+// collections.MutableSet with prefix deletion.
+type MutableSet[K any] interface {
+	Set[K]
+	collections.MutableSet[K]
+
+	// RemovePrefix removes all elements that start with the given prefix.
+	RemovePrefix(prefix K)
+}
+
+// NewMap creates an empty mutable trie map for string keys.
+func NewMap[V any]() MutableMap[string, V] {
 	return newStringMap[V]()
 }
 
-// NewSet creates an empty trie set for string elements.
-func NewSet() Set[string] {
+// NewSet creates an empty mutable trie set for string elements.
+func NewSet() MutableSet[string] {
 	return newStringSet()
 }
 
-// NewSliceMap creates an empty trie map for slice keys of any comparable
-// element type.
-func NewSliceMap[E comparable, V any]() Map[[]E, V] {
+// NewSliceMap creates an empty mutable trie map for slice keys of any
+// comparable element type.
+func NewSliceMap[E comparable, V any]() MutableMap[[]E, V] {
 	return newSliceMap[E, V]()
 }
 
-// NewSliceSet creates an empty trie set for slice elements of any comparable
-// element type.
-func NewSliceSet[E comparable]() Set[[]E] {
+// NewSliceSet creates an empty mutable trie set for slice elements of any
+// comparable element type.
+func NewSliceSet[E comparable]() MutableSet[[]E] {
 	return newSliceSet[E]()
 }

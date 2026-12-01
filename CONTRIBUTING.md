@@ -22,8 +22,8 @@ Every package in this repository follows consistent design invariants:
 
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`) without `defer`
-  allocations inside iterator closures.
+  leaking resources, and support safe `AddAll` and `PutAll` self-iteration (`c.AddAll(c.All())`, `m.PutAll(m.All())`,
+  and `Backward()`) without `defer` allocations inside iterator closures.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching Go's built-in slice and map
   philosophy. Never add internal mutexes or sync primitives to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
@@ -35,7 +35,8 @@ Every package in this repository follows consistent design invariants:
   (`[]` when empty), `Map[K, V]` as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
   `digraph[...]`.
 - **Panic and error alignment**: Follow Go built-in panic semantics across all operations:
-  - **Slice-like indexing** (`Get` and `Set`): Panic with a clear index error when `idx < 0` or `idx >= size`.
+  - **Slice-like indexing** (`Get`, `Set`, `Insert`, and `RemoveAt`): Panic with a clear index error when out of bounds
+    (`0..size` for `Insert`, and `0..size-1` otherwise).
   - **Positional access and extraction** (such as `Remove`, `First`, `Last`, `Peek`, `Pop`, or `PollFirst`): Panic with
     a clear error on an empty collection.
   - **Invalid options** (`WithCapacity`, `WithMaxElements`, and `WithDegree`): Panic in `New` on negative capacity,
@@ -191,11 +192,13 @@ go test -race ./...
 | `RUN_EMPIRICAL_COMPLEXITY=1` | `Test*_EmpiricalComplexity` | Enables multi-scale Big-O curve-fitting tests across `N = 256..65536` |
 | `benchdiff -base-ref origin/main` | `bench_test.go` | Compares benchmark latency and allocations against `origin/main` via `benchstat` |
 | `revive`, `staticcheck`, `go vet` | All packages | Enforces exported doc comments, naming conventions, and static correctness |
+| `golangci-lint run ./...` | All packages | Runs the unified `.golangci.yml` v2 linter and `gofmt -s` suite |
+| `gorelease` | Module API surface | Compares exported symbol compatibility against the previous SemVer tag |
 | `govulncheck ./...` | Module call graph | Scans reachable symbols for known Go vulnerabilities |
 
-## Pull request guidelines
+## Pull request and release guidelines
 
-Follow these steps when preparing a pull request:
+Follow these steps when preparing a pull request or cutting a release:
 
 1. **Branch naming**: Use descriptive branch names such as `feat/new-collection`, `fix/bounds-check`, or
    `perf/hash-distribution`.
@@ -205,5 +208,8 @@ Follow these steps when preparing a pull request:
 3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a concise
    opening summary and atomic list items. When a summary group spans multiple packages or distinct behaviors, use a
    `- **Group**:` category stem and place each item on its own indented sub-bullet.
-4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt` in the
-   same pull request whenever APIs or behaviors change.
+4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, and
+   `llms.txt` in the same pull request whenever APIs or behaviors change.
+5. **Tagging releases**: Record a `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`,
+   and push an annotated `vMAJOR.MINOR.PATCH` tag (`git tag -a v0.1.0 -m "Release v0.1.0" && git push origin v0.1.0`) to
+   trigger automated verification, GitHub Release publishing, and Go module proxy indexing.

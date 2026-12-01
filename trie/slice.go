@@ -3,6 +3,7 @@ package trie
 import (
 	"fmt"
 	"iter"
+	"slices"
 	"strings"
 
 	"github.com/lock14/collections"
@@ -10,10 +11,12 @@ import (
 
 var (
 	_ Map[[]int, int]                    = (*sliceMap[int, int])(nil)
+	_ MutableMap[[]int, int]             = (*sliceMap[int, int])(nil)
 	_ collections.MutableMap[[]int, int] = (*sliceMap[int, int])(nil)
 	_ fmt.Stringer                       = (*sliceMap[int, int])(nil)
 
 	_ Set[[]int]                    = (*sliceSet[int])(nil)
+	_ MutableSet[[]int]             = (*sliceSet[int])(nil)
 	_ collections.MutableSet[[]int] = (*sliceSet[int])(nil)
 	_ fmt.Stringer                  = (*sliceSet[int])(nil)
 )
@@ -25,8 +28,14 @@ type sliceNode[E comparable, V any] struct {
 }
 
 type sliceMap[E comparable, V any] struct {
-	root *sliceNode[E, V]
-	size int
+	root      *sliceNode[E, V]
+	size      int
+	iterDepth int
+}
+
+type sliceEntry[E comparable, V any] struct {
+	key []E
+	val V
 }
 
 type sliceSet[E comparable] struct {
@@ -65,6 +74,24 @@ func (m *sliceMap[E, V]) Put(key []E, value V) {
 		node.hasValue = true
 	}
 	node.value = value
+}
+
+// PutAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys.
+func (m *sliceMap[E, V]) PutAll(seq iter.Seq2[[]E, V]) {
+	var buf []sliceEntry[E, V]
+	buffered := false
+	for k, v := range seq {
+		if buffered || m.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, sliceEntry[E, V]{key: slices.Clone(k), val: v})
+			continue
+		}
+		m.Put(k, v)
+	}
+	for _, entry := range buf {
+		m.Put(entry.key, entry.val)
+	}
 }
 
 // Remove removes the mapping for the specified key from the map if present.
@@ -195,7 +222,9 @@ func (m *sliceMap[E, V]) All() iter.Seq2[[]E, V] {
 			return
 		}
 		buf := make([]E, 0, 8)
+		m.iterDepth++
 		m.iterate(m.root, &buf, yield)
+		m.iterDepth--
 	}
 }
 
@@ -216,7 +245,9 @@ func (m *sliceMap[E, V]) Values() iter.Seq[V] {
 		if m.size == 0 {
 			return
 		}
+		m.iterDepth++
 		m.iterateValues(m.root, yield)
+		m.iterDepth--
 	}
 }
 
@@ -232,7 +263,9 @@ func (m *sliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 		}
 		buf := make([]E, len(prefixSnap), len(prefixSnap)+8)
 		copy(buf, prefixSnap)
+		m.iterDepth++
 		m.iterate(node, &buf, yield)
+		m.iterDepth--
 	}
 }
 
@@ -259,7 +292,9 @@ func (m *sliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 		if node == nil {
 			return
 		}
+		m.iterDepth++
 		m.iterateValues(node, yield)
+		m.iterDepth--
 	}
 }
 
@@ -270,8 +305,10 @@ func (m *sliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 	copy(querySnap, query)
 	return func(yield func([]E, V) bool) {
 		node := m.root
+		m.iterDepth++
 		if node.hasValue {
 			if !yield([]E{}, node.value) {
+				m.iterDepth--
 				return
 			}
 		}
@@ -288,10 +325,12 @@ func (m *sliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 				keyCopy := make([]E, i+1)
 				copy(keyCopy, querySnap[:i+1])
 				if !yield(keyCopy, node.value) {
+					m.iterDepth--
 					return
 				}
 			}
 		}
+		m.iterDepth--
 	}
 }
 
