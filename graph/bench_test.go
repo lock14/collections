@@ -155,3 +155,29 @@ func BenchmarkGraph_IncidentEdges_Undirected(b *testing.B) {
 	}
 	sinkInt = sum
 }
+
+func BenchmarkGraph_InEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.InEdges(i % benchSize) {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkGraph_OutEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.OutEdges(i % benchSize) {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}

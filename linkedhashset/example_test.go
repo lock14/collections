@@ -38,8 +38,8 @@ func ExampleNew() {
 	)
 	set.Add("a")
 	set.Add("b")
-	set.Add("a") // Moves "a" to the back
-	set.Add("c") // Evicts "b"
+	set.Add("a") // Moves "a" to the back.
+	set.Add("c") // Evicts "b".
 	fmt.Println(set.String())
 	// Output:
 	// [a c]

@@ -13,8 +13,9 @@ This file defines architecture invariants, package layout, coding standards, and
   receivers).
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and support safe `AddAll` self-iteration (`c.AddAll(c.All())` and `Backward()`). Update `iterDepth`
-  guards explicitly rather than with `defer` inside `iter` closures so loops retain `0 allocs/op`.
+  leaking resources, and support safe `AddAll` and `PutAll` self-iteration (`c.AddAll(c.All())`, `m.PutAll(m.All())`,
+  and `Backward()`). Update `iterDepth` guards explicitly rather than with `defer` inside `iter` closures so loops
+  retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
   Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
@@ -33,7 +34,7 @@ String formatting (`fmt.Stringer`) and panic contracts must match built-in Go ty
 | Stringer for collections | `Collection[T]` implementations | Space-separated slice format `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map[K, V]` implementations | Space-separated map format `map[k1:v1 k2:v2]`, or `map[]` when empty |
 | Stringer for graphs | `Graph[V]` and `LabeledGraph[V, L]` | `graph[...]` or `digraph[...]` with comma-separated edges (`u - v` or `u -> v: label`) and isolated vertices |
-| Slice-like indexing | `Get` and `Set` | Panic with a clear index error when `idx < 0` or `idx >= size` |
+| Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error when out of bounds (`0..size` for `Insert`, `0..size-1` otherwise) |
 | Positional extraction | `Remove`, `Pop`, `Peek`, `First`, `Last`, `PollFirst` | Panic with a clear error when empty. Every `MutableCollection[T]` supports `Remove() T` for draining until `Empty()` |
 | Invalid options | `New` with `WithCapacity`, `WithMaxElements`, `WithDegree` | Panic on negative capacity, non-positive `maxElements`, or degree less than 2 |
 | Targeted deletion | `RemoveElement(T)` and `Map.Remove(K)` | Act as a silent no-op when the element or key is absent, matching `delete(m, k)` |
@@ -69,7 +70,7 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*stringSet`, `*sliceSet[E]` |
 | `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*sliceMap[E, V]`, `*stringMap[V]` |
 | `d` | `*ArrayDeque[T]` |
-| `l` | `*LinkedList[T]`, `*SliceWrapper[T]` |
+| `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h` | `*Heap[T]` |
 | `g` | `*Graph[V]`, `*LabeledGraph[V, L]` |
 
@@ -109,8 +110,8 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   and runtime behavior). Exclude internal plumbing, contributor workflow, and agent rules from `README.md`. Keep
   architecture rules, conventions, and agent workflows in root `AGENTS.md` (under 150 lines) and contributor setup in
   `CONTRIBUTING.md`.
-- **Synchronization**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt` together
-  when public APIs or package layouts change.
+- **Synchronization**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, and
+  `llms.txt` together when public APIs or package layouts change.
 - **Pull request discipline**: Keep PR descriptions accurate across all features, constructors, APIs, benchmarks, and CI
   changes. When a summary group covers multiple packages or distinct changes, list each item on its own sub-bullet
   rather than packing them into one paragraph, and proactively update descriptions with `gh pr edit` after follow-up

@@ -18,13 +18,13 @@ func ExampleTreeMap() {
 	m.Put(40, "D")
 	m.Put(50, "E")
 
-	// Iteration is always in sorted key order
+	// Iteration is always in sorted key order.
 	fmt.Println("Entries:")
 	for k, v := range m.All() {
 		fmt.Printf("- %d: %s\n", k, v)
 	}
 
-	// Navigable lookups
+	// Navigable lookups find the closest keys.
 	k, v, _ := m.Floor(25)
 	fmt.Printf("Floor(25): %d -> %s\n", k, v)
 
@@ -88,6 +88,25 @@ func ExampleTreeMap_Put() {
 
 	// Output:
 	// 2
+}
+
+func ExampleTreeMap_PutAll() {
+	src := treemap.NewOrdered[int, string]()
+	src.Put(3, "C")
+	src.Put(1, "A")
+
+	dst := treemap.NewOrdered[int, string]()
+	dst.Put(2, "B")
+	dst.PutAll(src.All())
+
+	for k, v := range dst.All() {
+		fmt.Printf("%d: %s\n", k, v)
+	}
+
+	// Output:
+	// 1: A
+	// 2: B
+	// 3: C
 }
 
 func ExampleTreeMap_Remove() {

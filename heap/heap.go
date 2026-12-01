@@ -74,7 +74,8 @@ func WithCapacity[T any](capacity int) Option[T] {
 	}
 }
 
-// Heap is a binary heap priority queue.
+// Heap is a binary heap priority queue. Do not use a zero-value Heap directly;
+// construct one with New, NewOrdered, Min, or Max.
 type Heap[T any] struct {
 	elements   []T
 	comparator comparator.Comparator[T]
@@ -127,8 +128,12 @@ func Max[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
 	return New[T](allOpts...)
 }
 
-// Add inserts the specified element into the heap.
+// Add inserts the specified element into the heap. It panics if the heap was
+// not initialized with a comparator.
 func (h *Heap[T]) Add(t T) {
+	if h.comparator == nil {
+		panic("heap: comparator must be provided or use NewOrdered, Min, or Max")
+	}
 	h.elements = append(h.elements, t)
 	h.siftUp(len(h.elements) - 1)
 }

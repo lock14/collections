@@ -9,7 +9,7 @@ import (
 	"pgregory.net/rapid"
 )
 
-func assertSpareCapacityZeroed[T comparable](t *rapid.T, l *SliceWrapper[T]) {
+func assertSpareCapacityZeroed[T comparable](t *rapid.T, l *ArrayList[T]) {
 	t.Helper()
 	var zero T
 	full := l.slice[:cap(l.slice)]
@@ -18,7 +18,7 @@ func assertSpareCapacityZeroed[T comparable](t *rapid.T, l *SliceWrapper[T]) {
 	}
 }
 
-func TestSliceWrapper_Properties(t *testing.T) {
+func TestArrayList_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.MutableList(t, proptest.ListSpec[int]{
@@ -26,7 +26,7 @@ func TestSliceWrapper_Properties(t *testing.T) {
 		Elem:           rapid.IntRange(-50, 50),
 		RemoveFromBack: true,
 		CheckInternal: func(t *rapid.T, l collections.MutableList[int]) {
-			sw := l.(*SliceWrapper[int])
+			sw := l.(*ArrayList[int])
 			proptest.Equal(t, "Size == len(slice)", sw.Size(), len(sw.slice))
 			assertSpareCapacityZeroed(t, sw)
 		},
@@ -36,11 +36,11 @@ func TestSliceWrapper_Properties(t *testing.T) {
 		New:  func() collections.MutableStack[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
 		CheckInternal: func(t *rapid.T, s collections.MutableStack[int]) {
-			assertSpareCapacityZeroed(t, s.(*SliceWrapper[int]))
+			assertSpareCapacityZeroed(t, s.(*ArrayList[int]))
 		},
 	})
 
-	proptest.Check(t, "SliceWrapper/Pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
+	proptest.Check(t, "ArrayList/Pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
 		capVal := rapid.IntRange(0, 32).Draw(t, "capacity")
 		l := New[*int](WithCapacity(capVal))
 		proptest.Equal(t, "initial cap", cap(l.slice), capVal)
@@ -65,6 +65,21 @@ func TestSliceWrapper_Properties(t *testing.T) {
 				proptest.Equal(t, "Remove", l.Remove(), model[len(model)-1])
 				model = model[:len(model)-1]
 			},
+			"Insert": func(t *rapid.T) {
+				idx := rapid.IntRange(0, len(model)).Draw(t, "idx")
+				v := rapid.Int().Draw(t, "v")
+				p := &v
+				l.Insert(idx, p)
+				model = slices.Insert(model, idx, p)
+			},
+			"RemoveAt": func(t *rapid.T) {
+				if len(model) == 0 {
+					return
+				}
+				idx := rapid.IntRange(0, len(model)-1).Draw(t, "idx")
+				proptest.Equal(t, "RemoveAt", l.RemoveAt(idx), model[idx])
+				model = slices.Delete(model, idx, idx+1)
+			},
 			"Clear_retains_capacity": func(t *rapid.T) {
 				capBefore := cap(l.slice)
 				l.Clear()
@@ -81,6 +96,13 @@ func TestSliceWrapper_Properties(t *testing.T) {
 		l.AddAll(slices.Values(xs))
 		l.AddAll(l.All())
 		proptest.SliceEqual(t, "self AddAll", proptest.CollectSeq(l.All()), append(slices.Clone(xs), xs...))
+
+		l2 := New[int](WithCapacity(len(xs) + extraCap))
+		l2.AddAll(slices.Values(xs))
+		l2.AddAll(l2.Backward())
+		rev := slices.Clone(xs)
+		slices.Reverse(rev)
+		proptest.SliceEqual(t, "self AddAll(Backward)", proptest.CollectSeq(l2.All()), append(slices.Clone(xs), rev...))
 	})
 
 	proptest.Check(t, "Wrap/Aliasing_Remove_and_Clear_zero_underlying_backing_array", func(t *rapid.T) {
@@ -115,7 +137,7 @@ func TestSliceWrapper_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "ZeroValue_and_Options/Untouched_reads_panics_and_precedence", func(t *rapid.T) {
-		var l SliceWrapper[int]
+		var l ArrayList[int]
 		proptest.Equal(t, "untouched Size", l.Size(), 0)
 		proptest.True(t, "untouched Empty", l.Empty())
 		proptest.Equal(t, "untouched String", l.String(), "[]")
@@ -139,7 +161,7 @@ func TestSliceWrapper_Properties(t *testing.T) {
 	})
 }
 
-func TestSliceWrapper_Complexity(t *testing.T) {
+func TestArrayList_Complexity(t *testing.T) {
 	const n = 100_000
 	l := New[int](WithCapacity(n + 16))
 	for i := range n {
@@ -154,8 +176,18 @@ func TestSliceWrapper_Complexity(t *testing.T) {
 		l.Push(42)
 		sink = l.Pop()
 	})
+	proptest.AssertZeroAllocs(t, "Preallocated_Insert_RemoveAt", func() {
+		l.Insert(n-4, 42)
+		sink = l.RemoveAt(n - 4)
+	})
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
 		for v := range l.All() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+		for v := range l.Backward() {
 			sink = v
 			break
 		}
@@ -170,7 +202,7 @@ func TestSliceWrapper_Complexity(t *testing.T) {
 	})
 }
 
-func TestSliceWrapper_EmpiricalComplexity(t *testing.T) {
+func TestArrayList_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int

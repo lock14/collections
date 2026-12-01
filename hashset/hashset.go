@@ -61,7 +61,7 @@ func WithCapacity(capacity int) Option {
 }
 
 // HashSet represents an unordered set of unique elements backed by a hash
-// table.
+// table. Do not write to a zero-value HashSet; construct one with New.
 type HashSet[T comparable] struct {
 	m map[T]struct{}
 }

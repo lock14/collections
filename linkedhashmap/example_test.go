@@ -54,10 +54,10 @@ func ExampleLinkedHashMap_lruCache() {
 	cache.Put(2, "two")
 	cache.Put(3, "three")
 
-	// Accessing 1 moves it to the end (most recently used)
+	// Accessing 1 moves it to the end (most recently used).
 	cache.Get(1)
 
-	// Inserting 4 evicts the eldest element (which is now 2)
+	// Inserting 4 evicts the eldest element (which is now 2).
 	cache.Put(4, "four")
 
 	for k, v := range cache.All() {
@@ -77,6 +77,25 @@ func ExampleLinkedHashMap_Put() {
 	fmt.Println(m.Size())
 	// Output:
 	// 2
+}
+
+func ExampleLinkedHashMap_PutAll() {
+	src := linkedhashmap.New[string, int]()
+	src.Put("first", 1)
+	src.Put("second", 2)
+
+	dst := linkedhashmap.New[string, int]()
+	dst.Put("zero", 0)
+	dst.Put("first", 10)
+	dst.PutAll(src.All())
+
+	for k, v := range dst.All() {
+		fmt.Printf("%s: %d\n", k, v)
+	}
+	// Output:
+	// zero: 0
+	// first: 1
+	// second: 2
 }
 
 func ExampleLinkedHashMap_PutFirst() {

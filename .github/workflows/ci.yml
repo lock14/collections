@@ -94,18 +94,15 @@ jobs:
         with:
           go-version: 'stable'
 
-      - name: Run go vet
-        run: go vet ./...
+      - name: Run golangci-lint
+        uses: golangci/golangci-lint-action@v9
+        with:
+          version: v2.15.0
 
       - name: Install and run revive
         run: |
           go install github.com/mgechev/revive@latest
           revive -config revive.toml -formatter friendly ./...
-
-      - name: Install and run staticcheck
-        run: |
-          go install honnef.co/go/tools/cmd/staticcheck@latest
-          staticcheck ./...
 
   govulncheck:
     name: Vulnerability Scan

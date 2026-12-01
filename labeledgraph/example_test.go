@@ -27,9 +27,8 @@ func ExampleLabeledGraph() {
 	g.AddEdge("Bob", "Charlie", "Likes")
 	g.AddEdge("Alice", "Charlie", "Dislikes")
 
-	for target := range g.Successors("Alice") {
-		relationship, _ := g.Label("Alice", target)
-		fmt.Printf("Alice %s %s\n", relationship, target)
+	for e := range g.LabeledOutEdges("Alice") {
+		fmt.Printf("%s %s %s\n", e.From, e.Label, e.To)
 	}
 
 	// Unordered output:
@@ -276,13 +275,13 @@ func ExampleLabeledGraph_IncidentEdges() {
 	// 3->2: B
 }
 
-func ExampleLabeledGraph_InIncidentEdges() {
+func ExampleLabeledGraph_InEdges() {
 	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
 	g.AddEdge(1, 2, "A")
 	g.AddEdge(3, 2, "B")
 	g.AddEdge(2, 4, "C")
 
-	for u, v := range g.InIncidentEdges(2) {
+	for u, v := range g.InEdges(2) {
 		l, _ := g.Label(u, v)
 		fmt.Printf("%d->%d: %s\n", u, v, l)
 	}
@@ -291,20 +290,76 @@ func ExampleLabeledGraph_InIncidentEdges() {
 	// 3->2: B
 }
 
-func ExampleLabeledGraph_OutIncidentEdges() {
+func ExampleLabeledGraph_OutEdges() {
 	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
 	g.AddEdge(1, 2, "A")
 	g.AddEdge(3, 2, "B")
 	g.AddEdge(2, 4, "C")
 	g.AddEdge(2, 5, "D")
 
-	for u, v := range g.OutIncidentEdges(2) {
+	for u, v := range g.OutEdges(2) {
 		l, _ := g.Label(u, v)
 		fmt.Printf("%d->%d: %s\n", u, v, l)
 	}
 	// Unordered output:
 	// 2->4: C
 	// 2->5: D
+}
+
+func ExampleLabeledGraph_LabeledEdges() {
+	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
+	g.AddEdge(1, 2, "A")
+	g.AddEdge(2, 3, "B")
+
+	for e := range g.LabeledEdges() {
+		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	}
+	// Unordered output:
+	// 1->2: A
+	// 2->3: B
+}
+
+func ExampleLabeledGraph_LabeledIncidentEdges() {
+	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
+	g.AddEdge(1, 2, "A")
+	g.AddEdge(3, 2, "B")
+	g.AddEdge(2, 4, "C")
+
+	for e := range g.LabeledIncidentEdges(2) {
+		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	}
+	// Unordered output:
+	// 1->2: A
+	// 2->4: C
+	// 3->2: B
+}
+
+func ExampleLabeledGraph_LabeledInEdges() {
+	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
+	g.AddEdge(1, 2, "A")
+	g.AddEdge(3, 2, "B")
+	g.AddEdge(2, 4, "C")
+
+	for e := range g.LabeledInEdges(2) {
+		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	}
+	// Unordered output:
+	// 1->2: A
+	// 3->2: B
+}
+
+func ExampleLabeledGraph_LabeledOutEdges() {
+	g := labeledgraph.New[int, string](labeledgraph.WithDirected())
+	g.AddEdge(1, 2, "A")
+	g.AddEdge(2, 3, "B")
+	g.AddEdge(2, 4, "C")
+
+	for e := range g.LabeledOutEdges(2) {
+		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	}
+	// Unordered output:
+	// 2->3: B
+	// 2->4: C
 }
 
 func ExampleLabeledGraph_Clear() {
@@ -405,15 +460,14 @@ func ExampleLabeledGraph_shortestPath() {
 			continue
 		}
 
-		for neighbor := range g.Successors(current.vertex) {
-			weight, _ := g.Label(current.vertex, neighbor)
-			newDist := current.dist + weight
+		for e := range g.LabeledOutEdges(current.vertex) {
+			newDist := current.dist + e.Label
 
 			// Record the neighbor if unvisited or reachable via a shorter path.
-			if d, visited := distances[neighbor]; !visited || newDist < d {
-				distances[neighbor] = newDist
-				previous[neighbor] = current.vertex
-				pq.Add(pathNode{vertex: neighbor, dist: newDist})
+			if d, visited := distances[e.To]; !visited || newDist < d {
+				distances[e.To] = newDist
+				previous[e.To] = current.vertex
+				pq.Add(pathNode{vertex: e.To, dist: newDist})
 			}
 		}
 	}
@@ -442,10 +496,10 @@ func ExampleLabeledGraph_shortestPath() {
 }
 
 func ExampleLabeledGraph_minimumSpanningTree() {
-	// Create an undirected graph with string vertices and int edge weights
+	// Create an undirected graph with string vertices and int edge weights.
 	g := labeledgraph.New[string, int]()
 
-	// Add edges for a connected network
+	// Add edges for a connected network.
 	g.AddEdge("A", "B", 4)
 	g.AddEdge("A", "H", 8)
 	g.AddEdge("B", "C", 8)
@@ -461,49 +515,42 @@ func ExampleLabeledGraph_minimumSpanningTree() {
 	g.AddEdge("G", "H", 1)
 	g.AddEdge("H", "I", 7)
 
-	type edge struct {
-		u, v   string
-		weight int
-	}
-
-	// Priority queue to select the minimum weight edge
-	pq := heap.New[edge](heap.WithComparator(func(a, b edge) int {
-		return cmp.Compare(a.weight, b.weight)
-	}))
+	// Priority queue to select the minimum weight edge.
+	pq := heap.New[labeledgraph.Edge[string, int]](
+		heap.WithComparator(func(a, b labeledgraph.Edge[string, int]) int {
+			return cmp.Compare(a.Label, b.Label)
+		}),
+	)
 
 	visited := hashset.New[string]()
-	mstEdges := make([]edge, 0)
+	mstEdges := make([]labeledgraph.Edge[string, int], 0)
 	totalCost := 0
 
-	// Start from arbitrary vertex "A"
+	// Start from arbitrary vertex "A".
 	start := "A"
 	visited.Add(start)
 
-	// Add all edges from the start vertex to the queue
-	for neighbor := range g.Neighbors(start) {
-		weight, _ := g.Label(start, neighbor)
-		pq.Add(edge{u: start, v: neighbor, weight: weight})
-	}
+	// Add all edges from the start vertex to the queue.
+	pq.AddAll(g.LabeledOutEdges(start))
 
 	for !pq.Empty() {
 		e := pq.Remove()
 
 		// If the destination is already visited, this edge forms a cycle in
 		// the MST.
-		if visited.Contains(e.v) {
+		if visited.Contains(e.To) {
 			continue
 		}
 
-		// Include edge in MST
-		visited.Add(e.v)
+		// Include edge in MST.
+		visited.Add(e.To)
 		mstEdges = append(mstEdges, e)
-		totalCost += e.weight
+		totalCost += e.Label
 
-		// Add new outgoing edges from the newly visited vertex to the queue
-		for neighbor := range g.Neighbors(e.v) {
-			if !visited.Contains(neighbor) {
-				weight, _ := g.Label(e.v, neighbor)
-				pq.Add(edge{u: e.v, v: neighbor, weight: weight})
+		// Add new outgoing edges from the newly visited vertex to the queue.
+		for next := range g.LabeledOutEdges(e.To) {
+			if !visited.Contains(next.To) {
+				pq.Add(next)
 			}
 		}
 	}

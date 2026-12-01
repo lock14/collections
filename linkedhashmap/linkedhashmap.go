@@ -11,16 +11,17 @@
 // # Complexity
 //
 //   - Get, Put, PutFirst, PutLast, Remove, ContainsKey: average O(1)
+//   - PutAll: average O(k) for k input entries
 //   - First, Last, PollFirst, PollLast, Size, Empty, Clear: O(1)
 //   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
 //
 // # Construction and behavior
 //
-// Construct a map with [New]. By default, entries remain in [InsertionOrder]
-// with unbounded size. Configure [WithAccessOrder] to move accessed or updated
-// entries to the back, [WithMaxElements] to evict the front entry whenever
-// insertions exceed the limit, and [WithCapacity] to preallocate the hash
-// table.
+// Construct a map with [New]. By default, entries remain in insertion order
+// ([WithInsertionOrder]) with unbounded size. Configure [WithAccessOrder] to
+// move accessed or updated entries to the back, [WithMaxElements] to evict the
+// front entry whenever insertions exceed the limit, and [WithCapacity] to
+// preallocate the hash table.
 //
 // [New] panics if capacity is negative or maxElements is less than 1.
 // [LinkedHashMap.First], [LinkedHashMap.Last], [LinkedHashMap.PollFirst], and
@@ -47,19 +48,17 @@ var (
 	_ fmt.Stringer                              = (*LinkedHashMap[int, int])(nil)
 )
 
-// KeyOrder specifies the iteration order maintained by a LinkedHashMap.
-type KeyOrder bool
+// keyOrder specifies the iteration order maintained by a LinkedHashMap.
+type keyOrder bool
 
 const (
-	// InsertionOrder maintains keys in the order they were first inserted.
-	InsertionOrder KeyOrder = false
-	// AccessOrder moves keys to the back whenever they are accessed or updated.
-	AccessOrder KeyOrder = true
+	insertionOrder keyOrder = false
+	accessOrder    keyOrder = true
 )
 
 // config holds configuration values for a LinkedHashMap.
 type config struct {
-	keyOrder    KeyOrder
+	order       keyOrder
 	maxElements int
 	capacity    int
 }
@@ -71,7 +70,7 @@ type Option func(*config)
 // whenever they are accessed via Get or updated via Put.
 func WithAccessOrder() Option {
 	return func(c *config) {
-		c.keyOrder = AccessOrder
+		c.order = accessOrder
 	}
 }
 
@@ -79,7 +78,7 @@ func WithAccessOrder() Option {
 // insertion order.
 func WithInsertionOrder() Option {
 	return func(c *config) {
-		c.keyOrder = InsertionOrder
+		c.order = insertionOrder
 	}
 }
 
@@ -101,12 +100,19 @@ func WithCapacity(capacity int) Option {
 }
 
 // LinkedHashMap is a hash map backed by a doubly linked list that preserves
-// insertion or access order and supports optional bounded-size eviction.
+// insertion or access order and supports optional bounded-size eviction. Do
+// not use a zero-value LinkedHashMap directly; construct one with New.
 type LinkedHashMap[K comparable, V any] struct {
 	hashtable   map[K]*node[K, V]
 	list        *node[K, V]
-	accessOrder KeyOrder
+	accessOrder keyOrder
 	maxElements int
+	iterDepth   int
+}
+
+type kvPair[K, V any] struct {
+	key K
+	val V
 }
 
 // New creates an empty LinkedHashMap configured with the given options.
@@ -126,13 +132,13 @@ func New[K comparable, V any](opts ...Option) *LinkedHashMap[K, V] {
 	return &LinkedHashMap[K, V]{
 		hashtable:   make(map[K]*node[K, V], cfg.capacity),
 		list:        sentinel[K, V](),
-		accessOrder: cfg.keyOrder,
+		accessOrder: cfg.order,
 		maxElements: cfg.maxElements,
 	}
 }
 
 // Put associates the specified value with the specified key in the map.
-// If the key already exists and AccessOrder is enabled, the entry is moved to
+// If the key already exists and access order is enabled, the entry is moved to
 // the back. If the key is new and exceeds maxElements, the front entry is
 // evicted.
 func (m *LinkedHashMap[K, V]) Put(key K, value V) {
@@ -155,6 +161,24 @@ func (m *LinkedHashMap[K, V]) Put(key K, value V) {
 		eldest := m.list.next
 		unlink(eldest)
 		delete(m.hashtable, eldest.key)
+	}
+}
+
+// PutAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys.
+func (m *LinkedHashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	var buf []kvPair[K, V]
+	buffered := false
+	for k, v := range seq {
+		if buffered || m.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, kvPair[K, V]{key: k, val: v})
+			continue
+		}
+		m.Put(k, v)
+	}
+	for _, entry := range buf {
+		m.Put(entry.key, entry.val)
 	}
 }
 
@@ -231,12 +255,15 @@ func (m *LinkedHashMap[K, V]) Remove(key K) {
 
 // Clear removes all key-value pairs from the map.
 func (m *LinkedHashMap[K, V]) Clear() {
+	if m.maxElements <= 0 {
+		m.maxElements = math.MaxInt
+	}
 	m.hashtable = make(map[K]*node[K, V])
 	m.list = sentinel[K, V]()
 }
 
 // Get returns the value associated with the specified key, and a boolean
-// indicating whether it was found. If the key is found and AccessOrder is
+// indicating whether it was found. If the key is found and access order is
 // enabled, the entry is moved to the back.
 func (m *LinkedHashMap[K, V]) Get(key K) (V, bool) {
 	n, ok := m.hashtable[key]
@@ -294,13 +321,16 @@ func (m *LinkedHashMap[K, V]) All() iter.Seq2[K, V] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.key, cur.value) {
+				m.iterDepth--
 				return
 			}
 			cur = next
 		}
+		m.iterDepth--
 	}
 }
 
@@ -310,13 +340,16 @@ func (m *LinkedHashMap[K, V]) Keys() iter.Seq[K] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.key) {
+				m.iterDepth--
 				return
 			}
 			cur = next
 		}
+		m.iterDepth--
 	}
 }
 
@@ -326,13 +359,16 @@ func (m *LinkedHashMap[K, V]) Values() iter.Seq[V] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.value) {
+				m.iterDepth--
 				return
 			}
 			cur = next
 		}
+		m.iterDepth--
 	}
 }
 
@@ -343,13 +379,16 @@ func (m *LinkedHashMap[K, V]) Backward() iter.Seq2[K, V] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.key, cur.value) {
+				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
+		m.iterDepth--
 	}
 }
 
@@ -359,13 +398,16 @@ func (m *LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.key) {
+				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
+		m.iterDepth--
 	}
 }
 
@@ -376,13 +418,16 @@ func (m *LinkedHashMap[K, V]) BackwardValues() iter.Seq[V] {
 		if m.list == nil {
 			return
 		}
+		m.iterDepth++
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.value) {
+				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
+		m.iterDepth--
 	}
 }
 
@@ -412,7 +457,7 @@ func (m *LinkedHashMap[K, V]) removeEldest() bool {
 
 func defaultConfig() *config {
 	return &config{
-		keyOrder:    InsertionOrder,
+		order:       insertionOrder,
 		maxElements: math.MaxInt,
 	}
 }

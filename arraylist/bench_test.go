@@ -10,7 +10,7 @@ const benchSize = 1000
 
 var sinkInt int
 
-func BenchmarkSliceWrapper_Add(b *testing.B) {
+func BenchmarkArrayList_Add(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.New[int]()
 	b.ResetTimer()
@@ -19,7 +19,7 @@ func BenchmarkSliceWrapper_Add(b *testing.B) {
 	}
 }
 
-func BenchmarkSliceWrapper_Add_Preallocated(b *testing.B) {
+func BenchmarkArrayList_Add_Preallocated(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.New[int](arraylist.WithCapacity(b.N))
 	b.ResetTimer()
@@ -28,7 +28,7 @@ func BenchmarkSliceWrapper_Add_Preallocated(b *testing.B) {
 	}
 }
 
-func BenchmarkSliceWrapper_AddRemove(b *testing.B) {
+func BenchmarkArrayList_AddRemove(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.New[int](arraylist.WithCapacity(benchSize * 2))
 	for i := 0; i < benchSize; i++ {
@@ -43,7 +43,7 @@ func BenchmarkSliceWrapper_AddRemove(b *testing.B) {
 	sinkInt = r
 }
 
-func BenchmarkSliceWrapper_Get(b *testing.B) {
+func BenchmarkArrayList_Get(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.Wrap(make([]int, benchSize))
 	var r int
@@ -54,7 +54,7 @@ func BenchmarkSliceWrapper_Get(b *testing.B) {
 	sinkInt = r
 }
 
-func BenchmarkSliceWrapper_Peek(b *testing.B) {
+func BenchmarkArrayList_Peek(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.Wrap(make([]int, benchSize))
 	var r int
@@ -65,7 +65,7 @@ func BenchmarkSliceWrapper_Peek(b *testing.B) {
 	sinkInt = r
 }
 
-func BenchmarkSliceWrapper_Set(b *testing.B) {
+func BenchmarkArrayList_Set(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.Wrap(make([]int, benchSize))
 	b.ResetTimer()
@@ -74,7 +74,7 @@ func BenchmarkSliceWrapper_Set(b *testing.B) {
 	}
 }
 
-func BenchmarkSliceWrapper_All(b *testing.B) {
+func BenchmarkArrayList_All(b *testing.B) {
 	b.ReportAllocs()
 	l := arraylist.Wrap(make([]int, benchSize))
 	var sum int
@@ -85,4 +85,58 @@ func BenchmarkSliceWrapper_All(b *testing.B) {
 		}
 	}
 	sinkInt = sum
+}
+
+func BenchmarkArrayList_Backward(b *testing.B) {
+	b.ReportAllocs()
+	l := arraylist.Wrap(make([]int, benchSize))
+	var sum int
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for v := range l.Backward() {
+			sum += v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkArrayList_Insert(b *testing.B) {
+	const batch = 64
+	l := arraylist.New[int](arraylist.WithCapacity(benchSize + batch))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i += batch {
+		count := min(batch, b.N-i)
+		b.StopTimer()
+		l.Clear()
+		for j := range benchSize {
+			l.Add(j)
+		}
+		b.StartTimer()
+		for j := range count {
+			l.Insert(l.Size()/2, j)
+		}
+	}
+	sinkInt = l.Size()
+}
+
+func BenchmarkArrayList_RemoveAt(b *testing.B) {
+	const batch = 64
+	l := arraylist.New[int](arraylist.WithCapacity(benchSize + batch))
+	var r int
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i += batch {
+		count := min(batch, b.N-i)
+		b.StopTimer()
+		l.Clear()
+		for j := range benchSize + count {
+			l.Add(j)
+		}
+		b.StartTimer()
+		for range count {
+			r = l.RemoveAt(l.Size() / 2)
+		}
+	}
+	sinkInt = r
 }

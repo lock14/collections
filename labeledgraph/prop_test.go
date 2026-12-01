@@ -16,6 +16,24 @@ func canonicalPair(u, v int, directed bool) edgePair {
 	return edgePair{u: u, v: v}
 }
 
+func collectSortedLabeledEdges(seq func(func(Edge[int, int]) bool)) []Edge[int, int] {
+	var out []Edge[int, int]
+	seq(func(e Edge[int, int]) bool {
+		out = append(out, e)
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, int]) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return a.Label - b.Label
+	})
+	return out
+}
+
 func reachableSet[L any](g *LabeledGraph[int, L], start int) map[int]bool {
 	visited := make(map[int]bool)
 	if !g.ContainsVertex(start) {
@@ -126,6 +144,18 @@ func assertGraphMatchesModel(
 	}
 	proptest.Equal(t, "len(Edges) == Size", len(seenEdges), len(edgeMap))
 
+	seenLabeledEdges := make(map[edgePair]struct{}, len(edgeMap))
+	for e := range g.LabeledEdges() {
+		key := canonicalPair(e.From, e.To, directed)
+		_, dup := seenLabeledEdges[key]
+		proptest.False(t, "LabeledEdges() yielded duplicate", dup)
+		seenLabeledEdges[key] = struct{}{}
+		wantLbl, ok := edgeMap[key]
+		proptest.True(t, "LabeledEdges() edge in model", ok)
+		proptest.Equal(t, "LabeledEdges() Label == Label(u, v)", e.Label, wantLbl)
+	}
+	proptest.Equal(t, "len(LabeledEdges) == Size", len(seenLabeledEdges), len(edgeMap))
+
 	degSum := 0
 	inDegSum := 0
 	outDegSum := 0
@@ -146,24 +176,37 @@ func assertGraphMatchesModel(
 			selfLoops++
 		}
 
-		outEdges := collectEdges(g.OutIncidentEdges(v))
-		inEdges := collectEdges(g.InIncidentEdges(v))
+		outEdges := collectEdges(g.OutEdges(v))
+		inEdges := collectEdges(g.InEdges(v))
 		incEdges := collectEdges(g.IncidentEdges(v))
-		proptest.Equal(t, "len(OutIncidentEdges) == OutDegree", len(outEdges), outDeg)
-		proptest.Equal(t, "len(InIncidentEdges) == InDegree", len(inEdges), inDeg)
+		proptest.Equal(t, "len(OutEdges) == OutDegree", len(outEdges), outDeg)
+		proptest.Equal(t, "len(InEdges) == InDegree", len(inEdges), inDeg)
+
+		toLabeled := func(pairs []edgePair) []Edge[int, int] {
+			res := make([]Edge[int, int], len(pairs))
+			for i, p := range pairs {
+				lbl, ok := g.Label(p.u, p.v)
+				proptest.True(t, "Label ok for pair", ok)
+				res[i] = Edge[int, int]{From: p.u, To: p.v, Label: lbl}
+			}
+			return res
+		}
+		proptest.SliceEqual(t, "LabeledOutEdges bijection", collectSortedLabeledEdges(g.LabeledOutEdges(v)), toLabeled(outEdges))
+		proptest.SliceEqual(t, "LabeledInEdges bijection", collectSortedLabeledEdges(g.LabeledInEdges(v)), toLabeled(inEdges))
+		proptest.SliceEqual(t, "LabeledIncidentEdges bijection", collectSortedLabeledEdges(g.LabeledIncidentEdges(v)), toLabeled(incEdges))
 
 		// Verify exact set agreement across Neighbors, Successors,
-		// Predecessors, OutIncidentEdges, and InIncidentEdges.
+		// Predecessors, OutEdges, and InEdges.
 		wantSuccs := make([]int, len(outEdges))
 		for i, e := range outEdges {
-			proptest.Equal(t, "OutIncidentEdges source", e.u, v)
+			proptest.Equal(t, "OutEdges source", e.u, v)
 			wantSuccs[i] = e.v
 		}
 		slices.Sort(wantSuccs)
 
 		wantPreds := make([]int, len(inEdges))
 		for i, e := range inEdges {
-			proptest.Equal(t, "InIncidentEdges target", e.v, v)
+			proptest.Equal(t, "InEdges target", e.v, v)
 			wantPreds[i] = e.u
 		}
 		slices.Sort(wantPreds)
@@ -176,8 +219,8 @@ func assertGraphMatchesModel(
 		slices.Sort(gotPreds)
 
 		proptest.SliceEqual(t, "Neighbors == Successors", gotNeighbors, gotSuccs)
-		proptest.SliceEqual(t, "Successors == OutIncidentEdges targets", gotSuccs, wantSuccs)
-		proptest.SliceEqual(t, "Predecessors == InIncidentEdges sources", gotPreds, wantPreds)
+		proptest.SliceEqual(t, "Successors == OutEdges targets", gotSuccs, wantSuccs)
+		proptest.SliceEqual(t, "Predecessors == InEdges sources", gotPreds, wantPreds)
 
 		if directed {
 			proptest.Equal(t, "directed Degree == In+Out", deg, inDeg+outDeg)
@@ -190,7 +233,7 @@ func assertGraphMatchesModel(
 			proptest.Equal(t, "undirected Degree == InDegree", deg, inDeg)
 			proptest.Equal(t, "undirected Degree == OutDegree", deg, outDeg)
 			proptest.SliceEqual(t, "undirected Predecessors == Neighbors", gotPreds, gotNeighbors)
-			proptest.SliceEqual(t, "undirected IncidentEdges == OutIncidentEdges", incEdges, outEdges)
+			proptest.SliceEqual(t, "undirected IncidentEdges == OutEdges", incEdges, outEdges)
 		}
 	}
 	if directed {
@@ -311,11 +354,14 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			proptest.SliceEqual(t, "Successors(missing)", proptest.CollectSeq(g.Successors(missing)), nil)
 			proptest.SliceEqual(t, "Predecessors(missing)", proptest.CollectSeq(g.Predecessors(missing)), nil)
 			ik, _ := proptest.CollectSeq2(g.IncidentEdges(missing))
-			ink, _ := proptest.CollectSeq2(g.InIncidentEdges(missing))
-			outk, _ := proptest.CollectSeq2(g.OutIncidentEdges(missing))
+			ink, _ := proptest.CollectSeq2(g.InEdges(missing))
+			outk, _ := proptest.CollectSeq2(g.OutEdges(missing))
 			proptest.SliceEqual(t, "IncidentEdges(missing)", ik, nil)
-			proptest.SliceEqual(t, "InIncidentEdges(missing)", ink, nil)
-			proptest.SliceEqual(t, "OutIncidentEdges(missing)", outk, nil)
+			proptest.SliceEqual(t, "InEdges(missing)", ink, nil)
+			proptest.SliceEqual(t, "OutEdges(missing)", outk, nil)
+			proptest.SliceEqual(t, "LabeledIncidentEdges(missing)", proptest.CollectSeq(g.LabeledIncidentEdges(missing)), nil)
+			proptest.SliceEqual(t, "LabeledInEdges(missing)", proptest.CollectSeq(g.LabeledInEdges(missing)), nil)
+			proptest.SliceEqual(t, "LabeledOutEdges(missing)", proptest.CollectSeq(g.LabeledOutEdges(missing)), nil)
 
 			// Absent mutations are no-ops.
 			g.RemoveVertex(missing)
@@ -328,15 +374,19 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			proptest.AssertSeqContract(t, "Neighbors", g.Neighbors(v), false)
 			proptest.AssertSeqContract(t, "Successors", g.Successors(v), false)
 			proptest.AssertSeqContract(t, "Predecessors", g.Predecessors(v), false)
+			proptest.AssertSeqContract(t, "LabeledEdges", g.LabeledEdges(), false)
+			proptest.AssertSeqContract(t, "LabeledIncidentEdges", g.LabeledIncidentEdges(v), false)
+			proptest.AssertSeqContract(t, "LabeledInEdges", g.LabeledInEdges(v), false)
+			proptest.AssertSeqContract(t, "LabeledOutEdges", g.LabeledOutEdges(v), false)
 			proptest.True(t, "Edges prefix(0)", len(func() []int { k, _ := proptest.CollectSeq2Prefix(g.Edges(), 0); return k }()) == 0)
 			ek, _ := proptest.CollectSeq2Prefix(g.Edges(), 1)
 			proptest.True(t, "Edges prefix(1)", len(ek) <= 1)
 			ik, _ := proptest.CollectSeq2Prefix(g.IncidentEdges(v), 1)
 			proptest.True(t, "IncidentEdges prefix(1)", len(ik) <= 1)
-			ink, _ := proptest.CollectSeq2Prefix(g.InIncidentEdges(v), 1)
-			proptest.True(t, "InIncidentEdges prefix(1)", len(ink) <= 1)
-			outk, _ := proptest.CollectSeq2Prefix(g.OutIncidentEdges(v), 1)
-			proptest.True(t, "OutIncidentEdges prefix(1)", len(outk) <= 1)
+			ink, _ := proptest.CollectSeq2Prefix(g.InEdges(v), 1)
+			proptest.True(t, "InEdges prefix(1)", len(ink) <= 1)
+			outk, _ := proptest.CollectSeq2Prefix(g.OutEdges(v), 1)
+			proptest.True(t, "OutEdges prefix(1)", len(outk) <= 1)
 		},
 		"Clear": func(_ *rapid.T) {
 			g.Clear()
@@ -553,6 +603,12 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 		for u, v := range dg.IncidentEdges(10) {
 			sum += u + v
 		}
+		for u, v := range dg.InEdges(10) {
+			sum += u + v
+		}
+		for u, v := range dg.OutEdges(10) {
+			sum += u + v
+		}
 		sink = sum
 	})
 	proptest.AssertZeroAllocsIter(t, "Undirected_Edges_and_IncidentEdges", func() {
@@ -563,6 +619,46 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 		}
 		for u, v := range ug.IncidentEdges(10) {
 			sum += u + v
+		}
+		for u, v := range ug.InEdges(10) {
+			sum += u + v
+		}
+		for u, v := range ug.OutEdges(10) {
+			sum += u + v
+		}
+		sink = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Directed_LabeledEdgeIterators", func() {
+		sum := 0
+		for e := range dg.LabeledEdges() {
+			sum += e.From + e.To + e.Label
+			break
+		}
+		for e := range dg.LabeledIncidentEdges(10) {
+			sum += e.From + e.To + e.Label
+		}
+		for e := range dg.LabeledInEdges(10) {
+			sum += e.From + e.To + e.Label
+		}
+		for e := range dg.LabeledOutEdges(10) {
+			sum += e.From + e.To + e.Label
+		}
+		sink = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Undirected_LabeledEdgeIterators", func() {
+		sum := 0
+		for e := range ug.LabeledEdges() {
+			sum += e.From + e.To + e.Label
+			break
+		}
+		for e := range ug.LabeledIncidentEdges(10) {
+			sum += e.From + e.To + e.Label
+		}
+		for e := range ug.LabeledInEdges(10) {
+			sum += e.From + e.To + e.Label
+		}
+		for e := range ug.LabeledOutEdges(10) {
+			sum += e.From + e.To + e.Label
 		}
 		sink = sum
 	})

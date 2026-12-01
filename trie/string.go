@@ -11,10 +11,12 @@ import (
 
 var (
 	_ Map[string, int]                    = (*stringMap[int])(nil)
+	_ MutableMap[string, int]             = (*stringMap[int])(nil)
 	_ collections.MutableMap[string, int] = (*stringMap[int])(nil)
 	_ fmt.Stringer                        = (*stringMap[int])(nil)
 
 	_ Set[string]                    = (*stringSet)(nil)
+	_ MutableSet[string]             = (*stringSet)(nil)
 	_ collections.MutableSet[string] = (*stringSet)(nil)
 	_ fmt.Stringer                   = (*stringSet)(nil)
 )
@@ -26,8 +28,14 @@ type stringNode[V any] struct {
 }
 
 type stringMap[V any] struct {
-	root *stringNode[V]
-	size int
+	root      *stringNode[V]
+	size      int
+	iterDepth int
+}
+
+type stringEntry[V any] struct {
+	key string
+	val V
 }
 
 type stringSet struct {
@@ -66,6 +74,24 @@ func (m *stringMap[V]) Put(key string, value V) {
 		node.hasValue = true
 	}
 	node.value = value
+}
+
+// PutAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys.
+func (m *stringMap[V]) PutAll(seq iter.Seq2[string, V]) {
+	var buf []stringEntry[V]
+	buffered := false
+	for k, v := range seq {
+		if buffered || m.iterDepth > 0 {
+			buffered = true
+			buf = append(buf, stringEntry[V]{key: k, val: v})
+			continue
+		}
+		m.Put(k, v)
+	}
+	for _, entry := range buf {
+		m.Put(entry.key, entry.val)
+	}
 }
 
 // Remove removes the mapping for the specified key from the map if present.
@@ -191,7 +217,9 @@ func (m *stringMap[V]) All() iter.Seq2[string, V] {
 			return
 		}
 		buf := make([]byte, 0, 32)
+		m.iterDepth++
 		m.iterate(m.root, &buf, yield)
+		m.iterDepth--
 	}
 }
 
@@ -213,7 +241,9 @@ func (m *stringMap[V]) Values() iter.Seq[V] {
 		if m.size == 0 {
 			return
 		}
+		m.iterDepth++
 		m.iterateValues(m.root, yield)
+		m.iterDepth--
 	}
 }
 
@@ -227,7 +257,9 @@ func (m *stringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
 		}
 		buf := make([]byte, len(prefix), len(prefix)+16)
 		copy(buf, prefix)
+		m.iterDepth++
 		m.iterate(node, &buf, yield)
+		m.iterDepth--
 	}
 }
 
@@ -251,7 +283,9 @@ func (m *stringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 		if node == nil {
 			return
 		}
+		m.iterDepth++
 		m.iterateValues(node, yield)
+		m.iterDepth--
 	}
 }
 
@@ -260,8 +294,10 @@ func (m *stringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 func (m *stringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.root
+		m.iterDepth++
 		if node.hasValue {
 			if !yield("", node.value) {
+				m.iterDepth--
 				return
 			}
 		}
@@ -276,10 +312,12 @@ func (m *stringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 			node = next
 			if node.hasValue {
 				if !yield(query[:i+1], node.value) {
+					m.iterDepth--
 					return
 				}
 			}
 		}
+		m.iterDepth--
 	}
 }
 

@@ -1,7 +1,6 @@
 package arraydeque
 
 import (
-	"iter"
 	"slices"
 	"testing"
 
@@ -41,9 +40,8 @@ func TestArrayDeque_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.MutableDeque(t, proptest.DequeSpec[int]{
-		New:      func() collections.MutableDeque[int] { return New[int]() },
-		Elem:     rapid.IntRange(-50, 50),
-		Backward: func(d collections.MutableDeque[int]) iter.Seq[int] { return d.(*ArrayDeque[int]).Backward() },
+		New:  func() collections.MutableDeque[int] { return New[int]() },
+		Elem: rapid.IntRange(-50, 50),
 		CheckInternal: func(t *rapid.T, d collections.MutableDeque[int]) {
 			assertRingInvariants(t, d.(*ArrayDeque[int]))
 		},

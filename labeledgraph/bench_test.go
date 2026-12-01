@@ -172,3 +172,107 @@ func BenchmarkLabeledGraph_IncidentEdges_Undirected(b *testing.B) {
 	}
 	sinkInt = sum
 }
+
+func BenchmarkLabeledGraph_InEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.InEdges(i % benchSize) {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_OutEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for u, v := range g.OutEdges(i % benchSize) {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledEdges() {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledEdges_Undirected(b *testing.B) {
+	g := buildBenchUndirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledEdges() {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledIncidentEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledIncidentEdges(i % benchSize) {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledIncidentEdges_Undirected(b *testing.B) {
+	g := buildBenchUndirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledIncidentEdges(i % benchSize) {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledInEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledInEdges(i % benchSize) {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkLabeledGraph_LabeledOutEdges_Directed(b *testing.B) {
+	g := buildBenchDirectedGraph(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for e := range g.LabeledOutEdges(i % benchSize) {
+			sum += e.From + e.To + len(e.Label)
+		}
+	}
+	sinkInt = sum
+}

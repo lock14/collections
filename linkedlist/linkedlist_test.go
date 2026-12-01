@@ -138,6 +138,56 @@ func TestLinkedList_GetSetAndBounds(t *testing.T) {
 			wantPanic: true,
 			check:     func(_ *testing.T, l *LinkedList[int]) { _ = l.PeekBack() },
 		},
+		{
+			name: "insert_and_remove_at_across_halves",
+			check: func(t *testing.T, l *LinkedList[int]) {
+				l.Insert(0, 20)
+				l.Insert(0, 10)
+				l.Insert(2, 60)
+				l.Insert(1, 15) // first half
+				l.Insert(3, 40) // second half
+				l.Insert(4, 50) // second half
+				want := []int{10, 15, 20, 40, 50, 60}
+				if got := slices.Collect(l.All()); !slices.Equal(got, want) {
+					t.Errorf("after Insert got %v, want %v", got, want)
+				}
+				if got := l.RemoveAt(0); got != 10 {
+					t.Errorf("RemoveAt(0) = %d, want 10", got)
+				}
+				if got := l.RemoveAt(l.Size() - 1); got != 60 {
+					t.Errorf("RemoveAt(last) = %d, want 60", got)
+				}
+				if got := l.RemoveAt(1); got != 20 {
+					t.Errorf("RemoveAt(1) = %d, want 20", got)
+				}
+				if got := l.RemoveAt(2); got != 50 {
+					t.Errorf("RemoveAt(2) = %d, want 50", got)
+				}
+				if got := slices.Collect(l.All()); !slices.Equal(got, []int{15, 40}) {
+					t.Errorf("after RemoveAt got %v, want [15 40]", got)
+				}
+			},
+		},
+		{
+			name:      "insert_negative_panics",
+			wantPanic: true,
+			check:     func(_ *testing.T, l *LinkedList[int]) { l.Insert(-1, 1) },
+		},
+		{
+			name:      "insert_above_size_panics",
+			wantPanic: true,
+			check:     func(_ *testing.T, l *LinkedList[int]) { l.Insert(1, 1) },
+		},
+		{
+			name:      "remove_at_negative_panics",
+			wantPanic: true,
+			check:     func(_ *testing.T, l *LinkedList[int]) { _ = l.RemoveAt(-1) },
+		},
+		{
+			name:      "remove_at_out_of_bounds_panics",
+			wantPanic: true,
+			check:     func(_ *testing.T, l *LinkedList[int]) { _ = l.RemoveAt(0) },
+		},
 	}
 
 	for _, tc := range cases {
@@ -254,6 +304,24 @@ func TestLinkedList_InterfacesIteratorsAndZeroValue(t *testing.T) {
 				z.AddBack(3)
 				if !slices.Equal(slices.Collect(z.All()), []int{1, 2, 3}) {
 					t.Errorf("zero value after adds failed")
+				}
+			},
+		},
+		{
+			name: "remove_at_zeros_unlinked_node_pointers",
+			check: func(t *testing.T) {
+				l := New[*int]()
+				a, b, c := 1, 2, 3
+				l.AddBack(&a)
+				l.AddBack(&b)
+				l.AddBack(&c)
+
+				victimAt := l.get(1)
+				if got := l.RemoveAt(1); *got != 2 {
+					t.Errorf("RemoveAt(1) = %d, want 2", *got)
+				}
+				if victimAt.prev != nil || victimAt.next != nil || victimAt.data != nil {
+					t.Errorf("RemoveAt did not zero unlinked node fields")
 				}
 			},
 		},

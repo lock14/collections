@@ -7,29 +7,30 @@ import (
 	"github.com/lock14/collections/arraylist"
 )
 
-func ExampleSliceWrapper() {
-	// SliceWrapper provides a dynamically resizing list with O(1) access.
+func ExampleArrayList() {
+	// ArrayList provides a dynamically resizing list with O(1) indexed access.
 	list := arraylist.New[string]()
 
 	list.Add("Apple")
-	list.Add("Banana")
 	list.Add("Cherry")
+	list.Insert(1, "Banana")
+	list.Add("Date")
 
-	// Set element at a specific index
+	// Replace and remove elements by index.
 	list.Set(1, "Blueberry")
+	removed := list.RemoveAt(3)
 
-	// Random access by index
-	fmt.Println("Element at index 2:", list.Get(2))
-
-	// Iteration
-	fmt.Println("All fruits:")
+	fmt.Println("Removed:", removed)
+	fmt.Println("Element at index 1:", list.Get(1))
+	fmt.Println("Remaining fruits:")
 	for val := range list.All() {
 		fmt.Println("-", val)
 	}
 
 	// Output:
-	// Element at index 2: Cherry
-	// All fruits:
+	// Removed: Date
+	// Element at index 1: Blueberry
+	// Remaining fruits:
 	// - Apple
 	// - Blueberry
 	// - Cherry
@@ -52,7 +53,7 @@ func ExampleWrap() {
 	// [1 2 3 4]
 }
 
-func ExampleSliceWrapper_Add() {
+func ExampleArrayList_Add() {
 	list := arraylist.New[int]()
 	list.Add(1)
 	list.Add(2)
@@ -61,7 +62,7 @@ func ExampleSliceWrapper_Add() {
 	// [1 2]
 }
 
-func ExampleSliceWrapper_Remove() {
+func ExampleArrayList_Remove() {
 	list := arraylist.Wrap([]int{1, 2, 3})
 	val := list.Remove()
 	fmt.Println(val)
@@ -71,7 +72,7 @@ func ExampleSliceWrapper_Remove() {
 	// [1 2]
 }
 
-func ExampleSliceWrapper_Push() {
+func ExampleArrayList_Push() {
 	stack := arraylist.New[int]()
 	stack.Push(10)
 	stack.Push(20)
@@ -80,7 +81,7 @@ func ExampleSliceWrapper_Push() {
 	// [10 20]
 }
 
-func ExampleSliceWrapper_Pop() {
+func ExampleArrayList_Pop() {
 	stack := arraylist.Wrap([]int{10, 20})
 	val := stack.Pop()
 	fmt.Println(val)
@@ -90,7 +91,7 @@ func ExampleSliceWrapper_Pop() {
 	// [10]
 }
 
-func ExampleSliceWrapper_Peek() {
+func ExampleArrayList_Peek() {
 	stack := arraylist.Wrap([]int{10, 20})
 	val := stack.Peek()
 	fmt.Println(val)
@@ -100,7 +101,7 @@ func ExampleSliceWrapper_Peek() {
 	// [10 20]
 }
 
-func ExampleSliceWrapper_Clear() {
+func ExampleArrayList_Clear() {
 	list := arraylist.Wrap([]int{1, 2, 3})
 	list.Clear()
 	fmt.Println(list.Size())
@@ -110,7 +111,7 @@ func ExampleSliceWrapper_Clear() {
 	// []
 }
 
-func ExampleSliceWrapper_AddAll() {
+func ExampleArrayList_AddAll() {
 	list := arraylist.Wrap([]int{1, 2})
 	list.AddAll(slices.Values([]int{3, 4}))
 	fmt.Println(list.String())
@@ -118,7 +119,7 @@ func ExampleSliceWrapper_AddAll() {
 	// [1 2 3 4]
 }
 
-func ExampleSliceWrapper_Size() {
+func ExampleArrayList_Size() {
 	list := arraylist.Wrap([]int{1, 2, 3})
 	fmt.Println(list.Size())
 	list.Remove()
@@ -128,7 +129,7 @@ func ExampleSliceWrapper_Size() {
 	// 2
 }
 
-func ExampleSliceWrapper_Empty() {
+func ExampleArrayList_Empty() {
 	list := arraylist.New[int]()
 	fmt.Println(list.Empty())
 	list.Add(1)
@@ -138,14 +139,14 @@ func ExampleSliceWrapper_Empty() {
 	// false
 }
 
-func ExampleSliceWrapper_Get() {
+func ExampleArrayList_Get() {
 	list := arraylist.Wrap([]int{10, 20, 30})
 	fmt.Println(list.Get(1))
 	// Output:
 	// 20
 }
 
-func ExampleSliceWrapper_Set() {
+func ExampleArrayList_Set() {
 	list := arraylist.Wrap([]int{10, 20, 30})
 	list.Set(1, 99)
 	fmt.Println(list.String())
@@ -153,14 +154,32 @@ func ExampleSliceWrapper_Set() {
 	// [10 99 30]
 }
 
-func ExampleSliceWrapper_String() {
+func ExampleArrayList_Insert() {
+	list := arraylist.Wrap([]int{10, 30})
+	list.Insert(1, 20)
+	fmt.Println(list.String())
+	// Output:
+	// [10 20 30]
+}
+
+func ExampleArrayList_RemoveAt() {
+	list := arraylist.Wrap([]int{10, 20, 30})
+	removed := list.RemoveAt(1)
+	fmt.Println(removed)
+	fmt.Println(list.String())
+	// Output:
+	// 20
+	// [10 30]
+}
+
+func ExampleArrayList_String() {
 	list := arraylist.Wrap([]string{"A", "B", "C"})
 	fmt.Println(list.String())
 	// Output:
 	// [A B C]
 }
 
-func ExampleSliceWrapper_All() {
+func ExampleArrayList_All() {
 	list := arraylist.Wrap([]int{10, 20, 30})
 	for val := range list.All() {
 		fmt.Println(val)
@@ -169,4 +188,15 @@ func ExampleSliceWrapper_All() {
 	// 10
 	// 20
 	// 30
+}
+
+func ExampleArrayList_Backward() {
+	list := arraylist.Wrap([]int{10, 20, 30})
+	for val := range list.Backward() {
+		fmt.Println(val)
+	}
+	// Output:
+	// 30
+	// 20
+	// 10
 }

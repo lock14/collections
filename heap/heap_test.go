@@ -32,6 +32,15 @@ func TestNewConstructors(t *testing.T) {
 			wantPanic: true,
 		},
 		{
+			name: "zero_value_add_panics_immediately",
+			build: func() *Heap[int] {
+				var z Heap[int]
+				z.Add(1)
+				return &z
+			},
+			wantPanic: true,
+		},
+		{
 			name:  "default_capacity",
 			build: func() *Heap[int] { return New[int](WithComparator(comparator.NaturalOrder[int]())) },
 			check: func(t *testing.T, h *Heap[int]) {

@@ -14,11 +14,11 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[string, int])
+		check func(*testing.T, MutableMap[string, int])
 	}{
 		{
 			name: "empty_state_and_missing_lookups",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m MutableMap[string, int]) {
 				if !m.Empty() || m.Size() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Size())
 				}
@@ -39,12 +39,12 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "put_overwrite_empty_key_and_remove_pruning",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m MutableMap[string, int]) {
 				m.Put("", 99)
 				m.Put("a", 1)
 				m.Put("ab", 2)
 				m.Put("abc", 3)
-				m.Put("ab", 20) // overwrite existing key
+				m.Put("ab", 20) // Overwrite existing key.
 
 				if m.Size() != 4 || m.Empty() {
 					t.Fatalf("expected size 4, got %d", m.Size())
@@ -72,13 +72,13 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 					t.Errorf("unexpected state after removing 'ab': %s", m)
 				}
 
-				// Remove leaf "abc" (prunes 'c' and 'b' up to valued 'a')
+				// Remove leaf "abc" (prunes 'c' and 'b' up to valued 'a').
 				m.Remove("abc")
 				if m.ContainsKey("abc") || !m.ContainsKey("a") || m.HasPrefix("ab") {
 					t.Errorf("expected 'ab' branch pruned after removing 'abc'")
 				}
 
-				// Remove empty key ""
+				// Remove empty key "".
 				m.Remove("")
 				if m.ContainsKey("") || m.Size() != 1 {
 					t.Errorf("expected size 1 after removing '', got %d", m.Size())
@@ -92,7 +92,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "string_representation",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m MutableMap[string, int]) {
 				sm := m.(*stringMap[int])
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
@@ -122,11 +122,11 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[string, int])
+		check func(*testing.T, MutableMap[string, int])
 	}{
 		{
 			name: "has_prefix_longest_shortest_and_prefixes_of",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m MutableMap[string, int]) {
 				if m.HasPrefix("") || m.HasPrefix("a") {
 					t.Errorf("expected HasPrefix false on empty map")
 				}
@@ -184,16 +184,16 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 		},
 		{
 			name: "remove_prefix_all_branches",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m MutableMap[string, int]) {
 				// Empty map branches (depth == 0 and depth < len-1 with nil
 				// children).
 				m.RemovePrefix("x")
 				m.RemovePrefix("xyz")
 
 				m.Put("a", 1)
-				// depth == len-1 nil children ("ab" when "a" is leaf).
+				// Depth == len-1 nil children ("ab" when "a" is leaf).
 				m.RemovePrefix("ab")
-				// depth < len-1 nil children ("abc" when "a" is leaf).
+				// Depth < len-1 nil children ("abc" when "a" is leaf).
 				m.RemovePrefix("abc")
 				if m.Size() != 1 {
 					t.Errorf("expected size 1, got %d", m.Size())
@@ -208,7 +208,7 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 					t.Errorf("expected size 2, got %d", m.Size())
 				}
 
-				// Deep RemovePrefix that prunes unvalued intermediate ancestors
+				// Deep RemovePrefix prunes unvalued intermediate ancestors.
 				m.Put("p/q/r1", 10)
 				m.Put("p/q/r2", 20)
 				m.RemovePrefix("p/q")
@@ -216,7 +216,7 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 					t.Errorf("expected 'p' ancestor pruned and size 2, got size=%d hasPrefix(p)=%v", m.Size(), m.HasPrefix("p"))
 				}
 
-				// Empty prefix clears map
+				// Empty prefix clears the map.
 				m.RemovePrefix("")
 				if !m.Empty() {
 					t.Errorf("expected empty map after RemovePrefix('')")
@@ -225,8 +225,8 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 		},
 		{
 			name: "iterators_empty_missing_full_and_early_exits",
-			check: func(t *testing.T, m Map[string, int]) {
-				// Empty map iterators
+			check: func(t *testing.T, m MutableMap[string, int]) {
+				// Empty map iterators return nil slices.
 				if slices.Collect(m.Keys()) != nil || slices.Collect(m.Values()) != nil {
 					t.Errorf("expected empty iterators on empty map")
 				}
@@ -351,11 +351,11 @@ func TestStringSet_Operations(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Set[string])
+		check func(*testing.T, MutableSet[string])
 	}{
 		{
 			name: "add_remove_contains_and_empty_panic",
-			check: func(t *testing.T, s Set[string]) {
+			check: func(t *testing.T, s MutableSet[string]) {
 				if !s.Empty() || s.Size() != 0 {
 					t.Errorf("expected empty set")
 				}
@@ -381,10 +381,10 @@ func TestStringSet_Operations(t *testing.T) {
 		},
 		{
 			name: "bulk_operations_and_self_aliasing",
-			check: func(t *testing.T, s Set[string]) {
+			check: func(t *testing.T, s MutableSet[string]) {
 				other := NewSet()
 				other.Add("a")
-				// Empty receiver fast paths
+				// Exercise empty receiver fast paths.
 				s.RemoveAll(other)
 				s.RetainAll(other)
 				if !s.Empty() {
@@ -427,7 +427,7 @@ func TestStringSet_Operations(t *testing.T) {
 		},
 		{
 			name: "prefix_operations_iterators_and_string",
-			check: func(t *testing.T, s Set[string]) {
+			check: func(t *testing.T, s MutableSet[string]) {
 				ss := s.(*stringSet)
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
@@ -452,7 +452,7 @@ func TestStringSet_Operations(t *testing.T) {
 					t.Errorf("PrefixesOf = %v", got)
 				}
 
-				// Early exits
+				// Exercise early iterator exits.
 				c1 := 0
 				for range s.All() {
 					c1++
@@ -475,6 +475,17 @@ func TestStringSet_Operations(t *testing.T) {
 				if !s.Empty() {
 					t.Errorf("Clear failed")
 				}
+
+				m1 := NewMap[int]()
+				m1.Put("a", 1)
+				m1.Put("ab", 2)
+				m2 := NewMap[int]()
+				m2.PutAll(m1.All())
+				m2.PutAll(m2.EntriesWithPrefix("a"))
+				m2.PutAll(m2.PrefixesOf("ab"))
+				if got := m2.String(); got != "map[a:1 ab:2]" {
+					t.Errorf("m2.String() = %q, want %q", got, "map[a:1 ab:2]")
+				}
 			},
 		},
 	}
@@ -485,5 +496,24 @@ func TestStringSet_Operations(t *testing.T) {
 			t.Parallel()
 			tc.check(t, NewSet())
 		})
+	}
+}
+
+func TestStringTrie_ReadOnlyViews(t *testing.T) {
+	t.Parallel()
+	m := NewMap[int]()
+	m.Put("a", 1)
+	m.Put("ad", 3)
+
+	var roMap Map[string, int] = m
+	if got := roMap.String(); got != "map[a:1 ad:3]" {
+		t.Fatalf("roMap.String() = %q, want %q", got, "map[a:1 ad:3]")
+	}
+
+	s := NewSet()
+	s.AddAll(slices.Values([]string{"go", "rust"}))
+	var roSet Set[string] = s
+	if got := roSet.String(); got != "[go rust]" {
+		t.Fatalf("roSet.String() = %q, want %q", got, "[go rust]")
 	}
 }

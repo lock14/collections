@@ -37,6 +37,7 @@ package linkedhashset
 import (
 	"fmt"
 	"iter"
+	"math"
 	"strings"
 
 	"github.com/lock14/collections"
@@ -48,36 +49,51 @@ var (
 	_ fmt.Stringer                         = (*LinkedHashSet[int])(nil)
 )
 
+type config struct {
+	accessOrder bool
+	maxElements int
+	capacity    int
+}
+
 // Option configures a LinkedHashSet.
-type Option = linkedhashmap.Option
+type Option func(*config)
 
 // WithAccessOrder configures the LinkedHashSet to move elements to the back
 // whenever they are re-inserted via Add.
 func WithAccessOrder() Option {
-	return linkedhashmap.WithAccessOrder()
+	return func(c *config) {
+		c.accessOrder = true
+	}
 }
 
 // WithInsertionOrder configures the LinkedHashSet to maintain elements in
 // insertion order.
 func WithInsertionOrder() Option {
-	return linkedhashmap.WithInsertionOrder()
+	return func(c *config) {
+		c.accessOrder = false
+	}
 }
 
 // WithMaxElements configures the maximum number of elements the LinkedHashSet
 // can hold before evicting the eldest element on insertion. New panics if
 // maxElements is less than 1.
 func WithMaxElements(maxElements int) Option {
-	return linkedhashmap.WithMaxElements(maxElements)
+	return func(c *config) {
+		c.maxElements = maxElements
+	}
 }
 
 // WithCapacity configures the initial capacity hint of the underlying hash
 // table. New panics if capacity is negative.
 func WithCapacity(capacity int) Option {
-	return linkedhashmap.WithCapacity(capacity)
+	return func(c *config) {
+		c.capacity = capacity
+	}
 }
 
 // LinkedHashSet represents a set of unique elements that preserves insertion
-// or access order.
+// or access order. Do not use a zero-value LinkedHashSet directly; construct
+// one with New.
 type LinkedHashSet[T comparable] struct {
 	m         *linkedhashmap.LinkedHashMap[T, struct{}]
 	iterDepth int
@@ -87,13 +103,34 @@ type LinkedHashSet[T comparable] struct {
 // By default, it maintains insertion order and has unbounded size. It panics
 // if configured with a negative capacity or maxElements less than 1.
 func New[T comparable](opts ...Option) *LinkedHashSet[T] {
+	cfg := &config{
+		maxElements: math.MaxInt,
+	}
+	for _, opt := range opts {
+		opt(cfg)
+	}
+	if cfg.capacity < 0 {
+		panic("linkedhashset: capacity cannot be negative")
+	}
+	if cfg.maxElements <= 0 {
+		panic("linkedhashset: maxElements must be at least 1")
+	}
+	mapOpts := []linkedhashmap.Option{
+		linkedhashmap.WithCapacity(cfg.capacity),
+		linkedhashmap.WithMaxElements(cfg.maxElements),
+	}
+	if cfg.accessOrder {
+		mapOpts = append(mapOpts, linkedhashmap.WithAccessOrder())
+	} else {
+		mapOpts = append(mapOpts, linkedhashmap.WithInsertionOrder())
+	}
 	return &LinkedHashSet[T]{
-		m: linkedhashmap.New[T, struct{}](opts...),
+		m: linkedhashmap.New[T, struct{}](mapOpts...),
 	}
 }
 
 // Add inserts the specified item into the set. If the item already exists and
-// AccessOrder is enabled, it is moved to the back. If the item is new and
+// access order is enabled, it is moved to the back. If the item is new and
 // exceeds maxElements, the front element is evicted.
 func (s *LinkedHashSet[T]) Add(item T) {
 	s.m.Put(item, struct{}{})

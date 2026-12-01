@@ -211,3 +211,18 @@ func BenchmarkStringSet_Contains(b *testing.B) {
 		sinkBool = s.Contains(keys[i%benchSize])
 	}
 }
+
+func BenchmarkStringMap_PutAll(b *testing.B) {
+	b.ReportAllocs()
+	keys := buildStringPool(benchSize)
+	src := trie.NewMap[int]()
+	for i, k := range keys {
+		src.Put(k, i)
+	}
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		dst := trie.NewMap[int]()
+		dst.PutAll(src.All())
+		sinkInt = dst.Size()
+	}
+}

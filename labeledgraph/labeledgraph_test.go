@@ -43,6 +43,45 @@ func collectUndirectedEdges(seq func(func(int, int) bool)) []edgePair {
 	return out
 }
 
+func collectLabeledEdges(seq func(func(Edge[int, string]) bool)) []Edge[int, string] {
+	var out []Edge[int, string]
+	seq(func(e Edge[int, string]) bool {
+		out = append(out, e)
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, string]) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out
+}
+
+func collectUndirectedLabeledEdges(seq func(func(Edge[int, string]) bool)) []Edge[int, string] {
+	var out []Edge[int, string]
+	seq(func(e Edge[int, string]) bool {
+		if e.From > e.To {
+			e.From, e.To = e.To, e.From
+		}
+		out = append(out, e)
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, string]) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out
+}
+
 func assertPanicsWithValue(t *testing.T, want string, fn func()) {
 	t.Helper()
 	defer func() {
@@ -573,11 +612,20 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got := collectEdges(g.IncidentEdges(99)); len(got) != 0 {
 					t.Errorf("IncidentEdges(99) = %v, want empty", got)
 				}
-				if got := collectEdges(g.InIncidentEdges(99)); len(got) != 0 {
-					t.Errorf("InIncidentEdges(99) = %v, want empty", got)
+				if got := collectEdges(g.InEdges(99)); len(got) != 0 {
+					t.Errorf("InEdges(99) = %v, want empty", got)
 				}
-				if got := collectEdges(g.OutIncidentEdges(99)); len(got) != 0 {
-					t.Errorf("OutIncidentEdges(99) = %v, want empty", got)
+				if got := collectEdges(g.OutEdges(99)); len(got) != 0 {
+					t.Errorf("OutEdges(99) = %v, want empty", got)
+				}
+				if got := collectLabeledEdges(g.LabeledIncidentEdges(99)); len(got) != 0 {
+					t.Errorf("LabeledIncidentEdges(99) = %v, want empty", got)
+				}
+				if got := collectLabeledEdges(g.LabeledInEdges(99)); len(got) != 0 {
+					t.Errorf("LabeledInEdges(99) = %v, want empty", got)
+				}
+				if got := collectLabeledEdges(g.LabeledOutEdges(99)); len(got) != 0 {
+					t.Errorf("LabeledOutEdges(99) = %v, want empty", got)
 				}
 
 				verts := slices.Collect(g.Vertices())
@@ -604,11 +652,26 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(1) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(1)), []edgePair{{2, 1}, {3, 1}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(1) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(1)), []edgePair{{2, 1}, {3, 1}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(1) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(1) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(1)), []edgePair{{1, 2}, {1, 3}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(1) = %v, want %v", got, want)
+				}
+
+				wantUndirLabeled := []Edge[int, string]{{From: 1, To: 2, Label: "a"}, {From: 1, To: 3, Label: "b"}}
+				if got := collectUndirectedLabeledEdges(g.LabeledEdges()); !slices.Equal(got, wantUndirLabeled) {
+					t.Errorf("LabeledEdges() = %v, want %v", got, wantUndirLabeled)
+				}
+				if got := collectLabeledEdges(g.LabeledIncidentEdges(1)); !slices.Equal(got, wantUndirLabeled) {
+					t.Errorf("LabeledIncidentEdges(1) = %v, want %v", got, wantUndirLabeled)
+				}
+				if got := collectLabeledEdges(g.LabeledOutEdges(1)); !slices.Equal(got, wantUndirLabeled) {
+					t.Errorf("LabeledOutEdges(1) = %v, want %v", got, wantUndirLabeled)
+				}
+				wantInLabeled := []Edge[int, string]{{From: 2, To: 1, Label: "a"}, {From: 3, To: 1, Label: "b"}}
+				if got := collectLabeledEdges(g.LabeledInEdges(1)); !slices.Equal(got, wantInLabeled) {
+					t.Errorf("LabeledInEdges(1) = %v, want %v", got, wantInLabeled)
 				}
 
 				// Early termination across all undirected iterators.
@@ -658,21 +721,57 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 
 				count = 0
-				for range g.InIncidentEdges(1) {
+				for range g.InEdges(1) {
 					count++
 					break
 				}
 				if count != 1 {
-					t.Errorf("InIncidentEdges early break count = %d, want 1", count)
+					t.Errorf("InEdges early break count = %d, want 1", count)
 				}
 
 				count = 0
-				for range g.OutIncidentEdges(1) {
+				for range g.OutEdges(1) {
 					count++
 					break
 				}
 				if count != 1 {
-					t.Errorf("OutIncidentEdges early break count = %d, want 1", count)
+					t.Errorf("OutEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledEdges() {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledIncidentEdges(1) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledIncidentEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledInEdges(1) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledInEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledOutEdges(1) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledOutEdges early break count = %d, want 1", count)
 				}
 			},
 		},
@@ -688,6 +787,14 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 5}, {5, 10}, {10, 20}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() = %v, want %v", got, want)
 				}
+				wantLabeled := []Edge[int, string]{
+					{From: 5, To: 5, Label: "self"},
+					{From: 5, To: 10, Label: "ab"},
+					{From: 10, To: 20, Label: "bc"},
+				}
+				if got := collectUndirectedLabeledEdges(g.LabeledEdges()); !slices.Equal(got, wantLabeled) {
+					t.Errorf("LabeledEdges() = %v, want %v", got, wantLabeled)
+				}
 				if got := len(collectUndirectedEdges(g.Edges())); got != g.Size() {
 					t.Errorf("len(Edges()) = %d, want Size() %d", got, g.Size())
 				}
@@ -699,11 +806,11 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(5) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(5) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(5) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(5) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(5)), []edgePair{{5, 5}, {10, 5}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(5) = %v, want %v", got, want)
 				}
 
 				// Verify fresh IDs avoid collisions after remove and re-add.
@@ -762,11 +869,41 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got, want := collectEdges(g.IncidentEdges(2)), []edgePair{{1, 2}, {2, 2}, {2, 4}, {2, 5}, {3, 2}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(2) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.InIncidentEdges(2)), []edgePair{{1, 2}, {2, 2}, {3, 2}}; !slices.Equal(got, want) {
-					t.Errorf("InIncidentEdges(2) = %v, want %v", got, want)
+				if got, want := collectEdges(g.InEdges(2)), []edgePair{{1, 2}, {2, 2}, {3, 2}}; !slices.Equal(got, want) {
+					t.Errorf("InEdges(2) = %v, want %v", got, want)
 				}
-				if got, want := collectEdges(g.OutIncidentEdges(2)), []edgePair{{2, 2}, {2, 4}, {2, 5}}; !slices.Equal(got, want) {
-					t.Errorf("OutIncidentEdges(2) = %v, want %v", got, want)
+				if got, want := collectEdges(g.OutEdges(2)), []edgePair{{2, 2}, {2, 4}, {2, 5}}; !slices.Equal(got, want) {
+					t.Errorf("OutEdges(2) = %v, want %v", got, want)
+				}
+
+				wantDirLabeled := []Edge[int, string]{
+					{From: 1, To: 2, Label: "in1"},
+					{From: 2, To: 2, Label: "self"},
+					{From: 2, To: 4, Label: "out1"},
+					{From: 2, To: 5, Label: "out2"},
+					{From: 3, To: 2, Label: "in2"},
+				}
+				if got := collectLabeledEdges(g.LabeledEdges()); !slices.Equal(got, wantDirLabeled) {
+					t.Errorf("LabeledEdges() = %v, want %v", got, wantDirLabeled)
+				}
+				if got := collectLabeledEdges(g.LabeledIncidentEdges(2)); !slices.Equal(got, wantDirLabeled) {
+					t.Errorf("LabeledIncidentEdges(2) = %v, want %v", got, wantDirLabeled)
+				}
+				wantDirIn := []Edge[int, string]{
+					{From: 1, To: 2, Label: "in1"},
+					{From: 2, To: 2, Label: "self"},
+					{From: 3, To: 2, Label: "in2"},
+				}
+				if got := collectLabeledEdges(g.LabeledInEdges(2)); !slices.Equal(got, wantDirIn) {
+					t.Errorf("LabeledInEdges(2) = %v, want %v", got, wantDirIn)
+				}
+				wantDirOut := []Edge[int, string]{
+					{From: 2, To: 2, Label: "self"},
+					{From: 2, To: 4, Label: "out1"},
+					{From: 2, To: 5, Label: "out2"},
+				}
+				if got := collectLabeledEdges(g.LabeledOutEdges(2)); !slices.Equal(got, wantDirOut) {
+					t.Errorf("LabeledOutEdges(2) = %v, want %v", got, wantDirOut)
 				}
 
 				// Anti-parallel directed edges (2, 4) and (4, 2) stay distinct.
@@ -776,7 +913,7 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 
 				// Early termination across directed iterators (both loops of
-				// IncidentEdges).
+				// IncidentEdges and LabeledIncidentEdges).
 				count := 0
 				for range g.Edges() {
 					count++
@@ -784,6 +921,15 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 				if count != 1 {
 					t.Errorf("Edges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledEdges() {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledEdges early break count = %d, want 1", count)
 				}
 
 				count = 0
@@ -796,12 +942,30 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 
 				count = 0
-				for range g.InIncidentEdges(2) {
+				for range g.InEdges(2) {
 					count++
 					break
 				}
 				if count != 1 {
-					t.Errorf("InIncidentEdges early break count = %d, want 1", count)
+					t.Errorf("InEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledInEdges(2) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledInEdges early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledOutEdges(2) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledOutEdges early break count = %d, want 1", count)
 				}
 
 				count = 0
@@ -811,6 +975,15 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 				if count != 1 {
 					t.Errorf("IncidentEdges(2) early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledIncidentEdges(2) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledIncidentEdges(2) early break count = %d, want 1", count)
 				}
 
 				// Vertex 1 has only outgoing edges; add a second outgoing edge
@@ -823,6 +996,15 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 				if count != 1 {
 					t.Errorf("IncidentEdges(1) early break count = %d, want 1", count)
+				}
+
+				count = 0
+				for range g.LabeledIncidentEdges(1) {
+					count++
+					break
+				}
+				if count != 1 {
+					t.Errorf("LabeledIncidentEdges(1) early break count = %d, want 1", count)
 				}
 			},
 		},

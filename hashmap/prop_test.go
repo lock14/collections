@@ -17,6 +17,9 @@ func TestHashMap_Properties(t *testing.T) {
 		New:   func() collections.MutableMap[int, int] { return New[int, int]() },
 		Key:   rapid.IntRange(-40, 40),
 		Value: rapid.IntRange(-100, 100),
+		CheckInternal: func(t *rapid.T, m collections.MutableMap[int, int]) {
+			proptest.Equal(t, "iterDepth quiescent", m.(*HashMap[int, int]).iterDepth, 0)
+		},
 	})
 
 	proptest.Check(t, "Wrap/Bidirectional_live_aliasing_and_Clear_detachment", func(t *rapid.T) {
