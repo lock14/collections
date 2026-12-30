@@ -157,6 +157,19 @@ Packages with binary decoders or complex invariants (`bloom`, `hll`, `countmin`,
 `trie`, and `intervaltree`) also define native Go `Fuzz*` targets inside `prop_test.go`. Run them with
 `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`.
 
+### Mutation testing and clean-room audits
+
+Use these practices when deepening test confidence without overfitting:
+
+- **Mutation testing**: Run `gremlins` (`go run github.com/go-gremlins/gremlins/cmd/gremlins@latest unleash ./<pkg>`)
+  selectively on algorithmic cores to expose assertion blind spots hidden behind 100% statement coverage. Ignore benign
+  equivalent threshold mutants and avoid overfitting tests to internal layout.
+- **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification
+  pass on the resulting fixes, stopping as soon as Critical and High findings reach zero. Reserve the next full audit
+  for major new surface area or a pre-release check.
+- **Generalizing test improvements**: Lift recurring bug classes into shared suites (`internal/proptest` and
+  `internal/workload`) and test observable API contracts rather than duplicating white-box assertions across packages.
+
 ### Benchmarking and performance regression verification
 
 Follow these rules when adding or modifying benchmarks:
@@ -225,6 +238,8 @@ go test -race ./...
 | `-rapid.steps=<n>` | `Test*_Properties` | Sets the average number of `t.Repeat` state-machine transitions (default `30`) |
 | `-rapid.shrinktime=<d>` | `Test*_Properties` | Caps time spent minimizing a failing counterexample (default `30s`) |
 | `-rapid.seed=<uint>` | `Test*_Properties` | Replays a specific deterministic pseudorandom seed |
+| `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>` | `Fuzz*` in `prop_test.go` | Runs coverage-guided fuzzing on binary decoders and complex invariants |
+| `gremlins unleash ./<pkg>` | Algorithmic packages | Measures mutation test efficacy to spot weak assertions |
 | `RUN_EMPIRICAL_COMPLEXITY=1` | `Test*_EmpiricalComplexity` | Enables multi-scale Big-O curve-fitting tests across `N = 256..65536` |
 | `go test -race -v ./internal/workload` | `internal/workload` | Runs memory-lifecycle, pointer-reclamation, and GC scan tests |
 | `benchdiff -base-ref origin/main` | `bench_test.go`, `internal/workload` | Compares latency, allocations, and custom memory metrics against `origin/main` |
@@ -246,6 +261,8 @@ Follow these steps when preparing a pull request or cutting a release:
    update descriptions with `gh pr edit` after follow-up commits.
 4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
    `llms.txt`, and `skills/go-collections/SKILL.md` in the same pull request whenever APIs or behaviors change.
-5. **Tagging releases**: Record a `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`,
-   and push an annotated `vMAJOR.MINOR.PATCH` tag to trigger automated verification, GitHub Release publishing, and Go
-   module proxy indexing.
+5. **Tagging releases**: Before updating the changelog, run a pre-release vetting pass: `gorelease -base=<prev-tag>`, a
+   deep `rapid` soak (`-rapid.checks=2000 -rapid.steps=120` on `rapid` packages), full `RUN_EMPIRICAL_COMPLEXITY=1`, a
+   fuzz smoke run across all `Fuzz*` targets, and `GOARCH=386` plus `wasip1/wasm` build checks. Then record a
+   `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`, and push an annotated
+   `vMAJOR.MINOR.PATCH` tag to trigger automated verification, GitHub Release publishing, and Go module proxy indexing.

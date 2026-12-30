@@ -34,6 +34,7 @@ Read the matching section of [CONTRIBUTING.md](CONTRIBUTING.md) before starting 
 | Choosing receiver names or doc formatting | [Naming and code style](CONTRIBUTING.md#naming-and-code-style) |
 | Checking Stringer, zero-value, or panic semantics | [Contract matrix](CONTRIBUTING.md#contract-matrix) |
 | Writing unit, property, or complexity tests | [Development setup and workflow](CONTRIBUTING.md#development-setup-and-workflow) |
+| Running fuzzing, mutation tests, or audits | [Mutation testing and clean-room audits](CONTRIBUTING.md#mutation-testing-and-clean-room-audits) |
 | Adding benchmarks, workloads, or examples | [Benchmarking and performance regression verification](CONTRIBUTING.md#benchmarking-and-performance-regression-verification) |
 | Committing, opening PRs, or cutting releases | [Pull request and release guidelines](CONTRIBUTING.md#pull-request-and-release-guidelines) |
 
