@@ -13,8 +13,8 @@ var (
 	sinkBool bool
 )
 
-func buildBenchDirectedGraph(n int) *graph.Graph[int] {
-	g := graph.New[int](graph.WithDirected(), graph.WithCapacity(n))
+func buildBenchDirected(n int) *graph.Directed[int] {
+	g := graph.NewDirected[int](graph.WithCapacity(n))
 	for i := range n {
 		g.AddEdge(i, (i+1)%n)
 		g.AddEdge(i, (i+7)%n)
@@ -24,8 +24,17 @@ func buildBenchDirectedGraph(n int) *graph.Graph[int] {
 	return g
 }
 
-func BenchmarkGraph_AddDeleteVertex(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func buildBenchUndirected(n int) *graph.Undirected[int] {
+	g := graph.NewUndirected[int](graph.WithCapacity(n))
+	for i := range n {
+		g.AddEdge(i, (i+1)%n)
+		g.AddEdge(i, (i+7)%n)
+	}
+	return g
+}
+
+func BenchmarkDirected_AddDeleteVertex(b *testing.B) {
+	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -35,8 +44,8 @@ func BenchmarkGraph_AddDeleteVertex(b *testing.B) {
 	}
 }
 
-func BenchmarkGraph_AddDeleteEdge(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func BenchmarkDirected_AddDeleteEdge(b *testing.B) {
+	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -47,18 +56,8 @@ func BenchmarkGraph_AddDeleteEdge(b *testing.B) {
 	}
 }
 
-func BenchmarkGraph_AddVertex_Preallocated(b *testing.B) {
-	b.ReportAllocs()
-	g := graph.New[int](graph.WithCapacity(b.N))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		g.AddVertex(i)
-	}
-	sinkInt = g.VertexCount()
-}
-
-func BenchmarkGraph_HasEdge(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func BenchmarkDirected_HasEdge(b *testing.B) {
+	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var ok bool
@@ -69,8 +68,8 @@ func BenchmarkGraph_HasEdge(b *testing.B) {
 	sinkBool = ok
 }
 
-func BenchmarkGraph_Successors(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func BenchmarkDirected_Successors(b *testing.B) {
+	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var sum int
@@ -82,100 +81,51 @@ func BenchmarkGraph_Successors(b *testing.B) {
 	sinkInt = sum
 }
 
-func BenchmarkGraph_Vertices(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func BenchmarkDirected_Edges(b *testing.B) {
+	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var sum int
 	for i := 0; i < b.N; i++ {
-		for v := range g.Vertices() {
+		for u, v := range g.Edges() {
+			sum += u + v
+		}
+	}
+	sinkInt = sum
+}
+
+func BenchmarkUndirected_HasEdge(b *testing.B) {
+	g := buildBenchUndirected(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var ok bool
+	for i := 0; i < b.N; i++ {
+		u := i % benchSize
+		ok = g.HasEdge(u, (u+1)%benchSize)
+	}
+	sinkBool = ok
+}
+
+func BenchmarkUndirected_Neighbors(b *testing.B) {
+	g := buildBenchUndirected(benchSize)
+	b.ReportAllocs()
+	b.ResetTimer()
+	var sum int
+	for i := 0; i < b.N; i++ {
+		for v := range g.Neighbors(i % benchSize) {
 			sum += v
 		}
 	}
 	sinkInt = sum
 }
 
-func buildBenchUndirectedGraph(n int) *graph.Graph[int] {
-	g := graph.New[int](graph.WithCapacity(n))
-	for i := range n {
-		g.AddEdge(i, (i+1)%n)
-		g.AddEdge(i, (i+7)%n)
-	}
-	return g
-}
-
-func BenchmarkGraph_Edges_Directed(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
+func BenchmarkUndirected_Edges(b *testing.B) {
+	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var sum int
 	for i := 0; i < b.N; i++ {
 		for u, v := range g.Edges() {
-			sum += u + v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkGraph_Edges_Undirected(b *testing.B) {
-	g := buildBenchUndirectedGraph(benchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
-	var sum int
-	for i := 0; i < b.N; i++ {
-		for u, v := range g.Edges() {
-			sum += u + v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkGraph_IncidentEdges_Directed(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
-	var sum int
-	for i := 0; i < b.N; i++ {
-		for u, v := range g.IncidentEdges(i % benchSize) {
-			sum += u + v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkGraph_IncidentEdges_Undirected(b *testing.B) {
-	g := buildBenchUndirectedGraph(benchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
-	var sum int
-	for i := 0; i < b.N; i++ {
-		for u, v := range g.IncidentEdges(i % benchSize) {
-			sum += u + v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkGraph_InEdges_Directed(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
-	var sum int
-	for i := 0; i < b.N; i++ {
-		for u, v := range g.InEdges(i % benchSize) {
-			sum += u + v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkGraph_OutEdges_Directed(b *testing.B) {
-	g := buildBenchDirectedGraph(benchSize)
-	b.ReportAllocs()
-	b.ResetTimer()
-	var sum int
-	for i := 0; i < b.N; i++ {
-		for u, v := range g.OutEdges(i % benchSize) {
 			sum += u + v
 		}
 	}

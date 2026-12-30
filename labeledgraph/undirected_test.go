@@ -1,0 +1,321 @@
+package labeledgraph
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func assertPanicsWithValue(t *testing.T, want string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatalf("expected panic %q, got none", want)
+		}
+		if r != want {
+			t.Fatalf("expected panic %q, got %v", want, r)
+		}
+	}()
+	fn()
+}
+
+func collectSortedLabeledEdges(seq func(func(Edge[int, string]) bool)) []Edge[int, string] {
+	var out []Edge[int, string]
+	seq(func(e Edge[int, string]) bool {
+		if e.From > e.To {
+			e.From, e.To = e.To, e.From
+		}
+		out = append(out, e)
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, string]) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out
+}
+
+func TestNewUndirected(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		opts      []Option
+		wantPanic string
+	}{
+		{name: "default", opts: nil},
+		{name: "zero_capacity", opts: []Option{WithCapacity(0)}},
+		{name: "positive_capacity", opts: []Option{WithCapacity(32)}},
+		{
+			name:      "negative_capacity_panics",
+			opts:      []Option{WithCapacity(-1)},
+			wantPanic: "labeledgraph: capacity cannot be negative",
+		},
+		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: "labeledgraph: option cannot be nil",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.wantPanic != "" {
+				assertPanicsWithValue(t, tc.wantPanic, func() {
+					NewUndirected[int, string](tc.opts...)
+				})
+				return
+			}
+			g := NewUndirected[int, string](tc.opts...)
+			if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Fatalf("got v=%d e=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
+			}
+		})
+	}
+}
+
+func TestUndirected_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var g1 Undirected[int, string]
+	if g1.VertexCount() != 0 || g1.EdgeCount() != 0 {
+		t.Fatalf("expected empty zero-value graph")
+	}
+	if g1.HasVertex(1) || g1.HasEdge(1, 2) {
+		t.Fatalf("expected HasVertex and HasEdge false")
+	}
+	if _, ok := g1.Label(1, 2); ok {
+		t.Fatalf("expected Label false")
+	}
+	if _, ok := g1.Degree(1); ok {
+		t.Fatalf("expected Degree false")
+	}
+	if g1.SetLabel(1, 2, "x") {
+		t.Fatalf("expected SetLabel false")
+	}
+	g1.DeleteVertex(1)
+	g1.DeleteEdge(1, 2)
+	if got := g1.String(); got != "graph[]" {
+		t.Fatalf("String() = %q, want graph[]", got)
+	}
+	g1.AddVertex(1)
+	if !g1.HasVertex(1) || g1.VertexCount() != 1 {
+		t.Fatalf("AddVertex on zero value failed")
+	}
+	g1.Clear()
+	if g1.VertexCount() != 0 || g1.EdgeCount() != 0 {
+		t.Fatalf("Clear failed")
+	}
+
+	var g2 Undirected[int, string]
+	g2.AddEdge(1, 2, "edge")
+	if !g2.HasEdge(1, 2) || !g2.HasEdge(2, 1) || g2.EdgeCount() != 1 {
+		t.Fatalf("AddEdge on zero value failed")
+	}
+}
+
+func TestUndirected_MutationsAndQueries(t *testing.T) {
+	t.Parallel()
+
+	g := NewUndirected[int, string]()
+	g.AddVertex(1)
+	g.AddVertex(1) // duplicate no-op
+	if g.VertexCount() != 1 {
+		t.Fatalf("VertexCount() = %d, want 1", g.VertexCount())
+	}
+
+	g.AddEdge(1, 2, "initial")
+	if !g.HasEdge(1, 2) || !g.HasEdge(2, 1) || g.VertexCount() != 2 || g.EdgeCount() != 1 {
+		t.Fatalf("unexpected state after AddEdge(1, 2)")
+	}
+
+	// Overwrite label from reverse direction.
+	g.AddEdge(2, 1, "overwritten")
+	if g.EdgeCount() != 1 {
+		t.Fatalf("EdgeCount() after overwrite = %d, want 1", g.EdgeCount())
+	}
+	if lbl, ok := g.Label(1, 2); !ok || lbl != "overwritten" {
+		t.Fatalf("Label(1, 2) = (%q, %v)", lbl, ok)
+	}
+
+	// SetLabel updates both directions on existing edge only.
+	if !g.SetLabel(1, 2, "updated") {
+		t.Fatalf("SetLabel(1, 2) = false, want true")
+	}
+	if lbl, ok := g.Label(2, 1); !ok || lbl != "updated" {
+		t.Fatalf("Label(2, 1) = (%q, %v)", lbl, ok)
+	}
+	if g.SetLabel(99, 1, "noop") || g.SetLabel(1, 99, "noop") {
+		t.Fatalf("SetLabel on missing edge should return false")
+	}
+	if _, ok := g.Label(99, 1); ok {
+		t.Fatalf("Label(99, 1) should return false")
+	}
+	if _, ok := g.Label(1, 99); ok {
+		t.Fatalf("Label(1, 99) should return false")
+	}
+
+	// Self-loop handling across AddEdge, SetLabel, Degree, and DeleteEdge.
+	g.AddEdge(2, 2, "loop")
+	if g.EdgeCount() != 2 || !g.HasEdge(2, 2) {
+		t.Fatalf("unexpected self-loop state: e=%d", g.EdgeCount())
+	}
+	if !g.SetLabel(2, 2, "loop2") {
+		t.Fatalf("SetLabel self-loop failed")
+	}
+	if deg, ok := g.Degree(2); !ok || deg != 2 {
+		t.Fatalf("Degree(2) = (%d, %v), want (2, true)", deg, ok)
+	}
+
+	// Delete missing vertex/edge are no-ops.
+	g.DeleteVertex(99)
+	g.DeleteEdge(99, 1)
+	g.DeleteEdge(1, 99)
+	if g.EdgeCount() != 2 {
+		t.Fatalf("EdgeCount() = %d, want 2", g.EdgeCount())
+	}
+
+	// DeleteEdge on self-loop and normal edge.
+	g.DeleteEdge(2, 2)
+	if g.EdgeCount() != 1 || g.HasEdge(2, 2) {
+		t.Fatalf("DeleteEdge(2, 2) failed")
+	}
+	g.AddEdge(2, 3, "b")
+	g.AddEdge(3, 4, "c")
+	g.DeleteVertex(2)
+	if g.VertexCount() != 3 || g.EdgeCount() != 1 || g.HasVertex(2) || g.HasEdge(1, 2) || !g.HasEdge(3, 4) {
+		t.Fatalf("DeleteVertex(2) failed: v=%d e=%d", g.VertexCount(), g.EdgeCount())
+	}
+}
+
+func TestUndirected_CloneEqualAndIterators(t *testing.T) {
+	t.Parallel()
+
+	strEq := func(a, b string) bool { return a == b }
+
+	var nilG *Undirected[int, string]
+	if !nilG.Equal(nil, strEq) || nilG.Equal(NewUndirected[int, string](), strEq) {
+		t.Fatalf("nil Equal check failed")
+	}
+	if NewUndirected[int, string]().Equal(nil, strEq) {
+		t.Fatalf("non-nil Equal nil should be false")
+	}
+	assertPanicsWithValue(t, "labeledgraph: labelEq cannot be nil", func() {
+		NewUndirected[int, string]().Equal(NewUndirected[int, string](), nil)
+	})
+
+	g1 := NewUndirected[int, string]()
+	g1.AddEdge(1, 2, "a")
+	g1.AddEdge(2, 3, "b")
+	g1.AddEdge(1, 1, "loop")
+	g1.AddVertex(10)
+
+	g2 := g1.Clone()
+	calls := 0
+	if !g1.Equal(g2, func(a, b string) bool {
+		calls++
+		return a == b
+	}) {
+		t.Fatalf("cloned graphs should be equal")
+	}
+	if calls != g1.EdgeCount() {
+		t.Fatalf("labelEq called %d times, want %d", calls, g1.EdgeCount())
+	}
+
+	g3 := g2.Clone()
+	g3.SetLabel(1, 2, "changed")
+	if g1.Equal(g3, strEq) {
+		t.Fatalf("expected label mismatch to return false")
+	}
+	g4 := g2.Clone()
+	g4.AddEdge(1, 10, "extra")
+	if g1.Equal(g4, strEq) {
+		t.Fatalf("expected edge count mismatch to return false")
+	}
+	g5 := NewUndirected[int, string]()
+	g5.AddVertex(1)
+	g6 := NewUndirected[int, string]()
+	g6.AddVertex(2)
+	if g5.Equal(g6, strEq) {
+		t.Fatalf("expected different vertices to return false")
+	}
+	g7 := NewUndirected[int, string]()
+	g7.AddEdge(1, 2, "a")
+	g8 := NewUndirected[int, string]()
+	g8.AddEdge(1, 3, "a")
+	g8.AddVertex(2)
+	g7.AddVertex(3)
+	if g7.Equal(g8, strEq) {
+		t.Fatalf("expected different target edge to return false")
+	}
+
+	// Iterators: missing vertex, full traversal, and early break.
+	for range g1.Neighbors(99) {
+		t.Fatalf("expected empty Neighbors(99)")
+	}
+	verts := slices.Collect(g1.Vertices())
+	slices.Sort(verts)
+	if !slices.Equal(verts, []int{1, 2, 3, 10}) {
+		t.Fatalf("Vertices() = %v", verts)
+	}
+	count := 0
+	for range g1.Vertices() {
+		count++
+		break
+	}
+	if count != 1 {
+		t.Fatalf("Vertices early break count = %d", count)
+	}
+	nCount := 0
+	for range g1.Neighbors(1) {
+		nCount++
+	}
+	if nCount != 2 {
+		t.Fatalf("Neighbors(1) count = %d, want 2", nCount)
+	}
+	nCount = 0
+	for range g1.Neighbors(1) {
+		nCount++
+		break
+	}
+	if nCount != 1 {
+		t.Fatalf("Neighbors early break count = %d", nCount)
+	}
+
+	wantEdges := []Edge[int, string]{
+		{From: 1, To: 1, Label: "loop"},
+		{From: 1, To: 2, Label: "a"},
+		{From: 2, To: 3, Label: "b"},
+	}
+	if got := collectSortedLabeledEdges(g1.Edges()); !slices.Equal(got, wantEdges) {
+		t.Fatalf("Edges() = %v, want %v", got, wantEdges)
+	}
+	eCount := 0
+	for range g1.Edges() {
+		eCount++
+		break
+	}
+	if eCount != 1 {
+		t.Fatalf("Edges early break count = %d", eCount)
+	}
+
+	// String formatting with edges, self-loop, and isolated vertices.
+	g1.AddVertex(20)
+	s := g1.String()
+	if !strings.HasPrefix(s, "graph[") || !strings.HasSuffix(s, "]") {
+		t.Fatalf("unexpected String(): %q", s)
+	}
+	inner := strings.TrimSuffix(strings.TrimPrefix(s, "graph["), "]")
+	tokens := strings.Split(inner, ", ")
+	if len(tokens) != 5 || !slices.Contains(tokens, "1 - 1: loop") || !slices.Contains(tokens, "10") || !slices.Contains(tokens, "20") {
+		t.Fatalf("unexpected String() tokens: %v", tokens)
+	}
+}

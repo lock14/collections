@@ -63,18 +63,20 @@ Domain subpackages define specialized interfaces and types:
   `ShortestPrefixOf`, and `PrefixesOf`.
 - `bitset.BitSet`: Word-aligned non-negative integer `collections.SortedSet[int]` adding `SetBit`, `ClearBit`, `GetBit`,
   `Flip`, `FlipRange`, `BitLen`, `Capacity`, `SetBits`, `ToBytes`, and `FromBytes`.
-- `graph.Graph[V]` and `labeledgraph.LabeledGraph[V, L]`: Directed and undirected graphs providing `AddVertex`,
-  `DeleteVertex`, `AddEdge`, `DeleteEdge`, `SetLabel` (returning `bool`), `Label`, `Clear`, `HasVertex`, `HasEdge`,
-  `Directed`, `VertexCount`, `EdgeCount`, `Degree`, `InDegree`, `OutDegree`, `Clone`, `Equal`, `Vertices`, `Neighbors`,
-  `Successors`, `Predecessors`, `Edges`, `IncidentEdges`, `InEdges`, `OutEdges`, `Edge[V, L]`, `LabeledEdges`,
-  `LabeledIncidentEdges`, `LabeledInEdges` (`iter.Seq2[V, L]`), and `LabeledOutEdges` (`iter.Seq2[V, L]`).
+- `graph.Undirected[V]` and `graph.Directed[V]`: Separate unlabeled graph types. `Undirected` provides `AddVertex`,
+  `DeleteVertex`, `AddEdge`, `DeleteEdge`, `Clear`, `HasVertex`, `HasEdge`, `VertexCount`, `EdgeCount`, `Degree`,
+  `Clone`, `Equal`, `Vertices`, `Neighbors` (`iter.Seq[V]`), and `Edges` (`iter.Seq2[V, V]`). `Directed` replaces
+  `Neighbors` with `Successors` and `Predecessors` and adds `InDegree` and `OutDegree`.
+- `labeledgraph.Undirected[V, L]` and `labeledgraph.Directed[V, L]`: Edge-labeled equivalents adding `Label`,
+  `SetLabel` (returning `bool`), `Edge[V, L]`, `Edges` (`iter.Seq[Edge[V, L]]`), and `iter.Seq2[V, L]` for
+  `Neighbors`, `Successors`, and `Predecessors`.
 
 ## Functional options and test environment
 
 - Non-generic constructor options (`Option`): `WithCapacity(n)` (`arraydeque`, `arraylist`, `bitset`, `graph`,
   `hashmap`, `hashset`, `heap`, `labeledgraph`, `linkedhashmap`, `linkedhashset`), `WithDegree(t)` (`treemap`,
-  `treeset`), `WithInsertionOrder()` and `WithAccessOrder()` (`linkedhashmap`, `linkedhashset`), `WithMaxElements(n)`
-  (`linkedhashmap`, `linkedhashset`), and `WithDirected()` (`graph`, `labeledgraph`).
+  `treeset`), `WithInsertionOrder()` and `WithAccessOrder()` (`linkedhashmap`, `linkedhashset`), and `WithMaxElements(n)`
+  (`linkedhashmap`, `linkedhashset`).
 - Test flags and environment variables: `go test` suites accept `-rapid.checks`, `-rapid.steps`, `-rapid.shrinktime`,
   and `-rapid.seed` for `Test*_Properties`, plus `RUN_EMPIRICAL_COMPLEXITY=1` to enable `Test*_EmpiricalComplexity`
   Big-O curve-fitting suites. `internal/workload` holds realistic macro-workload benchmarks and memory-lifecycle tests
@@ -88,15 +90,14 @@ Domain subpackages define specialized interfaces and types:
 - `bitset`: Dense 64-bit word-aligned `BitSet` implementing `collections.SortedSet[int]` (`New`, `FromBytes`, `Option`,
   `WithCapacity`, `DefaultCapacity`).
 - `comparator`: Type-safe comparison primitives (`Comparator[T]`, `NaturalOrder`, `Reverse`).
-- `graph`: Unlabeled directed and undirected `Graph[V]` (`New`, `NewDirected`, `Option`, `WithDirected`,
-  `WithCapacity`).
+- `graph`: Unlabeled `Undirected[V]` and `Directed[V]` graphs (`NewUndirected`, `NewDirected`, `Option`, `WithCapacity`).
 - `hashmap`: Generic wrapper `HashMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Wrap`, `Option`,
   `WithCapacity`).
 - `hashset`: Hash-backed `HashSet[T]` implementing `collections.Set[T]` (`New`, `Option`, `WithCapacity`).
 - `heap`: Binary priority `Heap[T]` implementing `collections.Queue[T]` (`New`, `NewMax`, `NewFunc`, `Option`,
   `WithCapacity`, `DefaultCapacity`).
-- `labeledgraph`: Edge-labeled `LabeledGraph[V, L]` (`Edge[V, L]`, `New`, `NewDirected`, `Option`, `WithDirected`,
-  `WithCapacity`).
+- `labeledgraph`: Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs (`Edge[V, L]`, `NewUndirected`,
+  `NewDirected`, `Option`, `WithCapacity`).
 - `linkedhashmap`: Sequenced `LinkedHashMap[K, V]` implementing `collections.SequencedMap[K, V]` (`New`, `NewLRU`,
   `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedhashset`: Sequenced `LinkedHashSet[T]` implementing `collections.SequencedSet[T]` (`New`, `NewLRU`, `Option`,

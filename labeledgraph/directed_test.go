@@ -1,0 +1,306 @@
+package labeledgraph
+
+import (
+	"slices"
+	"strings"
+	"testing"
+)
+
+func collectSortedDirectedEdges(seq func(func(Edge[int, string]) bool)) []Edge[int, string] {
+	var out []Edge[int, string]
+	seq(func(e Edge[int, string]) bool {
+		out = append(out, e)
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, string]) int {
+		if a.From != b.From {
+			return a.From - b.From
+		}
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out
+}
+
+func TestNewDirected(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		opts      []Option
+		wantPanic string
+	}{
+		{name: "default", opts: nil},
+		{name: "zero_capacity", opts: []Option{WithCapacity(0)}},
+		{name: "positive_capacity", opts: []Option{WithCapacity(32)}},
+		{
+			name:      "negative_capacity_panics",
+			opts:      []Option{WithCapacity(-1)},
+			wantPanic: "labeledgraph: capacity cannot be negative",
+		},
+		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: "labeledgraph: option cannot be nil",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.wantPanic != "" {
+				assertPanicsWithValue(t, tc.wantPanic, func() {
+					NewDirected[int, string](tc.opts...)
+				})
+				return
+			}
+			g := NewDirected[int, string](tc.opts...)
+			if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Fatalf("got v=%d e=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
+			}
+		})
+	}
+}
+
+func TestDirected_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var g1 Directed[int, string]
+	if g1.VertexCount() != 0 || g1.EdgeCount() != 0 {
+		t.Fatalf("expected empty zero-value graph")
+	}
+	if g1.HasVertex(1) || g1.HasEdge(1, 2) {
+		t.Fatalf("expected HasVertex and HasEdge false")
+	}
+	if _, ok := g1.Label(1, 2); ok {
+		t.Fatalf("expected Label false")
+	}
+	if _, ok := g1.InDegree(1); ok {
+		t.Fatalf("expected InDegree false")
+	}
+	if _, ok := g1.OutDegree(1); ok {
+		t.Fatalf("expected OutDegree false")
+	}
+	if _, ok := g1.Degree(1); ok {
+		t.Fatalf("expected Degree false")
+	}
+	if g1.SetLabel(1, 2, "x") {
+		t.Fatalf("expected SetLabel false")
+	}
+	g1.DeleteVertex(1)
+	g1.DeleteEdge(1, 2)
+	if got := g1.String(); got != "digraph[]" {
+		t.Fatalf("String() = %q, want digraph[]", got)
+	}
+	g1.AddVertex(1)
+	if !g1.HasVertex(1) || g1.VertexCount() != 1 {
+		t.Fatalf("AddVertex on zero value failed")
+	}
+	g1.Clear()
+	if g1.VertexCount() != 0 || g1.EdgeCount() != 0 {
+		t.Fatalf("Clear failed")
+	}
+
+	var g2 Directed[int, string]
+	g2.AddEdge(1, 2, "fwd")
+	if !g2.HasEdge(1, 2) || g2.HasEdge(2, 1) || g2.EdgeCount() != 1 {
+		t.Fatalf("AddEdge on zero value failed")
+	}
+}
+
+func TestDirected_MutationsAndDegrees(t *testing.T) {
+	t.Parallel()
+
+	g := NewDirected[int, string]()
+	g.AddVertex(1)
+	g.AddVertex(1) // duplicate no-op
+	if g.VertexCount() != 1 {
+		t.Fatalf("VertexCount() = %d, want 1", g.VertexCount())
+	}
+
+	g.AddEdge(1, 2, "fwd")
+	if !g.HasEdge(1, 2) || g.HasEdge(2, 1) || g.EdgeCount() != 1 {
+		t.Fatalf("unexpected directed edge state")
+	}
+
+	// Overwrite existing directed edge.
+	g.AddEdge(1, 2, "fwd2")
+	if g.EdgeCount() != 1 {
+		t.Fatalf("EdgeCount() after overwrite = %d, want 1", g.EdgeCount())
+	}
+	if !g.SetLabel(1, 2, "fwd3") || g.SetLabel(2, 1, "ignored") || g.SetLabel(99, 1, "ignored") {
+		t.Fatalf("unexpected SetLabel results")
+	}
+	if lbl, ok := g.Label(1, 2); !ok || lbl != "fwd3" {
+		t.Fatalf("Label(1, 2) = (%q, %v)", lbl, ok)
+	}
+	if _, ok := g.Label(2, 1); ok {
+		t.Fatalf("Label(2, 1) should be false")
+	}
+	if _, ok := g.Label(99, 1); ok {
+		t.Fatalf("Label(99, 1) should be false")
+	}
+
+	// Anti-parallel edge and self-loop.
+	g.AddEdge(2, 1, "rev")
+	g.AddEdge(2, 2, "self")
+	g.AddEdge(2, 3, "out")
+	g.AddEdge(3, 4, "keep")
+	if inD, ok := g.InDegree(2); !ok || inD != 2 {
+		t.Fatalf("InDegree(2) = (%d, %v), want (2, true)", inD, ok)
+	}
+	if outD, ok := g.OutDegree(2); !ok || outD != 3 {
+		t.Fatalf("OutDegree(2) = (%d, %v), want (3, true)", outD, ok)
+	}
+	if deg, ok := g.Degree(2); !ok || deg != 5 {
+		t.Fatalf("Degree(2) = (%d, %v), want (5, true)", deg, ok)
+	}
+
+	// Missing delete no-ops.
+	g.DeleteVertex(99)
+	g.DeleteEdge(99, 1)
+	g.DeleteEdge(1, 99)
+	if g.EdgeCount() != 5 {
+		t.Fatalf("EdgeCount() = %d, want 5", g.EdgeCount())
+	}
+
+	g.DeleteEdge(1, 2)
+	if g.EdgeCount() != 4 || g.HasEdge(1, 2) || !g.HasEdge(2, 1) {
+		t.Fatalf("DeleteEdge(1, 2) failed")
+	}
+	g.DeleteVertex(2)
+	if g.VertexCount() != 3 || g.EdgeCount() != 1 || g.HasVertex(2) || !g.HasEdge(3, 4) {
+		t.Fatalf("DeleteVertex(2) failed: v=%d e=%d", g.VertexCount(), g.EdgeCount())
+	}
+}
+
+func TestDirected_CloneEqualAndIterators(t *testing.T) {
+	t.Parallel()
+
+	strEq := func(a, b string) bool { return a == b }
+
+	var nilG *Directed[int, string]
+	if !nilG.Equal(nil, strEq) || nilG.Equal(NewDirected[int, string](), strEq) {
+		t.Fatalf("nil Equal check failed")
+	}
+	if NewDirected[int, string]().Equal(nil, strEq) {
+		t.Fatalf("non-nil Equal nil should be false")
+	}
+	assertPanicsWithValue(t, "labeledgraph: labelEq cannot be nil", func() {
+		NewDirected[int, string]().Equal(NewDirected[int, string](), nil)
+	})
+
+	g1 := NewDirected[int, string]()
+	g1.AddEdge(1, 2, "a")
+	g1.AddEdge(2, 3, "b")
+	g1.AddEdge(2, 2, "self")
+	g1.AddVertex(10)
+
+	g2 := g1.Clone()
+	if !g1.Equal(g2, strEq) {
+		t.Fatalf("cloned graphs should be equal")
+	}
+	g3 := g2.Clone()
+	g3.SetLabel(1, 2, "changed")
+	if g1.Equal(g3, strEq) {
+		t.Fatalf("expected label mismatch to return false")
+	}
+	g4 := g2.Clone()
+	g4.AddEdge(3, 1, "extra")
+	if g1.Equal(g4, strEq) {
+		t.Fatalf("expected edge count mismatch to return false")
+	}
+	g5 := NewDirected[int, string]()
+	g5.AddEdge(1, 2, "a")
+	g6 := NewDirected[int, string]()
+	g6.AddEdge(2, 1, "a")
+	if g5.Equal(g6, strEq) {
+		t.Fatalf("expected reversed directed edge to be unequal")
+	}
+
+	// Missing vertex iterators.
+	for range g1.Successors(99) {
+		t.Fatalf("expected empty Successors(99)")
+	}
+	for range g1.Predecessors(99) {
+		t.Fatalf("expected empty Predecessors(99)")
+	}
+
+	// Full traversal and early breaks.
+	verts := slices.Collect(g1.Vertices())
+	slices.Sort(verts)
+	if !slices.Equal(verts, []int{1, 2, 3, 10}) {
+		t.Fatalf("Vertices() = %v", verts)
+	}
+	count := 0
+	for range g1.Vertices() {
+		count++
+		break
+	}
+	if count != 1 {
+		t.Fatalf("Vertices early break count = %d", count)
+	}
+
+	succCount := 0
+	for range g1.Successors(2) {
+		succCount++
+	}
+	if succCount != 2 {
+		t.Fatalf("Successors(2) count = %d, want 2", succCount)
+	}
+	succCount = 0
+	for range g1.Successors(2) {
+		succCount++
+		break
+	}
+	if succCount != 1 {
+		t.Fatalf("Successors early break count = %d", succCount)
+	}
+
+	predCount := 0
+	for range g1.Predecessors(2) {
+		predCount++
+	}
+	if predCount != 2 {
+		t.Fatalf("Predecessors(2) count = %d, want 2", predCount)
+	}
+	predCount = 0
+	for range g1.Predecessors(2) {
+		predCount++
+		break
+	}
+	if predCount != 1 {
+		t.Fatalf("Predecessors early break count = %d", predCount)
+	}
+
+	wantEdges := []Edge[int, string]{
+		{From: 1, To: 2, Label: "a"},
+		{From: 2, To: 2, Label: "self"},
+		{From: 2, To: 3, Label: "b"},
+	}
+	if got := collectSortedDirectedEdges(g1.Edges()); !slices.Equal(got, wantEdges) {
+		t.Fatalf("Edges() = %v, want %v", got, wantEdges)
+	}
+	eCount := 0
+	for range g1.Edges() {
+		eCount++
+		break
+	}
+	if eCount != 1 {
+		t.Fatalf("Edges early break count = %d", eCount)
+	}
+
+	g1.AddVertex(20)
+	s := g1.String()
+	if !strings.HasPrefix(s, "digraph[") || !strings.HasSuffix(s, "]") {
+		t.Fatalf("unexpected String(): %q", s)
+	}
+	inner := strings.TrimSuffix(strings.TrimPrefix(s, "digraph["), "]")
+	tokens := strings.Split(inner, ", ")
+	if len(tokens) != 5 || !slices.Contains(tokens, "1 -> 2: a") || !slices.Contains(tokens, "10") || !slices.Contains(tokens, "20") {
+		t.Fatalf("unexpected String() tokens: %v", tokens)
+	}
+}
