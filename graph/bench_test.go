@@ -166,3 +166,45 @@ func BenchmarkDirected_Predecessors(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkDirected_TopologicalSort(b *testing.B) {
+	g := graph.NewDirected[int](graph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		order, ok := g.TopologicalSort()
+		sinkInt = len(order)
+		sinkBool = ok
+	}
+}
+
+func BenchmarkDirected_FindCycle(b *testing.B) {
+	g := graph.NewDirected[int](graph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		cyc, ok := g.FindCycle()
+		sinkInt = len(cyc)
+		sinkBool = ok
+	}
+}
+
+func BenchmarkDirected_ShortestPath(b *testing.B) {
+	g := graph.NewDirected[int](graph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1)
+		if i+3 < benchSize {
+			g.AddEdge(i, i+3)
+		}
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		path, ok := g.ShortestPath(0, benchSize-1)
+		sinkInt = len(path)
+		sinkBool = ok
+	}
+}

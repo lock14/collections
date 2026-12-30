@@ -41,7 +41,7 @@ go doc github.com/lock14/collections/<pkg>
 | Sorted map with range or proximity queries | `treemap` | `New`, `NewFunc` |
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
 | Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
-| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams` |
+| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `FromBytes` |
 | Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
 | FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
 | Unlabeled undirected or directed graph | `graph` | `NewUndirected`, `NewDirected` |

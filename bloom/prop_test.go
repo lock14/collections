@@ -166,6 +166,43 @@ func TestFilter_Properties(t *testing.T) {
 			t.Fatalf("empirical FPR %.4f exceeds 0.05 sanity ceiling", fpr)
 		}
 	})
+
+	proptest.Check(t, "BytesFilter/RoundTrip_Union_and_StringEquivalence", func(t *rapid.T) {
+		a := NewBytes(128, 0.01)
+		b := NewBytes(128, 0.01)
+		xs := rapid.SliceOfN(rapid.String(), 0, 20).Draw(t, "xs")
+		ys := rapid.SliceOfN(rapid.String(), 0, 20).Draw(t, "ys")
+		for _, x := range xs {
+			a.AddString(x)
+		}
+		for _, y := range ys {
+			b.Add([]byte(y))
+		}
+
+		raw := a.ToBytes()
+		decoded, err := FromBytes(raw)
+		proptest.True(t, "FromBytes ok", err == nil)
+		proptest.True(t, "Compatible", decoded.Compatible(a))
+		proptest.Equal(t, "SetBits roundtrip", decoded.SetBits(), a.SetBits())
+		proptest.True(t, "words roundtrip", slices.Equal(decoded.words, a.words))
+
+		ab := decoded.Clone()
+		ab.Union(b)
+		ba := b.Clone()
+		ba.Union(a)
+		proptest.True(t, "Union commutative", slices.Equal(ab.words, ba.words))
+		for _, x := range xs {
+			proptest.True(t, "Has([]byte(x))", ab.Has([]byte(x)))
+			proptest.True(t, "HasString(x)", ab.HasString(x))
+		}
+		for _, y := range ys {
+			proptest.True(t, "Has([]byte(y))", ab.Has([]byte(y)))
+			proptest.True(t, "HasString(y)", ab.HasString(y))
+		}
+		aa := a.Clone()
+		aa.Union(a)
+		proptest.True(t, "Union idempotent", slices.Equal(aa.words, a.words))
+	})
 }
 
 func TestFilter_Complexity(t *testing.T) {

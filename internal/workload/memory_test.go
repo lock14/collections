@@ -464,3 +464,40 @@ func TestBloom_URLMemoryFootprint(t *testing.T) {
 		t.Errorf("Bloom empirical FPR %.4f exceeds 0.025 threshold", fpr)
 	}
 }
+
+func TestBloom_BytesFilterMemoryAndRoundTrip(t *testing.T) {
+	const (
+		urlCount   = 20000
+		probeCount = 10000
+	)
+	urls := buildRealisticURLs(urlCount, 77)
+	f := bloom.NewBytes(urlCount, 0.01)
+	for _, u := range urls {
+		f.AddString(u)
+	}
+	raw := f.ToBytes()
+	decoded, err := bloom.FromBytes(raw)
+	if err != nil {
+		t.Fatalf("FromBytes failed: %v", err)
+	}
+	for _, u := range urls {
+		if !decoded.HasString(u) {
+			t.Fatalf("false negative after roundtrip for %q", u)
+		}
+	}
+	fps := 0
+	for i := range probeCount {
+		if decoded.HasString(fmt.Sprintf("/unseen/bytes/%06d", i)) {
+			fps++
+		}
+	}
+	fpr := float64(fps) / float64(probeCount)
+	bytesPerKey := float64(len(raw)) / float64(urlCount)
+	t.Logf("wire_bytes=%d bytes_per_key=%.2f empirical_fpr=%.4f", len(raw), bytesPerKey, fpr)
+	if bytesPerKey >= 2.0 {
+		t.Errorf("BytesFilter wire size %.2f B/key exceeds 2.0 threshold", bytesPerKey)
+	}
+	if fpr >= 0.025 {
+		t.Errorf("BytesFilter empirical FPR %.4f exceeds 0.025 threshold", fpr)
+	}
+}

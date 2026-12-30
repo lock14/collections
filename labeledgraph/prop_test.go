@@ -272,6 +272,106 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		proptest.False(t, "Undirected clone isolated", u1.HasVertex(99))
 		proptest.False(t, "Directed clone isolated", d1.HasVertex(99))
 	})
+
+	proptest.Check(t, "Algorithms/Topo_Cycle_SCC_Reach_and_Dijkstra", func(t *rapid.T) {
+		dg := NewDirected[int, int]()
+		rev := NewDirected[int, int]()
+		ug := NewUndirected[int, int]()
+		nVerts := rapid.IntRange(1, 10).Draw(t, "nVerts")
+		for v := range nVerts {
+			dg.AddVertex(v)
+			rev.AddVertex(v)
+			ug.AddVertex(v)
+		}
+		nEdges := rapid.IntRange(0, 20).Draw(t, "nEdges")
+		for range nEdges {
+			u := rapid.IntRange(0, nVerts-1).Draw(t, "u")
+			v := rapid.IntRange(0, nVerts-1).Draw(t, "v")
+			w := rapid.IntRange(0, 15).Draw(t, "w")
+			dg.AddEdge(u, v, w)
+			rev.AddEdge(v, u, w)
+			ug.AddEdge(u, v, w)
+		}
+
+		order, acyclic := dg.TopologicalSort()
+		cycle, hasCycle := dg.FindCycle()
+		proptest.Equal(t, "hasCycle == !acyclic", hasCycle, !acyclic)
+		if acyclic {
+			pos := make(map[int]int, len(order))
+			for i, v := range order {
+				pos[v] = i
+			}
+			for e := range dg.Edges() {
+				proptest.True(t, "topo edge order", pos[e.From] < pos[e.To])
+			}
+		} else {
+			proptest.True(t, "cycle closed", len(cycle) >= 2 && cycle[0] == cycle[len(cycle)-1])
+			for i := range len(cycle) - 1 {
+				proptest.True(t, "cycle edge exists", dg.HasEdge(cycle[i], cycle[i+1]))
+			}
+		}
+
+		// SCC partition check.
+		sccs := dg.StronglyConnectedComponents()
+		sccID := make(map[int]int, nVerts)
+		for i, comp := range sccs {
+			for _, v := range comp {
+				_, dup := sccID[v]
+				proptest.False(t, "SCC disjoint", dup)
+				sccID[v] = i
+			}
+		}
+		proptest.Equal(t, "SCC covers all vertices", len(sccID), nVerts)
+		for e := range dg.Edges() {
+			// Reverse topological order: edges go from higher index to lower/equal.
+			proptest.True(t, "SCC condensation order", sccID[e.From] >= sccID[e.To])
+		}
+
+		// Ancestors == Reachable on reversed graph.
+		target := rapid.IntRange(0, nVerts-1).Draw(t, "target")
+		anc := dg.Ancestors(target)
+		revReach := rev.Reachable(target)
+		slices.Sort(anc)
+		slices.Sort(revReach)
+		proptest.SliceEqual(t, "Ancestors == rev.Reachable", anc, revReach)
+
+		// Undirected ConnectedComponents partition check.
+		comps := ug.ConnectedComponents()
+		seenCC := 0
+		for _, c := range comps {
+			seenCC += len(c)
+		}
+		proptest.Equal(t, "ConnectedComponents covers all", seenCC, nVerts)
+
+		// Dijkstra vs Bellman-Ford on directed graph.
+		start := rapid.IntRange(0, nVerts-1).Draw(t, "start")
+		goal := rapid.IntRange(0, nVerts-1).Draw(t, "goal")
+		path, dist, ok := ShortestPathDirected(dg, start, goal, func(w int) int { return w })
+		bfDist := make(map[int]int, nVerts)
+		bfDist[start] = 0
+		for range nVerts - 1 {
+			for e := range dg.Edges() {
+				if du, seen := bfDist[e.From]; seen {
+					nd := du + e.Label
+					if dv, seenV := bfDist[e.To]; !seenV || nd < dv {
+						bfDist[e.To] = nd
+					}
+				}
+			}
+		}
+		wantDist, wantOK := bfDist[goal]
+		proptest.Equal(t, "Dijkstra ok == BF ok", ok, wantOK)
+		if ok {
+			proptest.Equal(t, "Dijkstra dist == BF dist", dist, wantDist)
+			sum := 0
+			for i := range len(path) - 1 {
+				lbl, has := dg.Label(path[i], path[i+1])
+				proptest.True(t, "path edge exists", has)
+				sum += lbl
+			}
+			proptest.Equal(t, "path weight sum", sum, dist)
+		}
+	})
 }
 
 func TestLabeledGraph_Complexity(t *testing.T) {

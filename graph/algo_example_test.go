@@ -78,3 +78,24 @@ func ExampleUndirected_ShortestPath() {
 	// Output:
 	// true [a c]
 }
+
+func ExampleDirected_StronglyConnectedComponents() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "a")
+	g.AddEdge("b", "c")
+	fmt.Println(len(g.StronglyConnectedComponents()))
+	// Output:
+	// 2
+}
+
+func ExampleUndirected_Reachable() {
+	g := graph.NewUndirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "c")
+	r := g.Reachable("a")
+	slices.Sort(r)
+	fmt.Println(r)
+	// Output:
+	// [a b c]
+}

@@ -183,3 +183,41 @@ func BenchmarkDirected_Vertices(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkDirected_TopologicalSort(b *testing.B) {
+	g := labeledgraph.NewDirected[int, int](labeledgraph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1, 1)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		order, ok := g.TopologicalSort()
+		sinkInt = len(order)
+		sinkBool = ok
+	}
+}
+
+func BenchmarkDirected_StronglyConnectedComponents(b *testing.B) {
+	g := buildBenchDirected(benchSize)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = len(g.StronglyConnectedComponents())
+	}
+}
+
+func BenchmarkShortestPathDirected(b *testing.B) {
+	g := labeledgraph.NewDirected[int, int](labeledgraph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1, 1)
+		if i+3 < benchSize {
+			g.AddEdge(i, i+3, 4)
+		}
+	}
+	weight := func(w int) int { return w }
+	b.ReportAllocs()
+	for b.Loop() {
+		path, dist, ok := labeledgraph.ShortestPathDirected(g, 0, benchSize-1, weight)
+		sinkInt = len(path) + dist
+		sinkBool = ok
+	}
+}
