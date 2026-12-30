@@ -3,6 +3,25 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-29
+
+### Fixed
+
+- **Ring buffer self-iteration safety**: Guarded `ringbuffer.PushAll` with panic-safe `inBulk` and `selfIter`
+  snapshotting so `PushAll(r.Backward())` and `PushAll(r.All())` preserve element order when overwriting a full
+  buffer.
+
+### Changed
+
+- **Hardened v0.2.0 test suites**:
+  - Upgraded `prop_test.go` across `bloom`, `prioritymap`, `disjointset`, `bimap`, `ringbuffer`, `multiset`, and
+    `intervaltree` to `t.Repeat`, `CountingComparator` comparison ceilings, `AssertZeroAllocsIter`, pointer
+    GC-zeroing, `NaN` ordering, mid-iteration panic recovery, and `StandardSizes` empirical Big-O fits.
+  - Added package-level sinks, `WithCapacity` growth comparisons, multi-size sub-benchmarks, and iterator scans across
+    all seven `bench_test.go` suites.
+  - Expanded `example_test.go` and focused edge-case unit tests including delete-triggered AVL rotations and
+    same-start tie-breaking in `intervaltree`.
+
 ## [0.2.0] - 2026-12-29
 
 ### Added
@@ -62,5 +81,6 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.2.1]: https://github.com/lock14/collections/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/lock14/collections/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lock14/collections/releases/tag/v0.1.0
