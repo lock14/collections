@@ -900,7 +900,7 @@ func FuzzStringMap(f *testing.F) {
 			i += kLen
 			switch op {
 			case 0: // Set
-				v := int(i)
+				v := i
 				m.Set(k, v)
 				model[k] = v
 			case 1: // Delete
