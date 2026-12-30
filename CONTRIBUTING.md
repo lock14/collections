@@ -1,14 +1,14 @@
 # Contributing to collections
 
-This guide defines the architecture principles, package layout, local development workflow, and verification checks for
-`github.com/lock14/collections`.
+This guide is the single source of truth for repository design invariants, package layout, naming rules, local testing
+workflows, and release steps for `github.com/lock14/collections`.
 
 ## Repository design principles
 
-Every package in this repository follows consistent design invariants:
+Every package follows consistent Go-idiomatic invariants:
 
 - **Generics and type safety**: Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
-  Avoid `interface{}` or `any` boxing and runtime type assertions. Sorted collections and heaps provide `New` for
+  Avoid `interface{}` or `any` boxing and runtime type assertions. Ordered collections and heaps provide `New` for
   `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
 - **Interface compliance**: Implement the nine flat collection interfaces in `collections.go` and `fmt.Stringer` where
   applicable. Declare compile-time interface assertions on every concrete struct:
@@ -23,44 +23,44 @@ Every package in this repository follows consistent design invariants:
 - **Standard iteration**: Expose Go 1.24+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
   leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
-  and `Backward()`) without `defer` allocations inside iterator closures.
-- **Non-concurrent by design**: Implementations are single-threaded by contract, matching Go's built-in slice and map
-  philosophy. Never add internal mutexes or sync primitives to collection structs. Callers manage synchronization.
+  and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`SetAll`, never inside `iter`
+  closures) or bounds snapshots so loops retain `0 allocs/op`.
+- **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
+  Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
   (`0 B/op` and `0 allocs/op` in benchmarks).
-- **Predictable memory and growth**: Keep growth policies amortized O(1), such as geometric resizing, and expose
-  capacity configuration through non-generic `Option` and `WithCapacity`. Scope `Clear` and word scans to active
-  elements rather than unused capacity.
+- **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
+  explicit capacity configuration (`Option` and `WithCapacity`). Scope `Clear` and bulk or word scans to active elements
+  (`size` or `maxWordInUse`) rather than unused capacity, and keep `# Complexity` doc bounds synchronized with code.
 - **General-purpose trade-offs**: Prioritize broad real-world performance and safe memory lifecycle over narrow
   microbenchmark wins. Avoid extra internal complexity, default-only fast paths, or arenas that retain peak memory
   indefinitely unless `internal/workload` demonstrates clear net gains without regressing spiky or small-instance use.
-- **String representations**: Match Go's built-in `fmt.Stringer` output formats. Format sets and sequences as
-  `[e1 e2 e3]` (`[]` when empty), maps as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
-  `digraph[...]`.
-- **Zero-value and panic alignment**: Follow idiomatic Go semantics across all operations:
-  - **Slice-like indexing** (`Get`, `Set`, `Insert`, and `RemoveAt`): Panic with a clear index error when out of bounds
-    (`0..size` for `Insert`, and `0..size-1` otherwise).
-  - **Empty extraction and peeks** (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`, `First`, `Last`,
-    `PopFirst`, and `PopLast`): Return `(zero, false)` or `(zero, zero, false)` via comma-OK instead of panicking.
-  - **Zero-value safety**: Non-comparator types are usable at their zero value. Comparator-backed types (`treemap`,
-    `treeset`, and `heap`) treat zero-value reads as empty and panic clearly on mutation.
-  - **Invalid options** (`WithCapacity`, `WithMaxElements`, `WithDegree`, and `NewFunc(nil)`): Panic in constructors on
-    negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option.
-  - **Targeted deletions and lookups** (`Delete`, `DeleteVertex`, `DeleteEdge`, `Map.Get`, and `SetLabel`): Treat
-    deletion of an absent item as a silent no-op matching `delete(m, k)`. Return `(V, bool)` or `bool` for lookups and
-    label updates without panicking when absent.
+
+## Contract matrix
+
+String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must match idiomatic Go:
+
+| Contract area | Types or operations | Required behavior |
+| :--- | :--- | :--- |
+| Stringer for collections | `Set`, `List`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
+| Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
+| Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` |
+| Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error (`0..size` for `Insert`, `0..size-1` otherwise) |
+| Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
+| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`) read empty and panic on mutation |
+| Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
+| Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
+| Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
 
 ## Package architecture and file structure
 
-The root `collections.go` file defines the shared generic interfaces. Fifteen top-level subpackages provide concrete
-implementations across maps, sets, sequences, graphs, and tries. See [README.md](README.md#package-reference) for the
-complete package table.
+The root `collections.go` file defines the shared generic interfaces. See [README.md](README.md#package-reference) for
+the complete catalog of concrete subpackages.
 
 Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `treeset`) contain five files:
 
-1. `<pkg>.go`: Primary implementation with type declarations, compile-time assertions, options, constructors, and
-   exported or unexported methods.
-2. `<pkg>_test.go`: Table-driven unit tests verifying correctness, edge cases, and bounds checks (`package <pkg>`).
+1. `<pkg>.go`: Type declaration, compile-time assertions, options, constructors, and exported or unexported methods.
+2. `<pkg>_test.go`: Table-driven unit tests for correctness, edge cases, and bounds checks (`package <pkg>`).
 3. `prop_test.go`: White-box property-based, stateful model, and complexity tests using `pgregory.net/rapid` and
    `internal/proptest` (`package <pkg>`).
 4. `bench_test.go`: Black-box performance benchmarks measuring throughput and zero-allocation invariants against the
@@ -70,8 +70,36 @@ Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `tre
 
 Multi-file packages (`treemap` with `btree.go`, `trie` with `string.go` and `slice.go`, and `graph` and `labeledgraph`
 with `undirected.go` and `directed.go`) keep entry points, options, and shared types in `<pkg>.go`, use symmetric
-variant test filenames, and share a single `prop_test.go`. Only `*_test.go` files import `internal/proptest` and
-`pgregory.net/rapid` so all public packages keep zero external runtime dependencies.
+variant test filenames, and share a single `prop_test.go`. Keep `pgregory.net/rapid` and `internal/proptest` strictly
+inside `*_test.go` files so all public packages retain zero runtime dependencies.
+
+Follow a fixed top-to-bottom section order inside each primary `<pkg>.go` file:
+
+1. Package doc comment, `package` declaration, and sorted `import` block.
+2. Compile-time assertions, constants, config types, and functional options (`Option`, `With...`).
+3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewUndirected`, `NewDirected`, `Wrap`).
+4. Exported methods (mutators, accessors, iterators, and stringer) followed by private helpers.
+
+## Naming and code style
+
+Use short (one or two letters), consistent mnemonic receivers on every struct. Never use `this` or `self`:
+
+| Receiver | Types |
+| :--- | :--- |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]` |
+| `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
+| `d`, `r` | `*ArrayDeque[T]`, `*DisjointSet[T]`, `*RingBuffer[T]` |
+| `l` | `*LinkedList[T]`, `*ArrayList[T]` |
+| `h`, `p` | `*Heap[T]`, `*PriorityMap[K, P]` |
+| `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
+| `f`, `tr` | `*Filter[T]`, `*Tree[K, V]` |
+
+- **Avoid identifier shadowing**: Never shadow Go built-in identifiers (`max`, `min`, `len`, `cap`, `new`, or
+  `delete`). Use descriptive names such as `maxElements`, `capacity`, `cmpFunc`, or `limit`.
+- **Doc comments and formatting**: Write complete Go doc comments starting with the symbol name for all exported
+  symbols. Wrap Go doc and implementation comments at 80 columns. Document package purpose, complexity, construction
+  and panic behavior, and concurrency at the top of `<pkg>.go` using Go 1.19+ `# Heading` sections rather than adding
+  per-package `README.md` or `doc.go` files. Run `gofmt -s -w .` after every edit.
 
 ## Development setup and workflow
 
@@ -87,17 +115,11 @@ Install the prerequisites before running local checks:
 Clone the repository and run the unit test and benchmark suites:
 
 ```bash
-# Clone the repository
 git clone https://github.com/lock14/collections.git
 cd collections
 
-# Verify dependencies
 go mod verify
-
-# Run all unit, property, and deterministic complexity tests with race detection
 go test -race ./...
-
-# Run all benchmarks
 go test -bench=. -benchmem ./...
 ```
 
@@ -106,22 +128,15 @@ go test -bench=. -benchmem ./...
 Write unit tests using the table-driven pattern:
 
 - Define a `cases` slice of structs containing a `name string` field.
-- Iterate with `for _, tc := range cases`.
-- Rebind `tc := tc` and call `t.Run(tc.name, func(t *testing.T) { ... })`.
+- Iterate with `for _, tc := range cases`, rebind `tc := tc`, and call `t.Run(tc.name, func(t *testing.T) { ... })`.
 - Call `t.Parallel()` where appropriate using independent collection instances.
 
 ### Property-based and complexity testing
 
-Write property-based, stateful model, and complexity tests in `prop_test.go` (`package <pkg>`) using
-`pgregory.net/rapid` and `internal/proptest`:
-
-- Reuse the matching `internal/proptest` contract suite (`List`, `Deque`, `Queue`, `Set`, `SequencedSet`, `SortedSet`,
-  `Map`, `SequencedMap`, and `SortedMap`) and attach a `CheckInternal` callback to verify private structural invariants
-  after every mutation.
-- Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification, and
-  keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
-- Pass `-rapid.checks`, `-rapid.steps`, and `-rapid.shrinktime` to run extended stress checks locally, or pass
-  `-rapid.seed` to replay a counterexample reported by the nightly workflow:
+Write property-based, stateful model, and complexity tests in `prop_test.go` (`package <pkg>`) with three entry
+points: `Test<Type>_Properties` (`t.Parallel()`, never sharing a `*rapid.Generator` across parallel subtests),
+sequential `Test<Type>_Complexity` (`testing.AllocsPerRun` and deterministic step ceilings), and
+`Test<Type>_EmpiricalComplexity` (`proptest.SkipUnlessEmpirical` multi-scale `AssertBigO` curve fits).
 
 ```bash
 # Run extended checks and deeper state-machine trajectories on a package
@@ -136,10 +151,9 @@ go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 
 Follow these rules when adding or modifying benchmarks:
 
-- Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) using the `Benchmark<Type>_<Method>` naming
-  convention.
-- Call `b.ReportAllocs()` in every benchmark function, isolate setup with `b.ResetTimer()`, and batch `b.StopTimer()`
-  and `b.StartTimer()` outside fast inner loops.
+- Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) using `Benchmark<Type>_<Method>`.
+- Call `b.ReportAllocs()`, isolate setup with `b.ResetTimer()`, and batch `b.StopTimer()` and `b.StartTimer()` outside
+  fast inner loops.
 - Verify that read-path benchmarks report `0 B/op` and `0 allocs/op`, and compare local throughput against `main` with
   `benchstat` and `benchdiff`:
 
@@ -149,39 +163,28 @@ go install filippo.io/mostly-harmless/benchdiff@latest
 benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=6 ./...
 ```
 
-- Run deterministic operation and allocation ceiling checks (`Test*_Complexity`) or enable `RUN_EMPIRICAL_COMPLEXITY=1`
-  to fit multi-scale Big-O curves (`Test*_EmpiricalComplexity`):
+- Run deterministic ceiling checks (`Test*_Complexity`) or enable `RUN_EMPIRICAL_COMPLEXITY=1` to fit multi-scale
+  Big-O curves (`Test*_EmpiricalComplexity`):
 
 ```bash
-# Run deterministic comparator, active-word, and allocation ceiling checks
 go test -race -v -run 'Test.*_Complexity$' ./...
-
-# Run multi-scale empirical Big-O curve fitting (without -race)
 RUN_EMPIRICAL_COMPLEXITY=1 go test -v -count=1 -run 'Test.*_EmpiricalComplexity$' ./...
 ```
 
 - Evaluate engine optimizations with `internal/workload`, which simulates realistic scale, payloads, and Zipfian
-  traffic alongside memory-lifecycle assertions (spike-and-drain retention, pointer reclamation, small-instance size,
-  and GC scan time). Benchmarks report custom `live-B`, `retained-B`, and `gc-us` metrics via `b.ReportMetric` so
-  `benchdiff` and `benchstat` flag memory or GC regressions next to latency:
+  traffic alongside memory-lifecycle assertions reporting `live-B`, `retained-B`, and `gc-us` via `b.ReportMetric`:
 
 ```bash
-# Run memory-lifecycle and GC tests
 go test -race -v ./internal/workload
-
-# Compare macro-workload throughput, memory, and GC metrics against origin/main
 benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=3 -benchtime=200ms ./internal/workload
 ```
 
 ### Runnable examples
 
-Write consumer examples in `example_test.go` (`package <pkg>_test`) following these guidelines:
-
-- Demonstrate clean, idiomatic usage such as standard constructors and direct `for ... range` iteration over `iter.Seq`
-  or `iter.Seq2`.
-- End deterministic examples with `// Output:` and unordered collections (`hashmap`, `hashset`, `graph`, `labeledgraph`,
-  and `trie` slice variants) with Go's `// Unordered output:` rather than collecting and sorting slices.
-- Keep helper structs local to each `Example*` function body so `pkg.go.dev` renders self-contained snippets.
+Write consumer examples in `example_test.go` (`package <pkg>_test`) using standard constructors and direct
+`for ... range` iteration over `iter.Seq` or `iter.Seq2`. End deterministic examples with `// Output:` and unordered
+collections (`hashmap`, `hashset`, `graph`, `labeledgraph`, and `trie` slice variants) with `// Unordered output:`.
+Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 
 ## Verification checklist and reference
 
@@ -222,13 +225,12 @@ Follow these steps when preparing a pull request or cutting a release:
 1. **Branch naming**: Use descriptive branch names such as `feat/new-collection`, `fix/bounds-check`, or
    `perf/hash-distribution`.
 2. **Commit messages**: Write capitalized imperative commit subjects up to 50 characters without trailing periods or
-   Conventional Commit prefixes, separated by a blank line from a 72-column body explaining the motivation for the
-   change.
+   Conventional Commit prefixes, separated by a blank line from a 72-column body explaining motivation.
 3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a concise
-   opening summary and atomic list items. When a summary group spans multiple packages or distinct behaviors, use a
-   `- **Group**:` category stem and place each item on its own indented sub-bullet.
+   opening summary and atomic list items. Group multi-package items under `- **Group**:` with indented sub-bullets, and
+   update descriptions with `gh pr edit` after follow-up commits.
 4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
    `llms.txt`, and `skills/go-collections/SKILL.md` in the same pull request whenever APIs or behaviors change.
 5. **Tagging releases**: Record a `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`,
-   and push an annotated `vMAJOR.MINOR.PATCH` tag (`git tag -a v0.1.0 -m "Release v0.1.0" && git push origin v0.1.0`) to
-   trigger automated verification, GitHub Release publishing, and Go module proxy indexing.
+   and push an annotated `vMAJOR.MINOR.PATCH` tag to trigger automated verification, GitHub Release publishing, and Go
+   module proxy indexing.

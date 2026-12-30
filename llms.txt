@@ -1,147 +1,45 @@
 # Collections
 
-> Generic data structures and collection interfaces for Go 1.24 and later.
+> Generic data structures and collection interfaces for Go 1.24 and later with zero external runtime dependencies.
 
-## Overview
+## Key documentation
 
-`github.com/lock14/collections` provides generic data structures designed for type safety, zero-allocation reads,
-predictable memory growth, and standard Go iteration (`iter.Seq` and `iter.Seq2`). The library has zero external
-runtime dependencies and avoids `interface{}` boxing, reflection, and runtime type assertions.
+- [README.md](README.md): Installation, quick start, usage patterns, and full package catalog.
+- [CONTRIBUTING.md](CONTRIBUTING.md): Architecture invariants, contract matrix, naming rules, testing, and releases.
+- [AGENTS.md](AGENTS.md): Always-on coding invariants and verification commands for repository agents.
+- [skills/go-collections/SKILL.md](skills/go-collections/SKILL.md): Consumer agent skill for choosing and using packages.
+- [collections.go](collections.go): Nine flat root interfaces (`Set`, `SequencedSet`, `SortedSet`, `Map`, `SequencedMap`,
+  `SortedMap`, `List`, `Deque`, `Queue`).
 
-## Quick start
+## Packages
 
-```bash
-go get github.com/lock14/collections
-```
+Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 
-```go
-package main
+- [arraydeque](https://pkg.go.dev/github.com/lock14/collections/arraydeque): Ring-buffer `collections.Deque[T]`.
+- [arraylist](https://pkg.go.dev/github.com/lock14/collections/arraylist): Slice-backed `collections.List[T]`.
+- [bimap](https://pkg.go.dev/github.com/lock14/collections/bimap): Bidirectional 1-to-1 `collections.Map[K, V]`.
+- [bitset](https://pkg.go.dev/github.com/lock14/collections/bitset): Word-aligned dense integer `collections.SortedSet[int]`.
+- [bloom](https://pkg.go.dev/github.com/lock14/collections/bloom): Probabilistic membership filter using `maphash.Comparable`.
+- [comparator](https://pkg.go.dev/github.com/lock14/collections/comparator): Generic `Comparator[T]`, `NaturalOrder`, and `Reverse`.
+- [disjointset](https://pkg.go.dev/github.com/lock14/collections/disjointset): Union-find with union by size and path halving.
+- [graph](https://pkg.go.dev/github.com/lock14/collections/graph): Unlabeled `Undirected[V]` and `Directed[V]` graphs.
+- [hashmap](https://pkg.go.dev/github.com/lock14/collections/hashmap): Generic wrapper around Go's built-in map.
+- [hashset](https://pkg.go.dev/github.com/lock14/collections/hashset): Hash-backed `collections.Set[T]`.
+- [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap implementing `collections.Queue[T]`.
+- [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented AVL interval tree for `[Start, End)`.
+- [labeledgraph](https://pkg.go.dev/github.com/lock14/collections/labeledgraph): Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs.
+- [linkedhashmap](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap): Insertion- or access-ordered `collections.SequencedMap[K, V]` and LRU cache.
+- [linkedhashset](https://pkg.go.dev/github.com/lock14/collections/linkedhashset): Insertion- or access-ordered `collections.SequencedSet[T]` and LRU set.
+- [linkedlist](https://pkg.go.dev/github.com/lock14/collections/linkedlist): Doubly linked `collections.List[T]` and `collections.Deque[T]`.
+- [multiset](https://pkg.go.dev/github.com/lock14/collections/multiset): Hash-backed bag tracking positive element counts.
+- [prioritymap](https://pkg.go.dev/github.com/lock14/collections/prioritymap): Indexed binary heap with key reprioritization and deletion.
+- [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular buffer.
+- [treemap](https://pkg.go.dev/github.com/lock14/collections/treemap): B-tree `collections.SortedMap[K, V]` with range and proximity queries.
+- [treeset](https://pkg.go.dev/github.com/lock14/collections/treeset): B-tree `collections.SortedSet[T]` with range and proximity queries.
+- [trie](https://pkg.go.dev/github.com/lock14/collections/trie): Compressed radix tries for `string` and `[]E` keys.
 
-import (
-	"fmt"
+## Core invariants
 
-	"github.com/lock14/collections/treeset"
-)
-
-func main() {
-	set := treeset.New[int]()
-	set.Add(5)
-	set.Add(1)
-	set.Add(10)
-
-	for val := range set.All() {
-		fmt.Println(val)
-	}
-}
-```
-
-## Public API surface
-
-The root package (`collections.go`) defines nine flat generic interfaces with no read-only and mutable split:
-
-- `Set[T]`: Unique elements with `Len`, `Clear`, `All`, `Add`, `AddAll`, `Delete`, `Has`, `HasAll`, `DeleteAll`, and
-  `RetainAll`.
-- `SequencedSet[T]`: Encounter-ordered set adding `First`, `Last`, `PopFirst`, `PopLast`, `AddFirst`, `AddLast`, and
-  `Backward`.
-- `SortedSet[T]`: Ascending-order set adding `First`, `Last`, `PopFirst`, `PopLast`, `Backward`, `From`, `To`,
-  `Between`, `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `Map[K, V]`: Key-value map with `Len`, `Clear`, `All`, `Keys`, `Values`, `Get`, `Set`, `SetAll`, `Delete`, and `Has`.
-- `SequencedMap[K, V]`: Encounter-ordered map adding `First`, `Last`, `PopFirst`, `PopLast`, `SetFirst`, `SetLast`,
-  `Backward`, `BackwardKeys`, and `BackwardValues`.
-- `SortedMap[K, V]`: Ascending-key map adding `First`, `Last`, `PopFirst`, `PopLast`, `Backward`, `BackwardKeys`,
-  `BackwardValues`, `From`, `To`, `Between`, `Lower`, `Floor`, `Ceiling`, and `Higher`.
-- `List[T]`: Indexed sequence with `Len`, `Clear`, `All`, `Backward`, `Get`, `Set`, `Insert`, `RemoveAt`, `PushBack`,
-  `PopBack`, `PeekBack`, and `AddAll`.
-- `Deque[T]`: Double-ended queue with `Len`, `Clear`, `All`, `Backward`, `PushFront`, `PushBack`, `PopFront`, `PopBack`,
-  `PeekFront`, `PeekBack`, and `AddAll`.
-- `Queue[T]`: Priority or FIFO queue with `Len`, `Clear`, `All`, `Push`, `Pop`, `Peek`, and `AddAll`.
-
-Domain subpackages define specialized interfaces and types:
-
-- `trie.Map[K, V]` and `trie.Set[K]`: Prefix tries implementing `fmt.Stringer` and adding `HasPrefix`, `DeletePrefix`,
-  `KeysWithPrefix`, `ValuesWithPrefix`, `EntriesWithPrefix`, `ElementsWithPrefix`, `LongestPrefixOf`,
-  `ShortestPrefixOf`, and `PrefixesOf`.
-- `bitset.BitSet`: Word-aligned non-negative integer `collections.SortedSet[int]` adding `SetBit`, `ClearBit`, `GetBit`,
-  `Flip`, `FlipRange`, `BitLen`, `Capacity`, `SetBits`, `ToBytes`, and `FromBytes`.
-- `bloom.Filter[T]`: Generic Bloom filter backed by `maphash.Comparable` with `New`, `NewWithParams`, `Add`, `AddAll`,
-  `Has`, `Union`, `Compatible`, `Clone`, `Clear`, `BitLen`, `HashCount`, `SetBits`, `EstimatedCount`, and
-  `EstimatedFalsePositiveRate`.
-- `graph.Undirected[V]` and `graph.Directed[V]`: Separate unlabeled graph types. `Undirected` provides `AddVertex`,
-  `DeleteVertex`, `AddEdge`, `DeleteEdge`, `Clear`, `HasVertex`, `HasEdge`, `VertexCount`, `EdgeCount`, `Degree`,
-  `Clone`, `Equal`, `Vertices`, `Neighbors` (`iter.Seq[V]`), and `Edges` (`iter.Seq2[V, V]`). `Directed` replaces
-  `Neighbors` with `Successors` and `Predecessors` and adds `InDegree` and `OutDegree`.
-- `labeledgraph.Undirected[V, L]` and `labeledgraph.Directed[V, L]`: Edge-labeled equivalents adding `Label`,
-  `SetLabel` (returning `bool`), `Edge[V, L]`, `Edges` (`iter.Seq[Edge[V, L]]`), and `iter.Seq2[V, L]` for
-  `Neighbors`, `Successors`, and `Predecessors`.
-
-## Functional options and test environment
-
-- Non-generic constructor options (`Option`): `WithCapacity(n)` (`arraydeque`, `arraylist`, `bitset`, `graph`,
-  `hashmap`, `hashset`, `heap`, `labeledgraph`, `linkedhashmap`, `linkedhashset`), `WithDegree(t)` (`treemap`,
-  `treeset`), `WithInsertionOrder()` and `WithAccessOrder()` (`linkedhashmap`, `linkedhashset`), and `WithMaxElements(n)`
-  (`linkedhashmap`, `linkedhashset`).
-- Test flags and environment variables: `go test` suites accept `-rapid.checks`, `-rapid.steps`, `-rapid.shrinktime`,
-  and `-rapid.seed` for `Test*_Properties`, plus `RUN_EMPIRICAL_COMPLEXITY=1` to enable `Test*_EmpiricalComplexity`
-  Big-O curve-fitting suites. `internal/workload` holds realistic macro-workload benchmarks and memory-lifecycle tests
-  reporting `live-B`, `retained-B`, and `gc-us` metrics.
-
-## Architecture and modular packages
-
-- `arraydeque`: Ring-buffer `ArrayDeque[T]` implementing `collections.Deque[T]` (`New`, `Option`, `WithCapacity`,
-  `DefaultCapacity`).
-- `arraylist`: Slice-backed `ArrayList[T]` implementing `collections.List[T]` (`New`, `Wrap`, `Option`, `WithCapacity`).
-- `bimap`: Bidirectional 1-to-1 `BiMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Option`, `WithCapacity`).
-- `bitset`: Dense 64-bit word-aligned `BitSet` implementing `collections.SortedSet[int]` (`New`, `FromBytes`, `Option`,
-  `WithCapacity`, `DefaultCapacity`).
-- `bloom`: Generic probabilistic `Filter[T]` using `maphash.Comparable` (`New`, `NewWithParams`).
-- `comparator`: Type-safe comparison primitives (`Comparator[T]`, `NaturalOrder`, `Reverse`).
-- `disjointset`: Union-find `DisjointSet[T]` with union by size and path halving (`New`, `Option`, `WithCapacity`).
-- `graph`: Unlabeled `Undirected[V]` and `Directed[V]` graphs (`NewUndirected`, `NewDirected`, `Option`, `WithCapacity`).
-- `hashmap`: Generic wrapper `HashMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Wrap`, `Option`,
-  `WithCapacity`).
-- `hashset`: Hash-backed `HashSet[T]` implementing `collections.Set[T]` (`New`, `Option`, `WithCapacity`).
-- `heap`: Binary priority `Heap[T]` implementing `collections.Queue[T]` (`New`, `NewMax`, `NewFunc`, `Option`,
-  `WithCapacity`, `DefaultCapacity`).
-- `intervaltree`: Augmented AVL interval `Tree[K, V]` for half-open `[Start, End)` queries (`New`, `NewFunc`).
-- `labeledgraph`: Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs (`Edge[V, L]`, `NewUndirected`,
-  `NewDirected`, `Option`, `WithCapacity`).
-- `linkedhashmap`: Sequenced `LinkedHashMap[K, V]` implementing `collections.SequencedMap[K, V]` (`New`, `NewLRU`,
-  `Option`, `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
-- `linkedhashset`: Sequenced `LinkedHashSet[T]` implementing `collections.SequencedSet[T]` (`New`, `NewLRU`, `Option`,
-  `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
-- `linkedlist`: Doubly linked `LinkedList[T]` implementing `collections.List[T]` and `collections.Deque[T]` (`New`).
-- `multiset`: Hash-backed `MultiSet[T]` tracking element multiplicities (`New`, `Option`, `WithCapacity`).
-- `prioritymap`: Indexed binary heap `PriorityMap[K, P]` (`New`, `NewMax`, `NewFunc`, `Option`, `WithCapacity`).
-- `ringbuffer`: Fixed-capacity overwriting `RingBuffer[T]` (`New`).
-- `treemap`: B-tree `TreeMap[K, V]` implementing `collections.SortedMap[K, V]` (`New`, `NewFunc`, `Option`,
-  `WithDegree`, `DefaultDegree`).
-- `treeset`: B-tree `TreeSet[T]` implementing `collections.SortedSet[T]` (`New`, `NewFunc`, `Option`, `WithDegree`,
-  `DefaultDegree`).
-- `trie`: Compressed radix tries for `string` and `[]E` keys (`Map[K, V]`, `Set[K]`, `StringMap[V]`, `StringSet`,
-  `SliceMap[E, V]`, `SliceSet[E]`, `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`).
-
-## Key design invariants
-
-- **Non-concurrent**: Collections are not thread-safe by design, matching Go's built-in slice and map contracts.
-- **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` do not allocate on the heap.
-- **Zero-value safety**: Non-comparator types are usable at their zero value. Comparator-backed types (`treemap`,
-  `treeset`, and `heap`) treat zero-value reads as empty and panic clearly on mutation.
-- **General-purpose trade-offs**: Engine changes prioritize broad real-world workloads and predictable memory
-  reclamation verified in `internal/workload` rather than narrow microbenchmark optimizations.
-- **Comma-OK and panic semantics**:
-  - Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`, `First`, `Last`,
-    `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of panicking.
-  - Out-of-bounds indexing in `Get`, `Set`, `Insert`, and `RemoveAt` panics, matching built-in slice indexing.
-  - Invalid constructor options (negative `WithCapacity`, non-positive `WithMaxElements`, degree less than 2, or nil
-    comparator or option) panic in constructors.
-  - Key lookup uses `(V, bool)`, `SetLabel` returns `bool`, and targeted deletion (`Delete`, `DeleteVertex`, and
-    `DeleteEdge`) acts as a silent no-op when absent.
-- **Standard formatting**: Sets and sequences format as `[e1 e2]`, maps format as `map[k1:v1 k2:v2]`, and graphs
-  format as `graph[...]` or `digraph[...]`.
-
-## References
-
-- Repository: https://github.com/lock14/collections
-- Go Reference: https://pkg.go.dev/github.com/lock14/collections
-- Issues: https://github.com/lock14/collections/issues
-- Agent skill: skills/go-collections/SKILL.md
+- **Zero-allocation reads**: `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
+- **Non-concurrent**: Single-threaded by contract; callers manage synchronization.
+- **Idiomatic Go semantics**: Comma-OK empty returns, silent no-op `Delete`, and panic on out-of-bounds indexing or invalid options.

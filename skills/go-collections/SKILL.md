@@ -1,11 +1,11 @@
 ---
 name: go-collections
 description: >-
-  Choose and use github.com/lock14/collections generic Go 1.24+ data structures including priority queues, binary
-  heaps, bounded LRU caches, insertion-ordered maps and sets, B-tree sorted maps and sets with range or proximity
-  queries, dense integer bitsets, Bloom filters, compressed radix prefix tries, ring-buffer deques, doubly linked lists,
-  and compile-time typed undirected or directed graphs. Use when a Go project needs these specialized data structures or
-  references github.com/lock14/collections. Do not add this dependency when built-in Go slices or maps suffice.
+  Choose and use github.com/lock14/collections generic Go 1.24+ data structures including sorted B-tree maps and sets,
+  bounded LRU caches, binary and indexed priority queues, Bloom filters, union-find, bidirectional maps, multisets,
+  interval trees, ring buffers, bitsets, radix tries, deques, linked lists, and typed graphs. Use when a Go project
+  needs these specialized structures or references github.com/lock14/collections. Do not add this dependency when
+  built-in slices or maps suffice.
 license: Apache-2.0
 ---
 
