@@ -203,6 +203,66 @@ func TestFilter_Properties(t *testing.T) {
 		aa.Union(a)
 		proptest.True(t, "Union idempotent", slices.Equal(aa.words, a.words))
 	})
+
+	proto := New[int](128, 0.01)
+	filterGen := rapid.Custom(func(t *rapid.T) *Filter[int] {
+		f := proto.Clone()
+		for _, x := range rapid.SliceOfN(rapid.IntRange(-200, 200), 0, 20).Draw(t, "xs") {
+			f.Add(x)
+		}
+		return f
+	})
+	proptest.JoinSemilattice(t, "Filter", proptest.AlgebraSpec[*Filter[int]]{
+		Gen:      filterGen,
+		Identity: func() *Filter[int] { return proto.Clone() },
+		Combine: func(a, b *Filter[int]) *Filter[int] {
+			out := a.Clone()
+			out.Union(b)
+			return out
+		},
+		Equal: func(a, b *Filter[int]) bool {
+			return a.Compatible(b) && slices.Equal(a.words, b.words)
+		},
+	})
+
+	bytesGen := rapid.Custom(func(t *rapid.T) *BytesFilter {
+		f := NewBytesWithParams(128, 3)
+		for _, x := range rapid.SliceOfN(rapid.String(), 0, 20).Draw(t, "xs") {
+			f.AddString(x)
+		}
+		return f
+	})
+	bytesUnion := func(a, b *BytesFilter) *BytesFilter {
+		out := a.Clone()
+		out.Union(b)
+		return out
+	}
+	bytesEq := func(a, b *BytesFilter) bool {
+		return a.Compatible(b) && slices.Equal(a.words, b.words)
+	}
+	proptest.JoinSemilattice(t, "BytesFilter", proptest.AlgebraSpec[*BytesFilter]{
+		Gen:      bytesGen,
+		Identity: func() *BytesFilter { return NewBytesWithParams(128, 3) },
+		Combine:  bytesUnion,
+		Equal:    bytesEq,
+	})
+	proptest.MonoidHomomorphism(
+		t,
+		"BytesFilter_Serialization",
+		bytesGen,
+		func() *BytesFilter { return NewBytesWithParams(128, 3) },
+		bytesUnion,
+		func() *BytesFilter { return NewBytesWithParams(128, 3) },
+		bytesUnion,
+		func(f *BytesFilter) *BytesFilter {
+			dec, err := FromBytes(f.ToBytes())
+			if err != nil {
+				panic(err)
+			}
+			return dec
+		},
+		bytesEq,
+	)
 }
 
 func TestFilter_Complexity(t *testing.T) {

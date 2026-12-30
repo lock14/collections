@@ -49,6 +49,45 @@ func TestSketch_Properties(t *testing.T) {
 		relErr := math.Abs(est-float64(n)) / float64(n)
 		proptest.True(t, "relative error < 15%", relErr < 0.15)
 	})
+
+	hllGen := rapid.Custom(func(t *rapid.T) *Sketch {
+		h := New(WithPrecision(8))
+		for _, x := range rapid.SliceOfN(rapid.String(), 0, 20).Draw(t, "xs") {
+			h.AddString(x)
+		}
+		return h
+	})
+	hllUnion := func(a, b *Sketch) *Sketch {
+		out := a.Clone()
+		out.Union(b)
+		return out
+	}
+	hllEq := func(a, b *Sketch) bool {
+		return a.Compatible(b) && slices.Equal(a.regs, b.regs)
+	}
+	proptest.JoinSemilattice(t, "HLL", proptest.AlgebraSpec[*Sketch]{
+		Gen:      hllGen,
+		Identity: func() *Sketch { return New(WithPrecision(8)) },
+		Combine:  hllUnion,
+		Equal:    hllEq,
+	})
+	proptest.MonoidHomomorphism(
+		t,
+		"HLL_Serialization",
+		hllGen,
+		func() *Sketch { return New(WithPrecision(8)) },
+		hllUnion,
+		func() *Sketch { return New(WithPrecision(8)) },
+		hllUnion,
+		func(h *Sketch) *Sketch {
+			dec, err := FromBytes(h.ToBytes())
+			if err != nil {
+				panic(err)
+			}
+			return dec
+		},
+		hllEq,
+	)
 }
 
 func TestSketch_Complexity(t *testing.T) {

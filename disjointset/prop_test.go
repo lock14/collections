@@ -1,6 +1,7 @@
 package disjointset
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -153,6 +154,38 @@ func TestDisjointSet_Properties(t *testing.T) {
 		proptest.Equal(t, "Union distinct", d.Union(a, b), a != b)
 		proptest.True(t, "Connected after Union", d.Connected(a, b))
 		assertDisjointSetInvariants(t, &d)
+	})
+
+	proptest.Check(t, "DisjointSet/Union_batch_permutation_invariance", func(t *rapid.T) {
+		type pair struct{ a, b int }
+		n := rapid.IntRange(1, 20).Draw(t, "n")
+		pairs := make([]pair, n)
+		for i := range pairs {
+			pairs[i] = pair{
+				a: rapid.IntRange(0, 12).Draw(t, "a"),
+				b: rapid.IntRange(0, 12).Draw(t, "b"),
+			}
+		}
+		d1, d2 := New[int](), New[int]()
+		for _, p := range pairs {
+			d1.Union(p.a, p.b)
+		}
+		rev := slices.Clone(pairs)
+		slices.Reverse(rev)
+		for _, p := range rev {
+			d2.Union(p.b, p.a)
+		}
+		proptest.Equal(t, "SetCount invariant", d1.SetCount(), d2.SetCount())
+		proptest.Equal(t, "Len invariant", d1.Len(), d2.Len())
+		for i := range 13 {
+			s1, ok1 := d1.SetSize(i)
+			s2, ok2 := d2.SetSize(i)
+			proptest.Equal(t, "SetSize ok", ok1, ok2)
+			proptest.Equal(t, "SetSize val", s1, s2)
+			for j := range 13 {
+				proptest.Equal(t, "Connected invariant", d1.Connected(i, j), d2.Connected(i, j))
+			}
+		}
 	})
 }
 

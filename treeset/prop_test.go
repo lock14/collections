@@ -226,6 +226,32 @@ func TestTreeSet_Properties(t *testing.T) {
 		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
 		proptest.Equal(t, "degree applied", s.degree, 4)
 	})
+
+	tsGen := rapid.Custom(func(t *rapid.T) *TreeSet[int] {
+		s := New[int]()
+		for _, x := range rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs") {
+			s.Add(x)
+		}
+		return s
+	})
+	proptest.DistributiveLattice(t, "TreeSet", proptest.AlgebraSpec[*TreeSet[int]]{
+		Gen:      tsGen,
+		Identity: func() *TreeSet[int] { return New[int]() },
+		Combine: func(a, b *TreeSet[int]) *TreeSet[int] {
+			out := New[int]()
+			out.AddAll(a.All())
+			out.AddAll(b.All())
+			return out
+		},
+		Equal: func(a, b *TreeSet[int]) bool {
+			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		},
+	}, func(a, b *TreeSet[int]) *TreeSet[int] {
+		out := New[int]()
+		out.AddAll(a.All())
+		out.RetainAll(b)
+		return out
+	})
 }
 
 func TestTreeSet_Complexity(t *testing.T) {
