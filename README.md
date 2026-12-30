@@ -65,10 +65,10 @@ for traversal:
 - **Match string and slice prefixes**: Construct tries with `trie.NewMap` and `trie.NewSet` for strings or
   `trie.NewSliceMap` and `trie.NewSliceSet` for comparable slices. Program against `trie.Map` and `trie.Set` using
   `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `DeletePrefix`.
-- **Model undirected and directed graphs**: Build undirected graphs with `graph.New` and `labeledgraph.New`, or directed
-  graphs with `graph.NewDirected` and `labeledgraph.NewDirected` (or `WithDirected()`). Iterate labeled edges with
-  `LabeledEdges` and `LabeledIncidentEdges`, or yield neighbor and label pairs via `LabeledInEdges` and
-  `LabeledOutEdges`.
+- **Model undirected and directed graphs**: Build undirected graphs with `graph.NewUndirected` and
+  `labeledgraph.NewUndirected`, or directed graphs with `graph.NewDirected` and `labeledgraph.NewDirected`. Traverse
+  labeled neighbors with `Neighbors`, `Successors`, and `Predecessors` (yielding neighbor and label pairs via
+  `iter.Seq2`), or iterate every edge as `Edge[V, L]` via `Edges`.
 - **Preserve order and bound cache size**: `linkedhashmap.New` and `linkedhashset.New` preserve insertion order by
   default. Call `NewLRU` for a bounded access-ordered cache, or combine `WithAccessOrder()` with `WithMaxElements(n)`.
 
@@ -84,11 +84,11 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List | `ArrayList[T]` | Slice-backed dynamic list implementing `collections.List[T]` (`New` and `Wrap`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
-| [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Graph[V]` | Unlabeled directed and undirected graphs (`New` and `NewDirected`) |
+| [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Undirected[V]`, `Directed[V]` | Unlabeled undirected and directed graphs (`NewUndirected` and `NewDirected`) |
 | [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
 | [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set implementing `collections.Set[T]` (`New`) |
 | [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap implementing `collections.Queue[T]` (`New`, `NewMax`, and `NewFunc`) |
-| [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`New` and `NewDirected`) |
+| [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `Undirected[V, L]`, `Directed[V, L]` | Undirected and directed graphs with typed edge labels (`NewUndirected` and `NewDirected`) |
 | [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Sequenced map with insertion or access order (`New` and `NewLRU`) |
 | [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |
 | [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `collections.List[T]` and `collections.Deque[T]` (`New`) |

@@ -323,7 +323,7 @@ func BenchmarkWorkload_LabeledGraph_PowerLawDAG(b *testing.B) {
 			case mod < 6:
 				u := trace[i&(traceLen-1)]
 				count := 0
-				for _, w := range g.LabeledOutEdges(u) {
+				for _, w := range g.Successors(u) {
 					benchSinkFloat += w
 					count++
 					if count == 8 {

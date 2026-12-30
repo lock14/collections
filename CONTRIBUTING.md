@@ -68,10 +68,10 @@ Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `tre
 5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` comments
    (`package <pkg>_test`).
 
-Multi-file packages (`treemap` with `btree.go` and `trie` with `string.go` and `slice.go`) keep entry points,
-interfaces, and constructors in `<pkg>.go`, use symmetric variant filenames (`string_test.go` and `slice_test.go`), and
-share a single `prop_test.go`. Only `*_test.go` files import `internal/proptest` and `pgregory.net/rapid` so all public
-packages keep zero external runtime dependencies.
+Multi-file packages (`treemap` with `btree.go`, `trie` with `string.go` and `slice.go`, and `graph` and `labeledgraph`
+with `undirected.go` and `directed.go`) keep entry points, options, and shared types in `<pkg>.go`, use symmetric
+variant test filenames, and share a single `prop_test.go`. Only `*_test.go` files import `internal/proptest` and
+`pgregory.net/rapid` so all public packages keep zero external runtime dependencies.
 
 ## Development setup and workflow
 

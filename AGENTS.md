@@ -36,7 +36,7 @@ String formatting (`fmt.Stringer`), zero-value, and panic contracts must match i
 | :--- | :--- | :--- |
 | Stringer for collections | `Set`, `List`, `Deque`, `Queue` implementations | Space-separated slice format `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations | Space-separated map format `map[k1:v1 k2:v2]`, or `map[]` when empty |
-| Stringer for graphs | `Graph[V]` and `LabeledGraph[V, L]` | `graph[...]` or `digraph[...]` with comma-separated edges and isolated vertices |
+| Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` with edges and isolated vertices |
 | Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error when out of bounds (`0..size` for `Insert`, `0..size-1` otherwise) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types usable at zero value; comparator-backed types safe to read and panic clearly on mutation |
@@ -54,15 +54,15 @@ String formatting (`fmt.Stringer`), zero-value, and panic contracts must match i
      `internal/proptest` (`package <pkg>`).
   4. `bench_test.go`: Black-box throughput and zero-allocation benchmarks against the public API (`package <pkg>_test`).
   5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` (`package <pkg>_test`).
-- **Multi-file packages**: Packages with multiple representations (`trie` with `string.go` and `slice.go`) or a separate
-  algorithmic engine (`treemap` with `btree.go`) keep entry points, interfaces, and constructors in `<pkg>.go`, use
-  symmetric variant test names (such as `string_test.go` and `slice_test.go`), and share a single `prop_test.go`.
-  Keep `pgregory.net/rapid` and `internal/proptest` test-only so all public packages retain zero runtime dependencies.
-  Never add ad-hoc files like `coverage_patch_test.go`, `set.go`, or `map.go`.
+- **Multi-file packages**: Packages with multiple representations (`trie` with `string.go` and `slice.go`, `graph` and
+  `labeledgraph` with `undirected.go` and `directed.go`) or a separate algorithmic engine (`treemap` with `btree.go`)
+  keep entry points, options, and shared types in `<pkg>.go`, use symmetric variant test names, and share a single
+  `prop_test.go`. Keep `pgregory.net/rapid` and `internal/proptest` test-only so all public packages retain zero runtime
+  dependencies. Never add ad-hoc files like `coverage_patch_test.go`, `set.go`, or `map.go`.
 - **Internal section order** (`<pkg>.go`): Follow a fixed top-to-bottom layout inside each primary package file:
   1. Package doc comment, `package` declaration, and sorted `import` block.
   2. Compile-time assertions, constants, config types, and functional options (`Option`, `With...`).
-  3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewDirected`, `Wrap`).
+  3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewUndirected`, `NewDirected`, `Wrap`).
   4. Exported methods (mutators, accessors, iterators, and stringer) followed by private helpers.
 
 ## Naming and code style
@@ -76,7 +76,7 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | `d` | `*ArrayDeque[T]` |
 | `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h` | `*Heap[T]` |
-| `g` | `*Graph[V]`, `*LabeledGraph[V, L]` |
+| `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
 
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (such as `max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names like `maxElements`, `capacity`, `cmpFunc`, or `limit`.
