@@ -10,12 +10,14 @@ import (
 	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
+	"github.com/lock14/collections/disjointset"
 	"github.com/lock14/collections/hashmap"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/linkedlist"
+	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/trie"
 )
@@ -622,4 +624,50 @@ func BenchmarkWorkload_Bloom_URLPrefilter(b *testing.B) {
 	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
 	runtime.KeepAlive(urls)
 	runtime.KeepAlive(misses)
+}
+
+func BenchmarkWorkload_PriorityMap_ReprioritizeScheduler(b *testing.B) {
+	const (
+		jobCount = 10000
+		traceLen = 65536
+	)
+	trace := buildZipfTrace(jobCount, traceLen, 71)
+	p := prioritymap.New[int, int](prioritymap.WithCapacity(jobCount))
+	for i := range jobCount {
+		p.Set(i, i)
+	}
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		if i&3 == 0 {
+			k, pr, _ := p.Pop()
+			p.Set(k, pr+jobCount)
+			benchSinkInt = k
+		} else {
+			k := trace[i&(traceLen-1)]
+			p.Set(k, i&0xffff)
+		}
+	}
+}
+
+func BenchmarkWorkload_DisjointSet_Components(b *testing.B) {
+	const (
+		nodeCount = 20000
+		traceLen  = 65536
+	)
+	trace := buildZipfTrace(nodeCount, traceLen, 73)
+	d := disjointset.New[int](disjointset.WithCapacity(nodeCount))
+	for i := range nodeCount {
+		d.Add(i)
+	}
+	for i := 0; i < nodeCount/2; i++ {
+		d.Union(i*2, i*2+1)
+	}
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		a := trace[i&(traceLen-1)]
+		c := trace[(i+17)&(traceLen-1)]
+		benchSinkBool = d.Connected(a, c)
+	}
 }

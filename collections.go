@@ -9,8 +9,9 @@
 //
 // Concrete implementations live in dedicated subpackages under
 // github.com/lock14/collections (arraydeque, arraylist, bitset, bloom,
-// comparator, graph, hashmap, hashset, heap, labeledgraph, linkedhashmap,
-// linkedhashset, linkedlist, treemap, treeset, and trie).
+// comparator, disjointset, graph, hashmap, hashset, heap, labeledgraph,
+// linkedhashmap, linkedhashset, linkedlist, prioritymap, treemap, treeset, and
+// trie).
 //
 // # Shared contracts
 //
@@ -24,8 +25,9 @@
 //     PopFront, PopBack, PeekFront, PeekBack, First, Last, PopFirst, and
 //     PopLast) return (zero, false) instead of panicking.
 //   - Zero-value safety: Concrete types without a required comparator are
-//     usable at their zero value. Comparator-backed types (treemap, treeset,
-//     and heap) treat zero-value reads as empty and panic clearly on mutation.
+//     usable at their zero value. Comparator-backed and initialized-only types
+//     (treemap, treeset, heap, bloom, and prioritymap) treat zero-value reads
+//     as empty and panic clearly on mutation.
 //   - Formatting: Concrete types implement fmt.Stringer matching Go slice or
 //     map syntax.
 //

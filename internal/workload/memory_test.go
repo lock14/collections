@@ -14,6 +14,7 @@ import (
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/linkedlist"
+	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/trie"
 )
@@ -199,6 +200,25 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(l)
+				return peak, retained
+			},
+		},
+		{
+			name: "prioritymap",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				p := prioritymap.New[*sessionPayload, int]()
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					p.Set(v, i)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					_, _, _ = p.Pop()
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(p)
 				return peak, retained
 			},
 		},
