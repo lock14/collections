@@ -7,7 +7,7 @@ This guide defines the architecture principles, package layout, local developmen
 
 Every package in this repository follows consistent design invariants:
 
-- **Generics and type safety**: Use Go 1.23+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
+- **Generics and type safety**: Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
   Avoid `interface{}` or `any` boxing and runtime type assertions. Sorted collections and heaps provide `New` for
   `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
 - **Interface compliance**: Implement the nine flat collection interfaces in `collections.go` and `fmt.Stringer` where
@@ -20,7 +20,7 @@ Every package in this repository follows consistent design invariants:
   )
   ```
 
-- **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
+- **Standard iteration**: Expose Go 1.24+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
   leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
   and `Backward()`) without `defer` allocations inside iterator closures.
@@ -77,7 +77,7 @@ variant test filenames, and share a single `prop_test.go`. Only `*_test.go` file
 
 Install the prerequisites before running local checks:
 
-- Go 1.23 or later
+- Go 1.24 or later
 - Git
 - Optional linters and benchmark tools: `golangci-lint`, `revive`, `staticcheck`, `govulncheck`, `benchstat`, and
   `benchdiff`

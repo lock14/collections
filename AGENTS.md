@@ -5,13 +5,13 @@ This file defines architecture invariants, package layout, coding standards, and
 
 ## Repository design principles
 
-- **Generics and type safety**: Use Go 1.23+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
+- **Generics and type safety**: Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
   Avoid `interface{}` or `any` boxing and runtime type assertions where type parameters apply. Sorted collections and
   heaps provide `New` for `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
 - **Interface compliance**: Implement the nine flat interfaces in `collections.go` (`Set`, `SequencedSet`, `SortedSet`,
   `Map`, `SequencedMap`, `SortedMap`, `List`, `Deque`, `Queue`) and `fmt.Stringer` where applicable. Declare
   compile-time assertions on every struct (`var _ Interface = (*Type)(nil)`).
-- **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
+- **Standard iteration**: Expose Go 1.24+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
   leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
   and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`SetAll`, never inside `iter`
@@ -39,7 +39,7 @@ String formatting (`fmt.Stringer`), zero-value, and panic contracts must match i
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` with edges and isolated vertices |
 | Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error when out of bounds (`0..size` for `Insert`, `0..size-1` otherwise) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
-| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; comparator-backed types safe to read and panic clearly on mutation |
+| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`) read empty and panic on mutation |
 | Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
@@ -77,6 +77,7 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h` | `*Heap[T]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
+| `f` | `*Filter[T]` |
 
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (such as `max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names like `maxElements`, `capacity`, `cmpFunc`, or `limit`.

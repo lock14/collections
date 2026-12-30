@@ -1,0 +1,203 @@
+package bloom
+
+import (
+	"fmt"
+	"math"
+	"slices"
+	"testing"
+)
+
+func assertPanicsWithValue(t *testing.T, want string, fn func()) {
+	t.Helper()
+	defer func() {
+		r := recover()
+		if r == nil {
+			t.Fatalf("expected panic %q, got none", want)
+		}
+		if r != want {
+			t.Fatalf("expected panic %q, got %v", want, r)
+		}
+	}()
+	fn()
+}
+
+func TestConstructors(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		wantPanic string
+		run       func(*testing.T)
+	}{
+		{
+			name:      "new_zero_items",
+			wantPanic: "bloom: expectedItems must be positive",
+			run:       func(_ *testing.T) { New[int](0, 0.01) },
+		},
+		{
+			name:      "new_negative_items",
+			wantPanic: "bloom: expectedItems must be positive",
+			run:       func(_ *testing.T) { New[int](-5, 0.01) },
+		},
+		{
+			name:      "new_zero_fpr",
+			wantPanic: "bloom: falsePositiveRate must be in (0, 1)",
+			run:       func(_ *testing.T) { New[int](100, 0) },
+		},
+		{
+			name:      "new_one_fpr",
+			wantPanic: "bloom: falsePositiveRate must be in (0, 1)",
+			run:       func(_ *testing.T) { New[int](100, 1) },
+		},
+		{
+			name:      "new_nan_fpr",
+			wantPanic: "bloom: falsePositiveRate must be in (0, 1)",
+			run:       func(_ *testing.T) { New[int](100, math.NaN()) },
+		},
+		{
+			name:      "new_overflow_bit_count",
+			wantPanic: "bloom: required bit count overflows int",
+			run:       func(_ *testing.T) { New[int](math.MaxInt, 0.0001) },
+		},
+		{
+			name:      "new_with_params_zero_bits",
+			wantPanic: "bloom: numBits must be positive",
+			run:       func(_ *testing.T) { NewWithParams[int](0, 3) },
+		},
+		{
+			name:      "new_with_params_zero_hashes",
+			wantPanic: "bloom: numHashes must be positive",
+			run:       func(_ *testing.T) { NewWithParams[int](64, 0) },
+		},
+		{
+			name: "new_clamps_hash_count_to_at_least_one",
+			run: func(t *testing.T) {
+				f := New[int](10, 0.9)
+				if f.HashCount() != 1 || f.BitLen() <= 0 {
+					t.Fatalf("got bits=%d hashes=%d, want hashes=1 and bits>0", f.BitLen(), f.HashCount())
+				}
+			},
+		},
+		{
+			name: "new_standard_params",
+			run: func(t *testing.T) {
+				f := New[string](1000, 0.01)
+				if f.BitLen() < 9000 || f.HashCount() != 7 {
+					t.Fatalf("unexpected params: bits=%d hashes=%d", f.BitLen(), f.HashCount())
+				}
+			},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.wantPanic != "" {
+				assertPanicsWithValue(t, tc.wantPanic, func() { tc.run(t) })
+				return
+			}
+			tc.run(t)
+		})
+	}
+}
+
+func TestFilter_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var f Filter[string]
+	if f.Has("a") {
+		t.Fatalf("expected Has false on zero value")
+	}
+	if f.BitLen() != 0 || f.HashCount() != 0 || f.SetBits() != 0 || f.EstimatedCount() != 0 {
+		t.Fatalf("expected zero metrics on zero-value Filter")
+	}
+	if f.EstimatedFalsePositiveRate() != 0 {
+		t.Fatalf("expected 0 FPR on zero-value Filter")
+	}
+	if got := f.String(); got != "bloom[bits=0 hashes=0]" {
+		t.Fatalf("String() = %q, want bloom[bits=0 hashes=0]", got)
+	}
+	f.Clear()
+	f.AddAll(slices.Values([]string(nil)))
+	c := f.Clone()
+	if !f.Compatible(c) {
+		t.Fatalf("expected zero-value clone to be compatible")
+	}
+	assertPanicsWithValue(t, "bloom: filter is uninitialized; construct with New or NewWithParams", func() {
+		f.Add("x")
+	})
+	assertPanicsWithValue(t, "bloom: filter is uninitialized; construct with New or NewWithParams", func() {
+		f.AddAll(slices.Values([]string{"x"}))
+	})
+}
+
+func TestFilter_OperationsAndCloneUnion(t *testing.T) {
+	t.Parallel()
+
+	type item struct {
+		id  int
+		tag string
+	}
+
+	f := New[item](200, 0.01)
+	if f.SetBits() != 0 || f.EstimatedCount() != 0 || f.EstimatedFalsePositiveRate() != 0 {
+		t.Fatalf("expected empty filter stats")
+	}
+
+	batch := make([]item, 100)
+	for i := range batch {
+		batch[i] = item{id: i, tag: fmt.Sprintf("t%d", i)}
+	}
+	f.AddAll(slices.Values(batch))
+
+	for _, it := range batch {
+		if !f.Has(it) {
+			t.Fatalf("false negative for %+v", it)
+		}
+	}
+	if f.SetBits() == 0 || f.EstimatedCount() == 0 || f.EstimatedFalsePositiveRate() <= 0 {
+		t.Fatalf("expected non-zero stats after inserts")
+	}
+
+	// Clone and Union.
+	a := New[string](100, 0.01)
+	b := a.Clone()
+	a.Add("alpha")
+	b.Add("beta")
+	if !a.Compatible(b) || a.Compatible(nil) {
+		t.Fatalf("unexpected Compatible result")
+	}
+	if a.Compatible(New[string](100, 0.01)) {
+		t.Fatalf("expected distinct seeds to be incompatible")
+	}
+	a.Union(b)
+	if !a.Has("alpha") || !a.Has("beta") {
+		t.Fatalf("expected Union to contain both items")
+	}
+	if b.Has("alpha") {
+		t.Fatalf("expected source filter b to stay isolated")
+	}
+
+	assertPanicsWithValue(t, "bloom: cannot union incompatible filters; derive compatible filters with Clone", func() {
+		a.Union(New[string](100, 0.01))
+	})
+
+	// Clear resets bits and stats.
+	a.Clear()
+	if a.SetBits() != 0 || a.Has("alpha") || a.Has("beta") {
+		t.Fatalf("expected cleared filter")
+	}
+
+	// Saturated filter returns BitLen as EstimatedCount.
+	sat := NewWithParams[int](4, 2)
+	for i := range 20 {
+		sat.Add(i)
+	}
+	if sat.SetBits() != 4 || sat.EstimatedCount() != 4 {
+		t.Fatalf("saturated stats: set=%d est=%d, want 4, 4", sat.SetBits(), sat.EstimatedCount())
+	}
+	if got := sat.String(); got != "bloom[bits=4 hashes=2]" {
+		t.Fatalf("String() = %q, want bloom[bits=4 hashes=2]", got)
+	}
+}

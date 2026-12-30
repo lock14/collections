@@ -1,17 +1,17 @@
 ---
 name: go-collections
 description: >-
-  Choose and use github.com/lock14/collections generic Go 1.23+ data structures including priority queues, binary
+  Choose and use github.com/lock14/collections generic Go 1.24+ data structures including priority queues, binary
   heaps, bounded LRU caches, insertion-ordered maps and sets, B-tree sorted maps and sets with range or proximity
-  queries, dense integer bitsets, compressed radix prefix tries, ring-buffer deques, doubly linked lists, and
-  compile-time typed undirected or directed graphs. Use when a Go project needs these specialized data structures or
+  queries, dense integer bitsets, Bloom filters, compressed radix prefix tries, ring-buffer deques, doubly linked lists,
+  and compile-time typed undirected or directed graphs. Use when a Go project needs these specialized data structures or
   references github.com/lock14/collections. Do not add this dependency when built-in Go slices or maps suffice.
 license: Apache-2.0
 ---
 
 # Go collections skill
 
-Use `github.com/lock14/collections` for Go 1.23+ data structures with zero external runtime dependencies,
+Use `github.com/lock14/collections` for Go 1.24+ data structures with zero external runtime dependencies,
 zero-allocation read paths, and standard `iter.Seq` and `iter.Seq2` iterators. Keep ordinary slice and map code on
 Go's built-in `[]T` and `map[K]V` unless you need specialized semantics or shared `collections` interfaces.
 
@@ -35,6 +35,7 @@ go doc github.com/lock14/collections/<pkg>
 | Sorted map with range or proximity queries | `treemap` | `New`, `NewFunc` |
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
 | Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
+| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams` |
 | Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
 | FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
 | Doubly linked list and deque | `linkedlist` | `New` |
@@ -56,9 +57,9 @@ go doc github.com/lock14/collections/<pkg>
 - **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`,
   `PeekBack`, `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of
   panicking. `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
-- **Zero-value safety**: Non-comparator types work immediately at their zero value. Comparator-backed types
-  (`treemap.TreeMap`, `treeset.TreeSet`, and `heap.Heap`) treat zero-value reads as empty and panic on mutation unless
-  constructed with `New`, `NewMax`, or `NewFunc`.
+- **Zero-value safety**: Non-comparator types work immediately at their zero value. Types requiring constructor
+  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, and `bloom.Filter`) treat zero-value reads as empty
+  and panic on mutation unless constructed first.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**: `graph` and `labeledgraph` encode directedness in separate `Undirected` and `Directed` concrete
@@ -69,7 +70,7 @@ go doc github.com/lock14/collections/<pkg>
 
 ## Common patterns
 
-Use these minimal Go 1.23+ idioms as starting templates:
+Use these minimal Go 1.24+ idioms as starting templates:
 
 ```go
 // Bounded LRU cache (zero-allocation hit path).

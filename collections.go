@@ -1,4 +1,4 @@
-// Package collections defines nine generic collection interfaces for Go 1.23
+// Package collections defines nine generic collection interfaces for Go 1.24
 // and later.
 //
 // Interfaces are intentionally flat with no read-only and mutable split:
@@ -8,9 +8,9 @@
 //   - Sequences: [List], [Deque], [Queue]
 //
 // Concrete implementations live in dedicated subpackages under
-// github.com/lock14/collections (arraydeque, arraylist, bitset, comparator,
-// graph, hashmap, hashset, heap, labeledgraph, linkedhashmap, linkedhashset,
-// linkedlist, treemap, treeset, and trie).
+// github.com/lock14/collections (arraydeque, arraylist, bitset, bloom,
+// comparator, graph, hashmap, hashset, heap, labeledgraph, linkedhashmap,
+// linkedhashset, linkedlist, treemap, treeset, and trie).
 //
 // # Shared contracts
 //
