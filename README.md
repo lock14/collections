@@ -85,6 +85,7 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | :--- | :--- | :--- | :--- |
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
 | [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List | `ArrayList[T]` | Slice-backed dynamic list implementing `collections.List[T]` (`New` and `Wrap`) |
+| [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map implementing `collections.Map[K, V]` (`New`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
 | [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]` | Generic Bloom filter using `maphash.Comparable` with zero-allocation `Add` and `Has` (`New` and `NewWithParams`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
@@ -98,6 +99,7 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |
 | [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `collections.List[T]` and `collections.Deque[T]` (`New`) |
 | [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap supporting reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
+| [`ringbuffer`](https://pkg.go.dev/github.com/lock14/collections/ringbuffer) | Circular buffer | `RingBuffer[T]` | Fixed-capacity overwriting ring buffer (`New`) |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map implementing `collections.SortedMap[K, V]` (`New` and `NewFunc`) |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set implementing `collections.SortedSet[T]` (`New` and `NewFunc`) |
 | [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` |

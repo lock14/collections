@@ -90,6 +90,7 @@ Domain subpackages define specialized interfaces and types:
 - `arraydeque`: Ring-buffer `ArrayDeque[T]` implementing `collections.Deque[T]` (`New`, `Option`, `WithCapacity`,
   `DefaultCapacity`).
 - `arraylist`: Slice-backed `ArrayList[T]` implementing `collections.List[T]` (`New`, `Wrap`, `Option`, `WithCapacity`).
+- `bimap`: Bidirectional 1-to-1 `BiMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Option`, `WithCapacity`).
 - `bitset`: Dense 64-bit word-aligned `BitSet` implementing `collections.SortedSet[int]` (`New`, `FromBytes`, `Option`,
   `WithCapacity`, `DefaultCapacity`).
 - `bloom`: Generic probabilistic `Filter[T]` using `maphash.Comparable` (`New`, `NewWithParams`).
@@ -109,6 +110,7 @@ Domain subpackages define specialized interfaces and types:
   `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedlist`: Doubly linked `LinkedList[T]` implementing `collections.List[T]` and `collections.Deque[T]` (`New`).
 - `prioritymap`: Indexed binary heap `PriorityMap[K, P]` (`New`, `NewMax`, `NewFunc`, `Option`, `WithCapacity`).
+- `ringbuffer`: Fixed-capacity overwriting `RingBuffer[T]` (`New`).
 - `treemap`: B-tree `TreeMap[K, V]` implementing `collections.SortedMap[K, V]` (`New`, `NewFunc`, `Option`,
   `WithDegree`, `DefaultDegree`).
 - `treeset`: B-tree `TreeSet[T]` implementing `collections.SortedSet[T]` (`New`, `NewFunc`, `Option`, `WithDegree`,
