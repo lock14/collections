@@ -21,7 +21,10 @@ var (
 	_ fmt.Stringer                  = (*SliceSet[int])(nil)
 )
 
-const sliceSmallLimit = 8
+const (
+	sliceSmallLimit   = 8
+	sliceRecurseLimit = 64
+)
 
 type sliceEdge[E comparable, V any] struct {
 	elem  E
@@ -811,16 +814,41 @@ func (m *SliceMap[E, V]) iterate(start *sliceNode[E, V], prefix, extra []E, yiel
 }
 
 func (m *SliceMap[E, V]) iterateValues(start *sliceNode[E, V], yield func(V) bool) {
+	iterateSliceValues(start, 0, yield)
+}
+
+func iterateSliceValues[E comparable, V any](node *sliceNode[E, V], depth int, yield func(V) bool) bool {
+	if depth >= sliceRecurseLimit {
+		return iterateSliceValuesIterative(node, yield)
+	}
+	if node.hasValue && !yield(node.value) {
+		return false
+	}
+	if node.edgeMap != nil {
+		for _, child := range node.edgeMap {
+			if !iterateSliceValues(child, depth+1, yield) {
+				return false
+			}
+		}
+		return true
+	}
+	for _, e := range node.edges {
+		if !iterateSliceValues(e.child, depth+1, yield) {
+			return false
+		}
+	}
+	return true
+}
+
+func iterateSliceValuesIterative[E comparable, V any](start *sliceNode[E, V], yield func(V) bool) bool {
 	var stackBuf [64]*sliceNode[E, V]
 	stack := append(stackBuf[:0], start)
 
 	for len(stack) > 0 {
 		node := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if node.hasValue {
-			if !yield(node.value) {
-				return
-			}
+		if node.hasValue && !yield(node.value) {
+			return false
 		}
 		if node.edgeMap != nil {
 			for _, child := range node.edgeMap {
@@ -832,4 +860,5 @@ func (m *SliceMap[E, V]) iterateValues(start *sliceNode[E, V], yield func(V) boo
 			}
 		}
 	}
+	return true
 }

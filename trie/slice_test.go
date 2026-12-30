@@ -641,6 +641,63 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("expected edgeMap soleChild compression, size=%d", sm3.Size())
 	}
 
+	// Exercise SliceMap Values() across recursive edgeMap/edges and deep
+	// iterative fallback (depth >= sliceRecurseLimit).
+	deep := NewSliceMap[int, int]()
+	chain := make([]int, 70)
+	for i := range chain {
+		chain[i] = i
+		deep.Put(chain[:i+1], i)
+	}
+	branchBase := slices.Clone(chain[:68])
+	for i := 0; i < 10; i++ {
+		deep.Put(append(slices.Clone(branchBase), 100+i), 100+i)
+	}
+	gotDeep := 0
+	for range deep.Values() {
+		gotDeep++
+	}
+	if gotDeep != 80 {
+		t.Fatalf("deep Values() count = %d, want 80", gotDeep)
+	}
+	gotBreak := 0
+	for range deep.Values() {
+		gotBreak++
+		if gotBreak == 66 {
+			break
+		}
+	}
+	if gotBreak != 66 {
+		t.Fatalf("deep Values() early break = %d, want 66", gotBreak)
+	}
+	gotEMBreak := 0
+	for range em.Values() {
+		gotEMBreak++
+		break
+	}
+	if gotEMBreak != 1 {
+		t.Fatalf("em Values() early break = %d, want 1", gotEMBreak)
+	}
+	emDeep := NewSliceMap[int, int]()
+	for i := 0; i < 10; i++ {
+		emDeep.Put([]int{i}, i)
+	}
+	gotEMRootAll := 0
+	for range emDeep.Values() {
+		gotEMRootAll++
+	}
+	if gotEMRootAll != 10 {
+		t.Fatalf("emDeep Values() count = %d, want 10", gotEMRootAll)
+	}
+	gotEMRootBreak := 0
+	for range emDeep.Values() {
+		gotEMRootBreak++
+		break
+	}
+	if gotEMRootBreak != 1 {
+		t.Fatalf("emDeep Values() early break = %d, want 1", gotEMRootBreak)
+	}
+
 	// Transformed self-AddAll and panic recovery on SliceSet.
 	s := NewSliceSet[byte]()
 	s.AddAll(slices.Values([][]byte{{'a'}, {'b'}}))
