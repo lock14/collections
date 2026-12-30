@@ -184,6 +184,14 @@ func TestFilter_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "Has_string_hit", func() { sinkBool = fs.Has("present") })
 	proptest.AssertZeroAllocs(t, "Has_string_miss", func() { sinkBool = fs.Has("absent") })
 	proptest.AssertZeroAllocs(t, "Clear", func() { fi.Clear() })
+
+	bf := NewBytes(1000, 0.01)
+	key := []byte("alpha-key")
+	bf.Add(key)
+	proptest.AssertZeroAllocs(t, "Bytes_Add", func() { bf.Add(key) })
+	proptest.AssertZeroAllocs(t, "Bytes_AddString", func() { bf.AddString("alpha-key") })
+	proptest.AssertZeroAllocs(t, "Bytes_Has", func() { sinkBool = bf.Has(key) })
+	proptest.AssertZeroAllocs(t, "Bytes_HasString", func() { sinkBool = bf.HasString("alpha-key") })
 	_ = sinkBool
 }
 

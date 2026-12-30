@@ -143,3 +143,32 @@ func BenchmarkFilter_EstimatedCount(b *testing.B) {
 		sinkInt = f.EstimatedCount()
 	}
 }
+
+func BenchmarkBytesFilter_Add(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	key := []byte("artifact/sha256:0123456789abcdef")
+	b.ReportAllocs()
+	for b.Loop() {
+		f.Add(key)
+	}
+}
+
+func BenchmarkBytesFilter_Has(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	key := []byte("artifact/sha256:0123456789abcdef")
+	f.Add(key)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = f.Has(key)
+	}
+}
+
+func BenchmarkBytesFilter_HasString(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	const key = "artifact/sha256:0123456789abcdef"
+	f.AddString(key)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = f.HasString(key)
+	}
+}

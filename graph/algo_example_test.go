@@ -1,0 +1,80 @@
+package graph_test
+
+import (
+	"fmt"
+	"slices"
+
+	"github.com/lock14/collections/graph"
+)
+
+func ExampleDirected_TopologicalSort() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("parse", "typecheck")
+	g.AddEdge("typecheck", "compile")
+	order, ok := g.TopologicalSort()
+	fmt.Println(ok, order)
+	// Output:
+	// true [parse typecheck compile]
+}
+
+func ExampleDirected_FindCycle() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "a")
+	cycle, ok := g.FindCycle()
+	fmt.Println(ok, len(cycle) == 3, cycle[0] == cycle[2])
+	// Output:
+	// true true true
+}
+
+func ExampleDirected_ShortestPath() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "c")
+	path, ok := g.ShortestPath("a", "c")
+	fmt.Println(ok, path)
+	// Output:
+	// true [a b c]
+}
+
+func ExampleDirected_Reachable() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "c")
+	r := g.Reachable("a")
+	slices.Sort(r)
+	fmt.Println(r)
+	// Output:
+	// [a b c]
+}
+
+func ExampleDirected_Ancestors() {
+	g := graph.NewDirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "c")
+	anc := g.Ancestors("c")
+	slices.Sort(anc)
+	fmt.Println(anc)
+	// Output:
+	// [a b c]
+}
+
+func ExampleUndirected_ConnectedComponents() {
+	g := graph.NewUndirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("c", "d")
+	fmt.Println(len(g.ConnectedComponents()))
+	// Output:
+	// 2
+}
+
+func ExampleUndirected_ShortestPath() {
+	g := graph.NewUndirected[string]()
+	g.AddEdge("a", "b")
+	g.AddEdge("b", "c")
+	g.AddEdge("a", "c")
+	path, ok := g.ShortestPath("a", "c")
+	fmt.Println(ok, path)
+	// Output:
+	// true [a c]
+}

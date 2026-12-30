@@ -172,3 +172,16 @@ func ExampleFilter_String() {
 	// Output:
 	// bloom[bits=64 hashes=3]
 }
+
+func ExampleNewBytes() {
+	f := bloom.NewBytes(1000, 0.01)
+	f.AddString("item-1")
+	raw := f.ToBytes()
+	loaded, err := bloom.FromBytes(raw)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(loaded.Has([]byte("item-1")), loaded.HasString("item-2"))
+	// Output:
+	// true false
+}
