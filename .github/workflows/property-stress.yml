@@ -41,7 +41,7 @@ jobs:
       SHRINKTIME_INPUT: ${{ inputs.shrinktime || '2m' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Validate inputs and discover packages
         id: discover
@@ -79,10 +79,10 @@ jobs:
       SHRINKTIME_INPUT: ${{ inputs.shrinktime || '2m' }}
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: 'stable'
 
@@ -137,7 +137,7 @@ jobs:
 
       - name: Upload failure excerpt
         if: failure() && steps.rapid.outputs.safe_pkg != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rapid-failure-excerpt-${{ steps.rapid.outputs.safe_pkg }}-${{ github.run_id }}
           path: ${{ runner.temp }}/excerpt/${{ steps.rapid.outputs.safe_pkg }}.md
@@ -146,7 +146,7 @@ jobs:
 
       - name: Upload shrunk rapid failure corpus
         if: failure() && steps.rapid.outputs.safe_pkg != ''
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rapid-failure-corpus-${{ steps.rapid.outputs.safe_pkg }}-${{ github.run_id }}
           path: ${{ matrix.pkg }}/testdata/rapid/**
@@ -159,10 +159,10 @@ jobs:
     timeout-minutes: 25
     steps:
       - name: Checkout code
-        uses: actions/checkout@v7
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
 
       - name: Set up Go
-        uses: actions/setup-go@v7
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with:
           go-version: 'stable'
 
@@ -208,7 +208,7 @@ jobs:
 
       - name: Upload empirical failure excerpt
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rapid-failure-excerpt-empirical-complexity-${{ github.run_id }}
           path: ${{ runner.temp }}/excerpt/empirical-complexity.md
@@ -240,7 +240,7 @@ jobs:
     steps:
       - name: Download failure excerpts
         continue-on-error: true
-        uses: actions/download-artifact@v8
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
           pattern: rapid-failure-excerpt-*-${{ github.run_id }}
           path: ${{ runner.temp }}/excerpts
