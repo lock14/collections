@@ -24,8 +24,25 @@ type sliceCol[T any] struct {
 }
 
 func (c sliceCol[T]) All() iter.Seq[T] { return slices.Values(c.items) }
-func (c sliceCol[T]) Size() int        { return len(c.items) }
-func (c sliceCol[T]) Empty() bool      { return len(c.items) == 0 }
+func (c sliceCol[T]) Len() int         { return len(c.items) }
+func (c sliceCol[T]) Clear()           {}
+func (c sliceCol[T]) Add(T)            {}
+func (c sliceCol[T]) Delete(T)         {}
+func (c sliceCol[T]) Has(v T) bool {
+	if s, ok := any(v).([]int); ok {
+		for _, x := range c.items {
+			if sx, ok2 := any(x).([]int); ok2 && slices.Equal(s, sx) {
+				return true
+			}
+		}
+		return false
+	}
+	return false
+}
+func (c sliceCol[T]) AddAll(iter.Seq[T])             {}
+func (c sliceCol[T]) HasAll(collections.Set[T]) bool { return false }
+func (c sliceCol[T]) DeleteAll(collections.Set[T])   {}
+func (c sliceCol[T]) RetainAll(collections.Set[T])   {}
 
 // genUTF8Key generates compact strings mixing ASCII, null bytes, and 2-, 3-,
 // and 4-byte UTF-8 runes (without spaces so String() token checks apply).
@@ -133,24 +150,24 @@ func TestTrie_Properties(t *testing.T) {
 func checkTrieStringProperties(t *testing.T) {
 	t.Helper()
 	t.Run("StringMap_Contract", func(t *testing.T) {
-		proptest.MutableMap(t, proptest.MapSpec[string, int]{
-			New:         func() collections.MutableMap[string, int] { return NewMap[int]() },
+		proptest.Map(t, proptest.MapSpec[string, int]{
+			New:         func() collections.Map[string, int] { return NewMap[int]() },
 			Key:         genUTF8Key(),
 			Value:       rapid.IntRange(-50, 50),
 			OrderedIter: true,
-			CheckInternal: func(t *rapid.T, m collections.MutableMap[string, int]) {
+			CheckInternal: func(t *rapid.T, m collections.Map[string, int]) {
 				assertStringMapInvariants(t, m.(*StringMap[int]))
 			},
 		})
 	})
 
 	t.Run("StringSet_Contract", func(t *testing.T) {
-		proptest.MutableSet(t, proptest.SetSpec[string]{
-			New:         func() collections.MutableSet[string] { return NewSet() },
+		proptest.Set(t, proptest.SetSpec[string]{
+			New:         func() collections.Set[string] { return NewSet() },
 			Elem:        genUTF8Key(),
 			OrderedIter: true,
-			CheckInternal: func(t *rapid.T, s collections.MutableSet[string]) {
-				assertStringMapInvariants(t, s.(*StringSet).m)
+			CheckInternal: func(t *rapid.T, s collections.Set[string]) {
+				assertStringMapInvariants(t, &s.(*StringSet).m)
 			},
 		})
 	})
@@ -200,17 +217,17 @@ func checkTrieStringProperties(t *testing.T) {
 			"Put": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				m.Put(k, v)
+				m.Set(k, v)
 				model[k] = v
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				m.Remove(k)
+				m.Delete(k)
 				delete(model, k)
 			},
 			"RemovePrefix": func(t *rapid.T) {
 				p := keyGen.Draw(t, "p")
-				m.RemovePrefix(p)
+				m.DeletePrefix(p)
 				for k := range model {
 					if strings.HasPrefix(k, p) {
 						delete(model, k)
@@ -279,7 +296,7 @@ func checkTrieStringProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertStringMapInvariants(t, s.m)
+				assertStringMapInvariants(t, &s.m)
 				want := make([]string, 0, len(model))
 				for k := range model {
 					want = append(want, k)
@@ -293,9 +310,8 @@ func checkTrieStringProperties(t *testing.T) {
 				s.Add(k)
 				model[k] = struct{}{}
 			},
-			"Remove_smallest": func(t *rapid.T) {
+			"Delete_smallest": func(t *rapid.T) {
 				if len(model) == 0 {
-					proptest.Panics(t, "Remove on empty", func() { s.Remove() })
 					return
 				}
 				want := make([]string, 0, len(model))
@@ -303,9 +319,9 @@ func checkTrieStringProperties(t *testing.T) {
 					want = append(want, k)
 				}
 				slices.Sort(want)
-				got := s.Remove()
-				proptest.Equal(t, "Remove yields smallest", got, want[0])
-				delete(model, got)
+				target := want[0]
+				s.Delete(target)
+				delete(model, target)
 			},
 			"PrefixQueries_and_EarlyBreak": func(t *rapid.T) {
 				p := keyGen.Draw(t, "p")
@@ -354,8 +370,8 @@ func checkTrieSliceMapProperties(t *testing.T) {
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				assertSliceMapInvariants(t, m)
-				proptest.Equal(t, "Size", m.Size(), len(model))
-				proptest.Equal(t, "Empty", m.Empty(), len(model) == 0)
+				proptest.Equal(t, "Size", m.Len(), len(model))
+				proptest.Equal(t, "Empty", m.Len() == 0, len(model) == 0)
 				proptest.Equal(t, "HasPrefix(nil)", m.HasPrefix(nil), len(model) > 0)
 				proptest.Equal(t, "HasPrefix([])", m.HasPrefix([]int{}), len(model) > 0)
 
@@ -391,7 +407,7 @@ func checkTrieSliceMapProperties(t *testing.T) {
 				v := rapid.Int().Draw(t, "v")
 				p := &v
 				saved := slices.Clone(k)
-				m.Put(k, p)
+				m.Set(k, p)
 				if len(k) > 0 {
 					k[0] = 999
 				}
@@ -400,7 +416,7 @@ func checkTrieSliceMapProperties(t *testing.T) {
 			"Nil_and_empty_slice_equivalent": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
 				p := &v
-				m.Put(nil, p)
+				m.Set(nil, p)
 				model[""] = entry{key: []int{}, val: p}
 				got, ok := m.Get([]int{})
 				proptest.True(t, "Get([]) finds nil-inserted key", ok)
@@ -408,12 +424,12 @@ func checkTrieSliceMapProperties(t *testing.T) {
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				m.Remove(k)
+				m.Delete(k)
 				delete(model, encodeSliceKey(k))
 			},
 			"RemovePrefix": func(t *rapid.T) {
 				p := keyGen.Draw(t, "p")
-				m.RemovePrefix(p)
+				m.DeletePrefix(p)
 				for ek, e := range model {
 					if hasSlicePrefix(e.key, p) {
 						delete(model, ek)
@@ -508,10 +524,10 @@ func checkTrieSliceSetProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertSliceMapInvariants(t, s.m)
-				proptest.Equal(t, "Size", s.Size(), len(model))
-				proptest.Equal(t, "Empty", s.Empty(), len(model) == 0)
-				proptest.True(t, "ContainsAll(self)", s.ContainsAll(s))
+				assertSliceMapInvariants(t, &s.m)
+				proptest.Equal(t, "Size", s.Len(), len(model))
+				proptest.Equal(t, "Empty", s.Len() == 0, len(model) == 0)
+				proptest.True(t, "ContainsAll(self)", s.HasAll(s))
 				str := s.String()
 				if len(model) == 0 {
 					proptest.Equal(t, "empty String", str, "[]")
@@ -534,7 +550,7 @@ func checkTrieSliceSetProperties(t *testing.T) {
 			},
 			"RemoveElement": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				s.RemoveElement(k)
+				s.Delete(k)
 				delete(model, encodeSliceKey(k))
 			},
 			"RemoveAll": func(t *rapid.T) {
@@ -542,9 +558,9 @@ func checkTrieSliceSetProperties(t *testing.T) {
 				if rapid.Bool().Draw(t, "useSet") {
 					other := NewSliceSet[int]()
 					other.AddAll(slices.Values(ks))
-					s.RemoveAll(other)
+					s.DeleteAll(other)
 				} else {
-					s.RemoveAll(sliceCol[[]int]{items: ks})
+					s.DeleteAll(sliceCol[[]int]{items: ks})
 				}
 				for _, k := range ks {
 					delete(model, encodeSliceKey(k))
@@ -599,7 +615,7 @@ func checkTrieSliceSetProperties(t *testing.T) {
 				_ = proptest.CollectSeqPrefix(s.PrefixesOf(q), 1)
 			},
 			"SelfRemoveAll": func(_ *rapid.T) {
-				s.RemoveAll(s)
+				s.DeleteAll(s)
 				clear(model)
 			},
 		})
@@ -611,18 +627,18 @@ func checkTrieIsomorphisms(t *testing.T) {
 	proptest.Check(t, "Isomorphism/Four_way_Set_equivalence_including_UTF8_ordering", func(t *rapid.T) {
 		hs := hashset.New[string]()
 		lhs := linkedhashset.New[string]()
-		ts := treeset.NewOrdered[string](treeset.WithDegree[string](2))
+		ts := treeset.New[string](treeset.WithDegree(2))
 		trs := NewSet()
 		keyGen := genUTF8Key()
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				n := ts.Size()
-				proptest.Equal(t, "hs.Size", hs.Size(), n)
-				proptest.Equal(t, "lhs.Size", lhs.Size(), n)
-				proptest.Equal(t, "trs.Size", trs.Size(), n)
-				proptest.True(t, "hs == trs members", hs.ContainsAll(trs) && trs.ContainsAll(hs))
-				proptest.True(t, "lhs == trs members", lhs.ContainsAll(trs) && trs.ContainsAll(lhs))
+				n := ts.Len()
+				proptest.Equal(t, "hs.Size", hs.Len(), n)
+				proptest.Equal(t, "lhs.Size", lhs.Len(), n)
+				proptest.Equal(t, "trs.Size", trs.Len(), n)
+				proptest.True(t, "hs == trs members", hs.HasAll(trs) && trs.HasAll(hs))
+				proptest.True(t, "lhs == trs members", lhs.HasAll(trs) && trs.HasAll(lhs))
 
 				// TreeSet[string] and trie.Set iterate in UTF-8 byte order.
 				proptest.SliceEqual(t, "TreeSet.All == trie.Set.All", proptest.CollectSeq(ts.All()), proptest.CollectSeq(trs.All()))
@@ -644,20 +660,20 @@ func checkTrieIsomorphisms(t *testing.T) {
 			},
 			"RemoveElement": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				hs.RemoveElement(k)
-				lhs.RemoveElement(k)
-				ts.RemoveElement(k)
-				trs.RemoveElement(k)
+				hs.Delete(k)
+				lhs.Delete(k)
+				ts.Delete(k)
+				trs.Delete(k)
 			},
-			"RemoveSmallest_TreeSet_vs_Trie": func(t *rapid.T) {
-				if ts.Empty() {
+			"Delete_smallest_TreeSet_vs_Trie": func(t *rapid.T) {
+				if ts.Len() == 0 {
 					return
 				}
-				gotTS := ts.Remove()
-				gotTR := trs.Remove()
-				proptest.Equal(t, "TreeSet.Remove == trie.Set.Remove", gotTS, gotTR)
-				hs.RemoveElement(gotTS)
-				lhs.RemoveElement(gotTS)
+				gotTS, okTS := ts.PopFirst()
+				proptest.True(t, "TreeSet.PopFirst ok", okTS)
+				trs.Delete(gotTS)
+				hs.Delete(gotTS)
+				lhs.Delete(gotTS)
 			},
 			"Clear": func(_ *rapid.T) {
 				hs.Clear()
@@ -671,17 +687,17 @@ func checkTrieIsomorphisms(t *testing.T) {
 	proptest.Check(t, "Isomorphism/Four_way_Map_equivalence_including_UTF8_ordering", func(t *rapid.T) {
 		hm := hashmap.New[string, int]()
 		lhm := linkedhashmap.New[string, int]()
-		tm := treemap.NewOrdered[string, int](treemap.WithDegree[string](2))
+		tm := treemap.New[string, int](treemap.WithDegree(2))
 		trm := NewMap[int]()
 		keyGen := genUTF8Key()
 		valGen := rapid.IntRange(-50, 50)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				n := tm.Size()
-				proptest.Equal(t, "hm.Size", hm.Size(), n)
-				proptest.Equal(t, "lhm.Size", lhm.Size(), n)
-				proptest.Equal(t, "trm.Size", trm.Size(), n)
+				n := tm.Len()
+				proptest.Equal(t, "hm.Size", hm.Len(), n)
+				proptest.Equal(t, "lhm.Size", lhm.Len(), n)
+				proptest.Equal(t, "trm.Size", trm.Len(), n)
 
 				// Both TreeMap[string, int] and trie.Map use UTF-8 byte order.
 				tmK, tmV := proptest.CollectSeq2(tm.All())
@@ -700,17 +716,17 @@ func checkTrieIsomorphisms(t *testing.T) {
 			"Put": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				hm.Put(k, v)
-				lhm.Put(k, v)
-				tm.Put(k, v)
-				trm.Put(k, v)
+				hm.Set(k, v)
+				lhm.Set(k, v)
+				tm.Set(k, v)
+				trm.Set(k, v)
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				hm.Remove(k)
-				lhm.Remove(k)
-				tm.Remove(k)
-				trm.Remove(k)
+				hm.Delete(k)
+				lhm.Delete(k)
+				tm.Delete(k)
+				trm.Delete(k)
 			},
 			"Clear": func(_ *rapid.T) {
 				hm.Clear()
@@ -748,9 +764,9 @@ func TestTrie_Complexity(t *testing.T) {
 	slm := NewSliceMap[int, int]()
 	for i := range 2_000 {
 		k := fmt.Sprintf("svc/v1/item/%08d", i)
-		sm.Put(k, i)
+		sm.Set(k, i)
 		ss.Add(k)
-		slm.Put([]int{1, i / 64, i % 64}, i)
+		slm.Set([]int{1, i / 64, i % 64}, i)
 	}
 
 	probe := "svc/v1/item/00000500"
@@ -763,19 +779,19 @@ func TestTrie_Complexity(t *testing.T) {
 
 	proptest.AssertZeroAllocs(t, "StringMap_Get_ContainsKey_HasPrefix", func() {
 		sink, sinkBool = sm.Get(probe)
-		sinkBool = sinkBool && sm.ContainsKey(probe) && sm.HasPrefix("svc/v1/")
+		sinkBool = sinkBool && sm.Has(probe) && sm.HasPrefix("svc/v1/")
 	})
 	proptest.AssertZeroAllocs(t, "StringMap_Longest_and_ShortestPrefix", func() {
 		sinkStr, sink, sinkBool = sm.LongestPrefixOf(probeSub)
 		_, _, _ = sm.ShortestPrefixOf(probeSub)
 	})
 	proptest.AssertZeroAllocs(t, "StringSet_Contains_Size_Empty", func() {
-		sinkBool = ss.Contains(probe) && !ss.Empty()
-		sink = ss.Size()
+		sinkBool = ss.Has(probe) && ss.Len() != 0
+		sink = ss.Len()
 	})
 	proptest.AssertZeroAllocs(t, "SliceMap_Get_ContainsKey_HasPrefix", func() {
 		sink, sinkBool = slm.Get(sliceProbe)
-		sinkBool = sinkBool && slm.ContainsKey(sliceProbe) && slm.HasPrefix(slicePrefix)
+		sinkBool = sinkBool && slm.Has(sliceProbe) && slm.HasPrefix(slicePrefix)
 	})
 	proptest.AssertZeroAllocsIter(t, "StringMap_Values_EarlyBreak", func() {
 		for v := range sm.Values() {
@@ -795,10 +811,10 @@ func TestTrie_Complexity(t *testing.T) {
 	small := NewMap[int]()
 	large := NewMap[int]()
 	for i := range 10 {
-		small.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+		small.Set(fmt.Sprintf("svc/v1/item/%08d", i), i)
 	}
 	for i := range 50_000 {
-		large.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+		large.Set(fmt.Sprintf("svc/v1/item/%08d", i), i)
 	}
 	target := "svc/v1/item/00000007"
 	hopsSmall := countStringPathHops(small.root, target)
@@ -821,7 +837,7 @@ func TestTrie_EmpiricalComplexity(t *testing.T) {
 		for i := range n {
 			k := fmt.Sprintf("svc/v1/item/%08d", i)
 			keys[i] = k
-			m.Put(k, i)
+			m.Set(k, i)
 		}
 		return func(iters int) {
 			for i := range iters {
@@ -834,7 +850,7 @@ func TestTrie_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigO(t, "StringMap_HasPrefix_FixedLen", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		m := NewMap[int]()
 		for i := range n {
-			m.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
+			m.Set(fmt.Sprintf("svc/v1/item/%08d", i), i)
 		}
 		return func(iters int) {
 			for range iters {
@@ -848,7 +864,7 @@ func TestTrie_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigO(t, "StringMap_Get_ByKeyLength", proptest.BigON, keyLengths, func(mLen int) func(int) {
 		tr := NewMap[int]()
 		key := strings.Repeat("a", mLen)
-		tr.Put(key, 1)
+		tr.Set(key, 1)
 		return func(iters int) {
 			for range iters {
 				v, _ := tr.Get(key)

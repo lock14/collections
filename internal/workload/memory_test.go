@@ -28,13 +28,13 @@ func TestLinkedHashMap_SpikeAndDrain(t *testing.T) {
 	for i := 0; i < peakCount; i++ {
 		var p sessionPayload
 		p.Data[0] = byte(i)
-		m.Put(i, p)
+		m.Set(i, p)
 	}
 	peakMem := forceGC()
 	peak := heapDelta(peakMem.HeapAlloc, base.HeapAlloc)
 
 	for i := 0; i < peakCount-keepCount; i++ {
-		m.Remove(i)
+		m.Delete(i)
 	}
 	afterMem := forceGC()
 	retained := heapDelta(afterMem.HeapAlloc, base.HeapAlloc)
@@ -75,20 +75,19 @@ func TestLinkedHashMap_BoundedLRU_SteadyState(t *testing.T) {
 	}
 	trace := buildZipfTrace(keyCount, ops, 11)
 
-	m := linkedhashmap.New[string, sessionPayload](
-		linkedhashmap.WithMaxElements(capLimit),
-		linkedhashmap.WithAccessOrder(),
+	m := linkedhashmap.NewLRU[string, sessionPayload](
+		capLimit,
 		linkedhashmap.WithCapacity(capLimit),
 	)
 	for i := 0; i < capLimit; i++ {
-		m.Put(keys[i], sessionPayload{UserID: keys[i], TenantID: "acme"})
+		m.Set(keys[i], sessionPayload{UserID: keys[i], TenantID: "acme"})
 	}
 	warmup := forceGC()
 
 	for _, idx := range trace {
 		k := keys[idx]
 		if _, ok := m.Get(k); !ok {
-			m.Put(k, sessionPayload{UserID: k, TenantID: "acme"})
+			m.Set(k, sessionPayload{UserID: k, TenantID: "acme"})
 		}
 	}
 	after := forceGC()
@@ -97,7 +96,7 @@ func TestLinkedHashMap_BoundedLRU_SteadyState(t *testing.T) {
 	allocs := testing.AllocsPerRun(evictRuns, func() {
 		k := evictKeys[evictIdx]
 		evictIdx++
-		m.Put(k, sessionPayload{UserID: k, TenantID: "acme"})
+		m.Set(k, sessionPayload{UserID: k, TenantID: "acme"})
 	})
 	runtime.KeepAlive(m)
 	runtime.KeepAlive(keys)
@@ -132,11 +131,11 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				for i := 0; i < peakCount; i++ {
 					p := &sessionPayload{}
 					p.Data[0] = byte(i)
-					d.AddBack(p)
+					d.PushBack(p)
 				}
 				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				for i := 0; i < peakCount-keepCount; i++ {
-					_ = d.RemoveFront()
+					_, _ = d.PopFront()
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(d)
@@ -151,11 +150,11 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				for i := 0; i < peakCount; i++ {
 					p := &sessionPayload{}
 					p.Data[0] = byte(i)
-					l.Add(p)
+					l.PushBack(p)
 				}
 				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				for i := 0; i < peakCount-keepCount; i++ {
-					_ = l.Remove()
+					_, _ = l.PopBack()
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(l)
@@ -166,17 +165,17 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 			name: "heap",
 			run: func() (uint64, uint64) {
 				base := forceGC()
-				h := heap.New[*sessionPayload](heap.WithComparator(func(a, b *sessionPayload) int {
+				h := heap.NewFunc[*sessionPayload](func(a, b *sessionPayload) int {
 					return int(a.Data[0]) - int(b.Data[0])
-				}))
+				})
 				for i := 0; i < peakCount; i++ {
 					p := &sessionPayload{}
 					p.Data[0] = byte(i)
-					h.Add(p)
+					h.Push(p)
 				}
 				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				for i := 0; i < peakCount-keepCount; i++ {
-					_ = h.Remove()
+					_, _ = h.Pop()
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(h)
@@ -191,11 +190,11 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				for i := 0; i < peakCount; i++ {
 					p := &sessionPayload{}
 					p.Data[0] = byte(i)
-					l.AddBack(p)
+					l.PushBack(p)
 				}
 				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				for i := 0; i < peakCount-keepCount; i++ {
-					_ = l.RemoveFront()
+					_, _ = l.PopFront()
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(l)
@@ -233,7 +232,7 @@ func TestTrie_URLMemoryFootprint(t *testing.T) {
 
 	m := trie.NewMap[int]()
 	for i, u := range urls {
-		m.Put(u, i)
+		m.Set(u, i)
 	}
 	after := forceGC()
 	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
@@ -257,13 +256,13 @@ func TestTrie_URLMemoryFootprint(t *testing.T) {
 func TestTrie_SliceMapBoundaryOscillation(t *testing.T) {
 	m := trie.NewSliceMap[int, int]()
 	for i := 0; i < 8; i++ {
-		m.Put([]int{i}, i)
+		m.Set([]int{i}, i)
 	}
 	ninth := []int{8}
 
 	allocs := testing.AllocsPerRun(500, func() {
-		m.Put(ninth, 8)
-		m.Remove(ninth)
+		m.Set(ninth, 8)
+		m.Delete(ninth)
 	})
 	runtime.KeepAlive(m)
 
@@ -279,9 +278,9 @@ func TestTreeMap_ManySmallInstances(t *testing.T) {
 	base := forceGC()
 	maps := make([]*treemap.TreeMap[int64, recordPayload], instanceCount)
 	for i := range maps {
-		m := treemap.NewOrdered[int64, recordPayload]()
+		m := treemap.New[int64, recordPayload]()
 		for j := int64(0); j < 3; j++ {
-			m.Put(j, recordPayload{ID: j})
+			m.Set(j, recordPayload{ID: j})
 		}
 		maps[i] = m
 	}
@@ -315,16 +314,16 @@ func TestTreeMap_GCScanCost(t *testing.T) {
 	}
 
 	measureVariant("default_degree", func() any {
-		m := treemap.NewOrdered[int, int]()
+		m := treemap.New[int, int]()
 		for i := 0; i < elemCount; i++ {
-			m.Put(i, i)
+			m.Set(i, i)
 		}
 		return m
 	})
 	measureVariant("degree_16", func() any {
-		m := treemap.NewOrdered[int, int](treemap.WithDegree[int](16))
+		m := treemap.New[int, int](treemap.WithDegree(16))
 		for i := 0; i < elemCount; i++ {
-			m.Put(i, i)
+			m.Set(i, i)
 		}
 		return m
 	})
@@ -391,8 +390,7 @@ func TestLabeledGraph_DAGMemoryFootprint(t *testing.T) {
 	edges := buildPowerLawDAG(numNodes, numEdges, 99)
 	base := forceGC()
 
-	g := labeledgraph.New[int, float64](
-		labeledgraph.WithDirected(),
+	g := labeledgraph.NewDirected[int, float64](
 		labeledgraph.WithCapacity(numNodes),
 	)
 	for i := 0; i < numNodes; i++ {

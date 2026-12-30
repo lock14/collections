@@ -27,34 +27,34 @@ func shuffledKeys(size int) []int {
 	return keys
 }
 
-func BenchmarkTreeMap_Put(b *testing.B) {
+func BenchmarkTreeMap_Set(b *testing.B) {
 	for _, size := range []int{1000, 10000} {
 		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			keys := shuffledKeys(size)
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				m := treemap.NewOrdered[int, int]()
+				m := treemap.New[int, int]()
 				for _, k := range keys {
-					m.Put(k, k)
+					m.Set(k, k)
 				}
 			}
 		})
 	}
 }
 
-func BenchmarkTreeMap_PutRemove(b *testing.B) {
+func BenchmarkTreeMap_SetDelete(b *testing.B) {
 	b.ReportAllocs()
 	keys := shuffledKeys(benchSize)
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for _, k := range keys {
-		m.Put(k, k)
+		m.Set(k, k)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		k := keys[i%benchSize]
-		m.Remove(k)
-		m.Put(k, i)
+		m.Delete(k)
+		m.Set(k, i)
 	}
 }
 
@@ -63,9 +63,9 @@ func BenchmarkTreeMap_Get(b *testing.B) {
 		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			keys := shuffledKeys(size)
-			m := treemap.NewOrdered[int, int]()
+			m := treemap.New[int, int]()
 			for _, k := range keys {
-				m.Put(k, k)
+				m.Set(k, k)
 			}
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
@@ -77,9 +77,9 @@ func BenchmarkTreeMap_Get(b *testing.B) {
 
 func BenchmarkTreeMap_Floor(b *testing.B) {
 	b.ReportAllocs()
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for i := 0; i < benchSize; i++ {
-		m.Put(i*2, i)
+		m.Set(i*2, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -91,9 +91,9 @@ func BenchmarkTreeMap_Floor(b *testing.B) {
 
 func BenchmarkTreeMap_Higher(b *testing.B) {
 	b.ReportAllocs()
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for i := 0; i < benchSize; i++ {
-		m.Put(i*2, i)
+		m.Set(i*2, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -105,22 +105,23 @@ func BenchmarkTreeMap_Higher(b *testing.B) {
 
 func BenchmarkTreeMap_First(b *testing.B) {
 	b.ReportAllocs()
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for i := 0; i < benchSize; i++ {
-		m.Put(i, i)
+		m.Set(i, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		k, v := m.First()
+		k, v, ok := m.First()
 		sinkInt = k + v
+		sinkBool = ok
 	}
 }
 
 func BenchmarkTreeMap_All(b *testing.B) {
 	b.ReportAllocs()
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for i := 0; i < benchSize; i++ {
-		m.Put(i, i)
+		m.Set(i, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -135,9 +136,9 @@ func BenchmarkTreeMap_All(b *testing.B) {
 func BenchmarkTreeMap_Between(b *testing.B) {
 	b.ReportAllocs()
 	const total = 10000
-	m := treemap.NewOrdered[int, int]()
+	m := treemap.New[int, int]()
 	for i := 0; i < total; i++ {
-		m.Put(i, i)
+		m.Set(i, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -149,16 +150,16 @@ func BenchmarkTreeMap_Between(b *testing.B) {
 	}
 }
 
-func BenchmarkTreeMap_PutAll(b *testing.B) {
+func BenchmarkTreeMap_SetAll(b *testing.B) {
 	b.ReportAllocs()
-	src := treemap.NewOrdered[int, int]()
+	src := treemap.New[int, int]()
 	for i := 0; i < benchSize; i++ {
-		src.Put(i, i)
+		src.Set(i, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		dst := treemap.NewOrdered[int, int]()
-		dst.PutAll(src.All())
-		sinkInt = dst.Size()
+		dst := treemap.New[int, int]()
+		dst.SetAll(src.All())
+		sinkInt = dst.Len()
 	}
 }

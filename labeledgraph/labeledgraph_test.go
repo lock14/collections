@@ -43,6 +43,21 @@ func collectUndirectedEdges(seq func(func(int, int) bool)) []edgePair {
 	return out
 }
 
+func collectLabeledNeighborEdges(seq func(func(int, string) bool)) []Edge[int, string] {
+	var out []Edge[int, string]
+	seq(func(v int, lbl string) bool {
+		out = append(out, Edge[int, string]{To: v, Label: lbl})
+		return true
+	})
+	slices.SortFunc(out, func(a, b Edge[int, string]) int {
+		if a.To != b.To {
+			return a.To - b.To
+		}
+		return strings.Compare(a.Label, b.Label)
+	})
+	return out
+}
+
 func collectLabeledEdges(seq func(func(Edge[int, string]) bool)) []Edge[int, string] {
 	var out []Edge[int, string]
 	seq(func(e Edge[int, string]) bool {
@@ -158,10 +173,96 @@ func TestNew(t *testing.T) {
 			if g.Directed() != tc.wantDirected {
 				t.Errorf("Directed() = %v, want %v", g.Directed(), tc.wantDirected)
 			}
-			if g.Order() != 0 || g.Size() != 0 {
-				t.Errorf("Order()=%d Size()=%d, want 0, 0", g.Order(), g.Size())
+			if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Errorf("VertexCount()=%d EdgeCount()=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
 			}
 		})
+	}
+}
+
+func TestNewDirected(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		opts      []Option
+		wantPanic string
+	}{
+		{
+			name: "default directed",
+			opts: nil,
+		},
+		{
+			name: "with capacity",
+			opts: []Option{WithCapacity(16)},
+		},
+		{
+			name:      "negative capacity panics",
+			opts:      []Option{WithCapacity(-1)},
+			wantPanic: "labeledgraph: capacity cannot be negative",
+		},
+		{
+			name:      "nil option panics",
+			opts:      []Option{nil},
+			wantPanic: "labeledgraph: option cannot be nil",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.wantPanic != "" {
+				assertPanicsWithValue(t, tc.wantPanic, func() {
+					NewDirected[int, string](tc.opts...)
+				})
+				return
+			}
+			g := NewDirected[int, string](tc.opts...)
+			if !g.Directed() || g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Fatalf("unexpected directed graph: directed=%v v=%d e=%d", g.Directed(), g.VertexCount(), g.EdgeCount())
+			}
+		})
+	}
+}
+
+func TestLabeledGraph_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var g1 LabeledGraph[int, string]
+	if g1.VertexCount() != 0 || g1.EdgeCount() != 0 || g1.Directed() {
+		t.Fatalf("unexpected zero-value state: v=%d e=%d directed=%v", g1.VertexCount(), g1.EdgeCount(), g1.Directed())
+	}
+	if g1.HasVertex(1) || g1.HasEdge(1, 2) {
+		t.Fatalf("expected HasVertex and HasEdge false on zero value")
+	}
+	if _, ok := g1.Label(1, 2); ok {
+		t.Fatalf("expected Label false on zero value")
+	}
+	if _, ok := g1.Degree(1); ok {
+		t.Fatalf("expected Degree false on zero value")
+	}
+	if g1.SetLabel(1, 2, "x") {
+		t.Fatalf("expected SetLabel false on zero value")
+	}
+	g1.DeleteVertex(1)
+	g1.DeleteEdge(1, 2)
+	if got := g1.String(); got != "graph[]" {
+		t.Fatalf("String() = %q, want graph[]", got)
+	}
+	g1.AddVertex(1)
+	if !g1.HasVertex(1) || g1.VertexCount() != 1 {
+		t.Fatalf("AddVertex on zero value failed")
+	}
+	g1.Clear()
+	if g1.VertexCount() != 0 {
+		t.Fatalf("Clear on zero-initialized graph failed")
+	}
+
+	var g2 LabeledGraph[int, string]
+	g2.AddEdge(1, 2, "x")
+	if !g2.HasEdge(1, 2) || !g2.HasEdge(2, 1) || g2.EdgeCount() != 1 {
+		t.Fatalf("AddEdge on zero value failed")
 	}
 }
 
@@ -234,31 +335,31 @@ func TestLabeledGraph_VertexOperations(t *testing.T) {
 			t.Parallel()
 			g := New[int, string](tc.opts...)
 			tc.setup(g)
-			g.RemoveVertex(tc.remove)
+			g.DeleteVertex(tc.remove)
 
-			if g.Order() != tc.wantOrder {
-				t.Errorf("Order() = %d, want %d", g.Order(), tc.wantOrder)
+			if g.VertexCount() != tc.wantOrder {
+				t.Errorf("VertexCount() = %d, want %d", g.VertexCount(), tc.wantOrder)
 			}
-			if g.Size() != tc.wantSize {
-				t.Errorf("Size() = %d, want %d", g.Size(), tc.wantSize)
+			if g.EdgeCount() != tc.wantSize {
+				t.Errorf("EdgeCount() = %d, want %d", g.EdgeCount(), tc.wantSize)
 			}
 			for _, v := range tc.wantPresent {
-				if !g.ContainsVertex(v) {
+				if !g.HasVertex(v) {
 					t.Errorf("expected vertex %d to be present", v)
 				}
 			}
 			for _, v := range tc.wantAbsent {
-				if g.ContainsVertex(v) {
+				if g.HasVertex(v) {
 					t.Errorf("expected vertex %d to be absent", v)
 				}
 			}
 			for _, e := range tc.wantEdgeGone {
-				if g.ContainsEdge(e[0], e[1]) {
+				if g.HasEdge(e[0], e[1]) {
 					t.Errorf("expected edge (%d, %d) to be absent", e[0], e[1])
 				}
 			}
 			for _, e := range tc.wantEdgeKept {
-				if !g.ContainsEdge(e[0], e[1]) {
+				if !g.HasEdge(e[0], e[1]) {
 					t.Errorf("expected edge (%d, %d) to be present", e[0], e[1])
 				}
 			}
@@ -279,50 +380,53 @@ func TestLabeledGraph_EdgeAndLabelOperations(t *testing.T) {
 			check: func(t *testing.T, g *LabeledGraph[int, string]) {
 				g.AddVertex(1)
 				g.AddEdge(1, 2, "initial")
-				if g.Order() != 2 || g.Size() != 1 {
-					t.Fatalf("Order()=%d Size()=%d, want 2, 1", g.Order(), g.Size())
+				if g.VertexCount() != 2 || g.EdgeCount() != 1 {
+					t.Fatalf("VertexCount()=%d EdgeCount()=%d, want 2, 1", g.VertexCount(), g.EdgeCount())
 				}
-				if !g.ContainsEdge(1, 2) || !g.ContainsEdge(2, 1) {
+				if !g.HasEdge(1, 2) || !g.HasEdge(2, 1) {
 					t.Error("expected undirected edge (1, 2) and (2, 1)")
 				}
 
 				// Overwrite existing edge label without incrementing Size.
 				g.AddEdge(2, 1, "overwritten")
-				if g.Size() != 1 {
-					t.Errorf("Size() after overwrite = %d, want 1", g.Size())
+				if g.EdgeCount() != 1 {
+					t.Errorf("EdgeCount() after overwrite = %d, want 1", g.EdgeCount())
 				}
 				if lbl, ok := g.Label(1, 2); !ok || lbl != "overwritten" {
 					t.Errorf("Label(1, 2) = (%q, %v), want (\"overwritten\", true)", lbl, ok)
 				}
 
 				// SetLabel updates both directions in undirected graph.
-				g.SetLabel(1, 2, "updated")
+				if !g.SetLabel(1, 2, "updated") {
+					t.Error("expected SetLabel(1, 2) to return true")
+				}
 				if lblRev, ok := g.Label(2, 1); !ok || lblRev != "updated" {
 					t.Errorf("Label(2, 1) = (%q, %v), want (\"updated\", true)", lblRev, ok)
 				}
 
 				// SetLabel and Label on a missing vertex or missing edge.
-				g.SetLabel(99, 1, "noop")
-				g.SetLabel(1, 99, "noop")
+				if g.SetLabel(99, 1, "noop") || g.SetLabel(1, 99, "noop") {
+					t.Error("expected SetLabel on missing vertex to return false")
+				}
 				if _, ok := g.Label(99, 1); ok {
 					t.Error("expected Label(99, 1) ok=false")
 				}
 				if _, ok := g.Label(1, 99); ok {
 					t.Error("expected Label(1, 99) ok=false")
 				}
-				if g.ContainsEdge(99, 1) || g.ContainsEdge(1, 99) {
+				if g.HasEdge(99, 1) || g.HasEdge(1, 99) {
 					t.Error("expected missing edges to return false")
 				}
 
-				// RemoveEdge on a missing vertex or missing edge is a no-op.
-				g.RemoveEdge(99, 1)
-				g.RemoveEdge(1, 99)
-				if g.Size() != 1 {
-					t.Errorf("Size() = %d, want 1", g.Size())
+				// DeleteEdge on a missing vertex or missing edge is a no-op.
+				g.DeleteEdge(99, 1)
+				g.DeleteEdge(1, 99)
+				if g.EdgeCount() != 1 {
+					t.Errorf("EdgeCount() = %d, want 1", g.EdgeCount())
 				}
 
-				g.RemoveEdge(1, 2)
-				if g.Size() != 0 || g.ContainsEdge(1, 2) || g.ContainsEdge(2, 1) {
+				g.DeleteEdge(1, 2)
+				if g.EdgeCount() != 0 || g.HasEdge(1, 2) || g.HasEdge(2, 1) {
 					t.Error("expected edge (1, 2) removed")
 				}
 			},
@@ -332,17 +436,17 @@ func TestLabeledGraph_EdgeAndLabelOperations(t *testing.T) {
 			opts: []Option{WithDirected()},
 			check: func(t *testing.T, g *LabeledGraph[int, string]) {
 				g.AddEdge(1, 2, "forward")
-				if g.Order() != 2 || g.Size() != 1 {
-					t.Fatalf("Order()=%d Size()=%d, want 2, 1", g.Order(), g.Size())
+				if g.VertexCount() != 2 || g.EdgeCount() != 1 {
+					t.Fatalf("VertexCount()=%d EdgeCount()=%d, want 2, 1", g.VertexCount(), g.EdgeCount())
 				}
-				if !g.ContainsEdge(1, 2) || g.ContainsEdge(2, 1) {
+				if !g.HasEdge(1, 2) || g.HasEdge(2, 1) {
 					t.Error("expected directed edge (1, 2) only")
 				}
 
 				// Overwrite existing directed edge.
 				g.AddEdge(1, 2, "forward2")
-				if g.Size() != 1 {
-					t.Errorf("Size() after overwrite = %d, want 1", g.Size())
+				if g.EdgeCount() != 1 {
+					t.Errorf("EdgeCount() after overwrite = %d, want 1", g.EdgeCount())
 				}
 
 				// SetLabel only updates existing directed direction.
@@ -357,17 +461,17 @@ func TestLabeledGraph_EdgeAndLabelOperations(t *testing.T) {
 
 				// Reverse edge is distinct in directed graph.
 				g.AddEdge(2, 1, "backward")
-				if g.Size() != 2 {
-					t.Errorf("Size() = %d, want 2", g.Size())
+				if g.EdgeCount() != 2 {
+					t.Errorf("EdgeCount() = %d, want 2", g.EdgeCount())
 				}
-				g.RemoveEdge(1, 2)
-				if g.Size() != 1 || g.ContainsEdge(1, 2) || !g.ContainsEdge(2, 1) {
+				g.DeleteEdge(1, 2)
+				if g.EdgeCount() != 1 || g.HasEdge(1, 2) || !g.HasEdge(2, 1) {
 					t.Error("expected only (2, 1) remaining")
 				}
 
 				g.Clear()
-				if g.Order() != 0 || g.Size() != 0 {
-					t.Errorf("after Clear: Order()=%d Size()=%d, want 0, 0", g.Order(), g.Size())
+				if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+					t.Errorf("after Clear: VertexCount()=%d EdgeCount()=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
 				}
 			},
 		},
@@ -621,8 +725,8 @@ func TestLabeledGraph_CloneAndEqual(t *testing.T) {
 		}) {
 			t.Fatal("expected graphs to be equal")
 		}
-		if calls != g1.Size() {
-			t.Errorf("labelEq called %d times, want %d", calls, g1.Size())
+		if calls != g1.EdgeCount() {
+			t.Errorf("labelEq called %d times, want %d", calls, g1.EdgeCount())
 		}
 	})
 }
@@ -663,10 +767,10 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got := collectLabeledEdges(g.LabeledIncidentEdges(99)); len(got) != 0 {
 					t.Errorf("LabeledIncidentEdges(99) = %v, want empty", got)
 				}
-				if got := collectLabeledEdges(g.LabeledInEdges(99)); len(got) != 0 {
+				if got := collectLabeledNeighborEdges(g.LabeledInEdges(99)); len(got) != 0 {
 					t.Errorf("LabeledInEdges(99) = %v, want empty", got)
 				}
-				if got := collectLabeledEdges(g.LabeledOutEdges(99)); len(got) != 0 {
+				if got := collectLabeledNeighborEdges(g.LabeledOutEdges(99)); len(got) != 0 {
 					t.Errorf("LabeledOutEdges(99) = %v, want empty", got)
 				}
 
@@ -708,12 +812,12 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got := collectLabeledEdges(g.LabeledIncidentEdges(1)); !slices.Equal(got, wantUndirLabeled) {
 					t.Errorf("LabeledIncidentEdges(1) = %v, want %v", got, wantUndirLabeled)
 				}
-				if got := collectLabeledEdges(g.LabeledOutEdges(1)); !slices.Equal(got, wantUndirLabeled) {
-					t.Errorf("LabeledOutEdges(1) = %v, want %v", got, wantUndirLabeled)
+				wantOutNeighbor := []Edge[int, string]{{To: 2, Label: "a"}, {To: 3, Label: "b"}}
+				if got := collectLabeledNeighborEdges(g.LabeledOutEdges(1)); !slices.Equal(got, wantOutNeighbor) {
+					t.Errorf("LabeledOutEdges(1) = %v, want %v", got, wantOutNeighbor)
 				}
-				wantInLabeled := []Edge[int, string]{{From: 2, To: 1, Label: "a"}, {From: 3, To: 1, Label: "b"}}
-				if got := collectLabeledEdges(g.LabeledInEdges(1)); !slices.Equal(got, wantInLabeled) {
-					t.Errorf("LabeledInEdges(1) = %v, want %v", got, wantInLabeled)
+				if got := collectLabeledNeighborEdges(g.LabeledInEdges(1)); !slices.Equal(got, wantOutNeighbor) {
+					t.Errorf("LabeledInEdges(1) = %v, want %v", got, wantOutNeighbor)
 				}
 
 				// Early termination across all undirected iterators.
@@ -837,8 +941,8 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				if got := collectUndirectedLabeledEdges(g.LabeledEdges()); !slices.Equal(got, wantLabeled) {
 					t.Errorf("LabeledEdges() = %v, want %v", got, wantLabeled)
 				}
-				if got := len(collectUndirectedEdges(g.Edges())); got != g.Size() {
-					t.Errorf("len(Edges()) = %d, want Size() %d", got, g.Size())
+				if got := len(collectUndirectedEdges(g.Edges())); got != g.EdgeCount() {
+					t.Errorf("len(Edges()) = %d, want EdgeCount() %d", got, g.EdgeCount())
 				}
 				for u, v := range g.Edges() {
 					if _, ok := g.Label(u, v); !ok {
@@ -856,7 +960,7 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 				}
 
 				// Verify fresh IDs avoid collisions after remove and re-add.
-				g.RemoveVertex(5)
+				g.DeleteVertex(5)
 				g.AddEdge(5, 10, "readded")
 				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() after remove/re-add = %v, want %v", got, want)
@@ -932,19 +1036,19 @@ func TestLabeledGraph_Iterators(t *testing.T) {
 					t.Errorf("LabeledIncidentEdges(2) = %v, want %v", got, wantDirLabeled)
 				}
 				wantDirIn := []Edge[int, string]{
-					{From: 1, To: 2, Label: "in1"},
-					{From: 2, To: 2, Label: "self"},
-					{From: 3, To: 2, Label: "in2"},
+					{To: 1, Label: "in1"},
+					{To: 2, Label: "self"},
+					{To: 3, Label: "in2"},
 				}
-				if got := collectLabeledEdges(g.LabeledInEdges(2)); !slices.Equal(got, wantDirIn) {
+				if got := collectLabeledNeighborEdges(g.LabeledInEdges(2)); !slices.Equal(got, wantDirIn) {
 					t.Errorf("LabeledInEdges(2) = %v, want %v", got, wantDirIn)
 				}
 				wantDirOut := []Edge[int, string]{
-					{From: 2, To: 2, Label: "self"},
-					{From: 2, To: 4, Label: "out1"},
-					{From: 2, To: 5, Label: "out2"},
+					{To: 2, Label: "self"},
+					{To: 4, Label: "out1"},
+					{To: 5, Label: "out2"},
 				}
-				if got := collectLabeledEdges(g.LabeledOutEdges(2)); !slices.Equal(got, wantDirOut) {
+				if got := collectLabeledNeighborEdges(g.LabeledOutEdges(2)); !slices.Equal(got, wantDirOut) {
 					t.Errorf("LabeledOutEdges(2) = %v, want %v", got, wantDirOut)
 				}
 

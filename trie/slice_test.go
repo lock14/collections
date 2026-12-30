@@ -10,38 +10,38 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, MutableMap[[]byte, int])
+		check func(*testing.T, Map[[]byte, int])
 	}{
 		{
 			name: "empty_state_and_missing_lookups",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
-				if !m.Empty() || m.Size() != 0 {
-					t.Errorf("expected empty map, got size %d", m.Size())
+			check: func(t *testing.T, m Map[[]byte, int]) {
+				if m.Len() != 0 {
+					t.Errorf("expected empty map, got size %d", m.Len())
 				}
 				if v, ok := m.Get([]byte("a")); ok || v != 0 {
 					t.Errorf("Get('a') = (%d, %v)", v, ok)
 				}
-				if m.ContainsKey([]byte("a")) {
+				if m.Has([]byte("a")) {
 					t.Errorf("ContainsKey('a') should be false")
 				}
-				m.Remove(nil)
-				m.Remove([]byte("missing"))
-				if !m.Empty() {
+				m.Delete(nil)
+				m.Delete([]byte("missing"))
+				if m.Len() != 0 {
 					t.Errorf("expected map to remain empty")
 				}
 			},
 		},
 		{
 			name: "put_overwrite_empty_key_and_remove_pruning",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
-				m.Put([]byte{}, 99)
-				m.Put([]byte("a"), 1)
-				m.Put([]byte("ab"), 2)
-				m.Put([]byte("abc"), 3)
-				m.Put([]byte("ab"), 20)
+			check: func(t *testing.T, m Map[[]byte, int]) {
+				m.Set([]byte{}, 99)
+				m.Set([]byte("a"), 1)
+				m.Set([]byte("ab"), 2)
+				m.Set([]byte("abc"), 3)
+				m.Set([]byte("ab"), 20)
 
-				if m.Size() != 4 || m.Empty() {
-					t.Fatalf("expected size 4, got %d", m.Size())
+				if m.Len() != 4 {
+					t.Fatalf("expected size 4, got %d", m.Len())
 				}
 				if v, ok := m.Get(nil); !ok || v != 99 {
 					t.Errorf("Get(nil) = (%d, %v)", v, ok)
@@ -50,46 +50,46 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 					t.Errorf("Get('ab') = (%d, %v)", v, ok)
 				}
 
-				m.Remove([]byte("abcd"))
-				m.Remove([]byte("ax"))
-				if m.Size() != 4 {
-					t.Errorf("expected size 4, got %d", m.Size())
+				m.Delete([]byte("abcd"))
+				m.Delete([]byte("ax"))
+				if m.Len() != 4 {
+					t.Errorf("expected size 4, got %d", m.Len())
 				}
 
-				m.Remove([]byte("ab"))
-				m.Remove([]byte("ab"))
-				if m.ContainsKey([]byte("ab")) || !m.ContainsKey([]byte("abc")) || m.Size() != 3 {
+				m.Delete([]byte("ab"))
+				m.Delete([]byte("ab"))
+				if m.Has([]byte("ab")) || !m.Has([]byte("abc")) || m.Len() != 3 {
 					t.Errorf("unexpected state after removing 'ab'")
 				}
 
-				m.Remove([]byte("abc"))
-				if m.ContainsKey([]byte("abc")) || !m.ContainsKey([]byte("a")) || m.HasPrefix([]byte("ab")) {
+				m.Delete([]byte("abc"))
+				if m.Has([]byte("abc")) || !m.Has([]byte("a")) || m.HasPrefix([]byte("ab")) {
 					t.Errorf("expected 'ab' branch pruned after removing 'abc'")
 				}
 
-				m.Remove([]byte{})
-				if m.ContainsKey([]byte{}) || m.Size() != 1 {
-					t.Errorf("expected size 1 after removing empty slice, got %d", m.Size())
+				m.Delete([]byte{})
+				if m.Has([]byte{}) || m.Len() != 1 {
+					t.Errorf("expected size 1 after removing empty slice, got %d", m.Len())
 				}
 
 				m.Clear()
-				if !m.Empty() || m.Size() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty after Clear")
 				}
 			},
 		},
 		{
 			name: "string_representation",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
+			check: func(t *testing.T, m Map[[]byte, int]) {
 				sm := m.(*SliceMap[byte, int])
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
 				}
-				m.Put([]byte{1}, 10)
+				m.Set([]byte{1}, 10)
 				if got := sm.String(); got != "map[[1]:10]" {
 					t.Errorf("expected map[[1]:10], got %s", got)
 				}
-				m.Put([]byte{2}, 20)
+				m.Set([]byte{2}, 20)
 				got := sm.String()
 				if got != "map[[1]:10 [2]:20]" && got != "map[[2]:20 [1]:10]" {
 					t.Errorf("unexpected multi-entry String(): %s", got)
@@ -111,11 +111,11 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, MutableMap[[]byte, int])
+		check func(*testing.T, Map[[]byte, int])
 	}{
 		{
 			name: "has_prefix_longest_shortest_and_prefixes_of",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
+			check: func(t *testing.T, m Map[[]byte, int]) {
 				if m.HasPrefix(nil) || m.HasPrefix([]byte("a")) {
 					t.Errorf("expected HasPrefix false on empty map")
 				}
@@ -126,10 +126,10 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					t.Errorf("expected ShortestPrefixOf false on empty map")
 				}
 
-				m.Put([]byte("app"), 1)
-				m.Put([]byte("apple"), 2)
-				m.Put([]byte("ape"), 3)
-				m.Put([]byte("bat"), 4)
+				m.Set([]byte("app"), 1)
+				m.Set([]byte("apple"), 2)
+				m.Set([]byte("ape"), 3)
+				m.Set([]byte("bat"), 4)
 
 				if !m.HasPrefix(nil) || !m.HasPrefix([]byte("ap")) || m.HasPrefix([]byte("applex")) || m.HasPrefix([]byte("z")) {
 					t.Errorf("HasPrefix checks failed")
@@ -141,7 +141,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 				}
 				// Mutating returned slice must not corrupt trie.
 				lk[0] = 'X'
-				if !m.ContainsKey([]byte("apple")) {
+				if !m.Has([]byte("apple")) {
 					t.Errorf("LongestPrefixOf returned aliased slice")
 				}
 
@@ -150,7 +150,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					t.Errorf("ShortestPrefixOf = (%q, %d, %v)", sk, sv, ok)
 				}
 				sk[0] = 'X'
-				if !m.ContainsKey([]byte("app")) {
+				if !m.Has([]byte("app")) {
 					t.Errorf("ShortestPrefixOf returned aliased slice")
 				}
 
@@ -158,12 +158,12 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 					t.Errorf("expected false on non-valued prefix")
 				}
 				m2 := NewSliceMap[byte, int]()
-				m2.Put([]byte("x"), 1)
+				m2.Set([]byte("x"), 1)
 				if _, _, ok := m2.ShortestPrefixOf([]byte("y")); ok {
 					t.Errorf("expected false")
 				}
 
-				m.Put([]byte{}, 0)
+				m.Set([]byte{}, 0)
 				if rk, rv, rok := m.ShortestPrefixOf([]byte("anything")); !rok || len(rk) != 0 || rv != 0 {
 					t.Errorf("ShortestPrefixOf root = (%v, %d, %v)", rk, rv, rok)
 				}
@@ -174,40 +174,40 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 		},
 		{
 			name: "remove_prefix_all_branches",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
-				m.RemovePrefix([]byte("x"))
-				m.RemovePrefix([]byte("xyz"))
+			check: func(t *testing.T, m Map[[]byte, int]) {
+				m.DeletePrefix([]byte("x"))
+				m.DeletePrefix([]byte("xyz"))
 
-				m.Put([]byte("a"), 1)
-				m.RemovePrefix([]byte("ab"))
-				m.RemovePrefix([]byte("abc"))
-				if m.Size() != 1 {
-					t.Errorf("expected size 1, got %d", m.Size())
+				m.Set([]byte("a"), 1)
+				m.DeletePrefix([]byte("ab"))
+				m.DeletePrefix([]byte("abc"))
+				if m.Len() != 1 {
+					t.Errorf("expected size 1, got %d", m.Len())
 				}
 
-				m.Put([]byte("ac"), 2)
-				m.RemovePrefix([]byte("ab"))
-				m.RemovePrefix([]byte("bx"))
-				if m.Size() != 2 {
-					t.Errorf("expected size 2, got %d", m.Size())
+				m.Set([]byte("ac"), 2)
+				m.DeletePrefix([]byte("ab"))
+				m.DeletePrefix([]byte("bx"))
+				if m.Len() != 2 {
+					t.Errorf("expected size 2, got %d", m.Len())
 				}
 
-				m.Put([]byte("p/q/r1"), 10)
-				m.Put([]byte("p/q/r2"), 20)
-				m.RemovePrefix([]byte("p/q"))
-				if m.HasPrefix([]byte("p")) || m.Size() != 2 {
+				m.Set([]byte("p/q/r1"), 10)
+				m.Set([]byte("p/q/r2"), 20)
+				m.DeletePrefix([]byte("p/q"))
+				if m.HasPrefix([]byte("p")) || m.Len() != 2 {
 					t.Errorf("expected 'p' branch pruned")
 				}
 
-				m.RemovePrefix(nil)
-				if !m.Empty() {
+				m.DeletePrefix(nil)
+				if m.Len() != 0 {
 					t.Errorf("expected empty after RemovePrefix(nil)")
 				}
 			},
 		},
 		{
 			name: "iterators_early_exits_and_caller_slice_mutation_safety",
-			check: func(t *testing.T, m MutableMap[[]byte, int]) {
+			check: func(t *testing.T, m Map[[]byte, int]) {
 				if slices.Collect(m.Keys()) != nil || slices.Collect(m.Values()) != nil {
 					t.Errorf("expected empty iterators on empty map")
 				}
@@ -216,14 +216,14 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 				}
 
 				keyBuf := []byte("app")
-				m.Put(keyBuf, 1)
+				m.Set(keyBuf, 1)
 				keyBuf[0] = 'Z' // Mutate caller slice after Put.
-				if !m.ContainsKey([]byte("app")) {
+				if !m.Has([]byte("app")) {
 					t.Fatalf("Put aliased caller slice")
 				}
-				m.Put([]byte{}, 0)
-				m.Put([]byte("apple"), 2)
-				m.Put([]byte("bat"), 3)
+				m.Set([]byte{}, 0)
+				m.Set([]byte("apple"), 2)
+				m.Set([]byte("bat"), 3)
 
 				// Mutate prefix slice before and during prefix iteration.
 				prefix := []byte("app")
@@ -350,82 +350,78 @@ func TestSliceSet_Operations(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, MutableSet[[]byte])
+		check func(*testing.T, Set[[]byte])
 	}{
 		{
-			name: "add_remove_contains_and_empty_panic",
-			check: func(t *testing.T, s MutableSet[[]byte]) {
-				if !s.Empty() || s.Size() != 0 {
+			name: "add_delete_has_and_clear",
+			check: func(t *testing.T, s Set[[]byte]) {
+				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
 				s.Add([]byte("hello"))
 				s.Add([]byte("world"))
-				if s.Size() != 2 || !s.Contains([]byte("hello")) || s.Contains([]byte("missing")) {
+				if s.Len() != 2 || !s.Has([]byte("hello")) || s.Has([]byte("missing")) {
 					t.Errorf("unexpected set state")
 				}
-				s.RemoveElement([]byte("world"))
-				if s.Contains([]byte("world")) || s.Size() != 1 {
-					t.Errorf("RemoveElement failed")
+				s.Delete([]byte("world"))
+				if s.Has([]byte("world")) || s.Len() != 1 {
+					t.Errorf("Delete failed")
 				}
-				if got := s.Remove(); string(got) != "hello" || !s.Empty() {
-					t.Errorf("Remove() = %q", got)
+				s.Delete([]byte("hello"))
+				if s.Len() != 0 {
+					t.Errorf("expected empty set after Delete")
 				}
-				defer func() {
-					if r := recover(); r == nil {
-						t.Errorf("expected panic on empty Remove()")
-					}
-				}()
-				s.Remove()
+				s.Delete(nil)
 			},
 		},
 		{
 			name: "bulk_operations_and_self_aliasing",
-			check: func(t *testing.T, s MutableSet[[]byte]) {
+			check: func(t *testing.T, s Set[[]byte]) {
 				other := NewSliceSet[byte]()
 				other.Add([]byte("a"))
-				s.RemoveAll(other)
+				s.DeleteAll(other)
 				s.RetainAll(other)
-				if !s.Empty() {
+				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
 
 				s.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b"), []byte("c")}))
-				if !s.ContainsAll(s) || !s.ContainsAll(other) {
+				if !s.HasAll(s) || !s.HasAll(other) {
 					t.Errorf("ContainsAll failed")
 				}
 				other.Add([]byte("z"))
-				if s.ContainsAll(other) {
+				if s.HasAll(other) {
 					t.Errorf("ContainsAll non-subset should be false")
 				}
 
 				s.RetainAll(s)
-				if s.Size() != 3 {
-					t.Errorf("RetainAll(self) changed size to %d", s.Size())
+				if s.Len() != 3 {
+					t.Errorf("RetainAll(self) changed size to %d", s.Len())
 				}
 
 				keep := NewSliceSet[byte]()
 				keep.AddAll(slices.Values([][]byte{[]byte("b"), []byte("c"), []byte("x")}))
 				s.RetainAll(keep)
-				if s.Size() != 2 || !s.Contains([]byte("b")) || !s.Contains([]byte("c")) {
+				if s.Len() != 2 || !s.Has([]byte("b")) || !s.Has([]byte("c")) {
 					t.Errorf("RetainAll failed")
 				}
 
 				rem := NewSliceSet[byte]()
 				rem.Add([]byte("b"))
-				s.RemoveAll(rem)
-				if s.Size() != 1 || !s.Contains([]byte("c")) {
+				s.DeleteAll(rem)
+				if s.Len() != 1 || !s.Has([]byte("c")) {
 					t.Errorf("RemoveAll failed")
 				}
 
-				s.RemoveAll(s)
-				if !s.Empty() {
+				s.DeleteAll(s)
+				if s.Len() != 0 {
 					t.Errorf("RemoveAll(self) should empty set")
 				}
 			},
 		},
 		{
 			name: "prefix_operations_iterators_and_string",
-			check: func(t *testing.T, s MutableSet[[]byte]) {
+			check: func(t *testing.T, s Set[[]byte]) {
 				ss := s.(*SliceSet[byte])
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
@@ -472,20 +468,20 @@ func TestSliceSet_Operations(t *testing.T) {
 					t.Errorf("early break failed: %d, %d", c1, c2)
 				}
 
-				s.RemovePrefix([]byte("ap"))
-				if s.Size() != 1 || !s.Contains([]byte("bat")) {
+				s.DeletePrefix([]byte("ap"))
+				if s.Len() != 1 || !s.Has([]byte("bat")) {
 					t.Errorf("RemovePrefix failed")
 				}
 
 				m1 := NewSliceMap[byte, int]()
-				m1.Put([]byte("a"), 1)
-				m1.Put([]byte("ab"), 2)
+				m1.Set([]byte("a"), 1)
+				m1.Set([]byte("ab"), 2)
 				m2 := NewSliceMap[byte, int]()
-				m2.PutAll(m1.All())
-				m2.PutAll(m2.EntriesWithPrefix([]byte("a")))
-				m2.PutAll(m2.PrefixesOf([]byte("ab")))
-				if m2.Size() != 2 || m2.String() == "map[]" {
-					t.Errorf("unexpected m2 after PutAll: size=%d str=%q", m2.Size(), m2.String())
+				m2.SetAll(m1.All())
+				m2.SetAll(m2.EntriesWithPrefix([]byte("a")))
+				m2.SetAll(m2.PrefixesOf([]byte("ab")))
+				if m2.Len() != 2 || m2.String() == "map[]" {
+					t.Errorf("unexpected m2 after PutAll: size=%d str=%q", m2.Len(), m2.String())
 				}
 			},
 		},
@@ -503,19 +499,96 @@ func TestSliceSet_Operations(t *testing.T) {
 func TestSliceTrie_ReadOnlyViews(t *testing.T) {
 	t.Parallel()
 	m := NewSliceMap[byte, int]()
-	m.Put([]byte("app"), 1)
-	m.Put([]byte("bat"), 3)
+	m.Set([]byte("app"), 1)
+	m.Set([]byte("bat"), 3)
 
 	var roMap Map[[]byte, int] = m
-	if roMap.Size() != 2 || !roMap.ContainsKey([]byte("app")) || !roMap.ContainsKey([]byte("bat")) {
+	if roMap.Len() != 2 || !roMap.Has([]byte("app")) || !roMap.Has([]byte("bat")) {
 		t.Fatalf("unexpected read-only map state: %s", roMap.String())
 	}
 
 	s := NewSliceSet[byte]()
 	s.Add([]byte("go"))
 	var roSet Set[[]byte] = s
-	if roSet.Size() != 1 || !roSet.Contains([]byte("go")) {
+	if roSet.Len() != 1 || !roSet.Has([]byte("go")) {
 		t.Fatalf("unexpected read-only set state: %s", roSet.String())
+	}
+}
+
+func TestSliceTrie_ZeroValue(t *testing.T) {
+	t.Parallel()
+	var m SliceMap[byte, int]
+	if m.Len() != 0 {
+		t.Fatalf("Len() = %d, want 0", m.Len())
+	}
+	if v, ok := m.Get([]byte("a")); ok || v != 0 {
+		t.Fatalf("Get(a) = (%d, %v), want (0, false)", v, ok)
+	}
+	if m.Has([]byte("a")) || m.HasPrefix([]byte("a")) {
+		t.Fatalf("expected Has and HasPrefix false on zero-value SliceMap")
+	}
+	m.Delete([]byte("a"))
+	m.DeletePrefix([]byte("a"))
+	if _, _, ok := m.LongestPrefixOf([]byte("abc")); ok {
+		t.Fatalf("expected LongestPrefixOf false")
+	}
+	if _, _, ok := m.ShortestPrefixOf([]byte("abc")); ok {
+		t.Fatalf("expected ShortestPrefixOf false")
+	}
+	for range m.All() {
+		t.Fatalf("expected empty All")
+	}
+	for range m.Keys() {
+		t.Fatalf("expected empty Keys")
+	}
+	for range m.Values() {
+		t.Fatalf("expected empty Values")
+	}
+	for range m.KeysWithPrefix([]byte("a")) {
+		t.Fatalf("expected empty KeysWithPrefix")
+	}
+	for range m.ValuesWithPrefix([]byte("a")) {
+		t.Fatalf("expected empty ValuesWithPrefix")
+	}
+	for range m.EntriesWithPrefix([]byte("a")) {
+		t.Fatalf("expected empty EntriesWithPrefix")
+	}
+	for range m.PrefixesOf([]byte("abc")) {
+		t.Fatalf("expected empty PrefixesOf")
+	}
+	if got := m.String(); got != "map[]" {
+		t.Fatalf("String() = %q, want map[]", got)
+	}
+	m.Clear()
+	m.Set([]byte("a"), 1)
+	if v, ok := m.Get([]byte("a")); !ok || v != 1 {
+		t.Fatalf("Get(a) after Set = (%d, %v), want (1, true)", v, ok)
+	}
+
+	var s SliceSet[byte]
+	if s.Len() != 0 || s.Has([]byte("a")) || s.HasPrefix([]byte("a")) {
+		t.Fatalf("expected empty zero-value SliceSet")
+	}
+	s.Delete([]byte("a"))
+	s.DeletePrefix([]byte("a"))
+	if _, ok := s.LongestPrefixOf([]byte("abc")); ok {
+		t.Fatalf("expected LongestPrefixOf false")
+	}
+	if _, ok := s.ShortestPrefixOf([]byte("abc")); ok {
+		t.Fatalf("expected ShortestPrefixOf false")
+	}
+	for range s.ElementsWithPrefix([]byte("a")) {
+		t.Fatalf("expected empty ElementsWithPrefix")
+	}
+	for range s.PrefixesOf([]byte("abc")) {
+		t.Fatalf("expected empty PrefixesOf")
+	}
+	if got := s.String(); got != "[]" {
+		t.Fatalf("String() = %q, want []", got)
+	}
+	s.Add([]byte("a"))
+	if !s.Has([]byte("a")) || s.Len() != 1 {
+		t.Fatalf("expected SliceSet to contain 'a' after Add")
 	}
 }
 
@@ -523,7 +596,7 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	t.Parallel()
 	deepKey := make([]byte, 100_000)
 	m := NewSliceMap[byte, int]()
-	m.Put(deepKey, 42)
+	m.Set(deepKey, 42)
 	if v, ok := m.Get(deepKey); !ok || v != 42 {
 		t.Fatalf("Get(deepKey) = (%d, %v), want (42, true)", v, ok)
 	}
@@ -544,25 +617,25 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	if count != 1 {
 		t.Fatalf("Keys() count = %d, want 1", count)
 	}
-	m.Remove(deepKey)
-	if !m.Empty() {
-		t.Fatalf("expected empty map after Remove(deepKey), got size %d", m.Size())
+	m.Delete(deepKey)
+	if m.Len() != 0 {
+		t.Fatalf("expected empty map after Remove(deepKey), got size %d", m.Len())
 	}
-	m.Put(deepKey, 99)
-	m.RemovePrefix(deepKey[:50_000])
-	if !m.Empty() {
-		t.Fatalf("expected empty map after RemovePrefix(deepKey[:50k]), got size %d", m.Size())
+	m.Set(deepKey, 99)
+	m.DeletePrefix(deepKey[:50_000])
+	if m.Len() != 0 {
+		t.Fatalf("expected empty map after RemovePrefix(deepKey[:50k]), got size %d", m.Len())
 	}
 
 	// Cover RemovePrefix keeping a valued ancestor and inBulk checks in
 	// Values/ValuesWithPrefix.
-	m.Put(deepKey, 99)
-	m.Put(deepKey[:100], 100)
-	m.RemovePrefix(deepKey[:200])
-	if !m.ContainsKey(deepKey[:100]) {
+	m.Set(deepKey, 99)
+	m.Set(deepKey[:100], 100)
+	m.DeletePrefix(deepKey[:200])
+	if !m.Has(deepKey[:100]) {
 		t.Fatal("expected valued ancestor retained after RemovePrefix")
 	}
-	m.PutAll(func(yield func([]byte, int) bool) {
+	m.SetAll(func(yield func([]byte, int) bool) {
 		for range m.Values() {
 			break
 		}
@@ -579,11 +652,11 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	// Remove, RemovePrefix, and re-compression on both edges and edgeMap.
 	em := NewSliceMap[int, int]()
 	for i := 0; i < 12; i++ {
-		em.Put([]int{1, 2, i, 9}, i)
+		em.Set([]int{1, 2, i, 9}, i)
 	}
-	em.Put([]int{99}, 99)
-	if em.Size() != 13 {
-		t.Fatalf("expected size 13, got %d", em.Size())
+	em.Set([]int{99}, 99)
+	if em.Len() != 13 {
+		t.Fatalf("expected size 13, got %d", em.Len())
 	}
 	// Iterate over edgeMap node in All() before shrinking.
 	seenEM := 0
@@ -594,51 +667,51 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("expected 13 entries from All(), got %d", seenEM)
 	}
 	// Remove a single leaf under edgeMap (exercises deleteChild on edgeMap).
-	em.Remove([]int{1, 2, 0, 9})
+	em.Delete([]int{1, 2, 0, 9})
 	// RemovePrefix under edgeMap and mid-edge mismatch.
-	em.RemovePrefix([]int{1, 2, 1, 8})
-	em.RemovePrefix([]int{1, 2, 1})
+	em.DeletePrefix([]int{1, 2, 1, 8})
+	em.DeletePrefix([]int{1, 2, 1})
 	// Remove remaining until compression triggers on edgeMap node.
 	for i := 2; i < 11; i++ {
-		em.Remove([]int{1, 2, i, 9})
+		em.Delete([]int{1, 2, i, 9})
 	}
 	// Only [1, 2, 11, 9] remains under the former edgeMap node -> compressed.
-	if em.Size() != 2 || !em.ContainsKey([]int{1, 2, 11, 9}) {
-		t.Fatalf("expected compressed edgeMap branch, size=%d", em.Size())
+	if em.Len() != 2 || !em.Has([]int{1, 2, 11, 9}) {
+		t.Fatalf("expected compressed edgeMap branch, size=%d", em.Len())
 	}
 	// Exercise countSliceValues on an edgeMap node via RemovePrefix.
 	emCount := NewSliceMap[int, int]()
 	for i := 0; i < 10; i++ {
-		emCount.Put([]int{7, 8, i}, i)
+		emCount.Set([]int{7, 8, i}, i)
 	}
-	emCount.RemovePrefix([]int{7, 8})
-	if !emCount.Empty() {
-		t.Fatalf("expected empty after RemovePrefix on edgeMap, size=%d", emCount.Size())
+	emCount.DeletePrefix([]int{7, 8})
+	if emCount.Len() != 0 {
+		t.Fatalf("expected empty after RemovePrefix on edgeMap, size=%d", emCount.Len())
 	}
 	// RemovePrefix compression on a non-root node with inline edges.
 	sm2 := NewSliceMap[int, int]()
-	sm2.Put([]int{1, 2, 3, 4}, 1)
-	sm2.Put([]int{1, 2, 5, 6}, 2)
-	sm2.Put([]int{9}, 3)
-	sm2.RemovePrefix([]int{1, 2, 3, 9}) // mid-edge mismatch
-	sm2.RemovePrefix([]int{1, 2, 3})
-	if sm2.Size() != 2 || !sm2.ContainsKey([]int{1, 2, 5, 6}) {
-		t.Fatalf("expected inline edge compression, size=%d", sm2.Size())
+	sm2.Set([]int{1, 2, 3, 4}, 1)
+	sm2.Set([]int{1, 2, 5, 6}, 2)
+	sm2.Set([]int{9}, 3)
+	sm2.DeletePrefix([]int{1, 2, 3, 9}) // mid-edge mismatch
+	sm2.DeletePrefix([]int{1, 2, 3})
+	if sm2.Len() != 2 || !sm2.Has([]int{1, 2, 5, 6}) {
+		t.Fatalf("expected inline edge compression, size=%d", sm2.Len())
 	}
 
 	// Verify soleChild/RemovePrefix when edgeMap has exactly 1 child left.
 	sm3 := NewSliceMap[int, int]()
-	sm3.Put([]int{1, 2}, 0)
+	sm3.Set([]int{1, 2}, 0)
 	for i := 0; i < 10; i++ {
-		sm3.Put([]int{1, 2, i}, i)
+		sm3.Set([]int{1, 2, i}, i)
 	}
 	for i := 0; i < 9; i++ {
-		sm3.Remove([]int{1, 2, i})
+		sm3.Delete([]int{1, 2, i})
 	}
 	// Node [1, 2] has edgeMap with 1 child (9) and hasValue=true.
-	sm3.Remove([]int{1, 2})
-	if sm3.Size() != 1 || !sm3.ContainsKey([]int{1, 2, 9}) {
-		t.Fatalf("expected edgeMap soleChild compression, size=%d", sm3.Size())
+	sm3.Delete([]int{1, 2})
+	if sm3.Len() != 1 || !sm3.Has([]int{1, 2, 9}) {
+		t.Fatalf("expected edgeMap soleChild compression, size=%d", sm3.Len())
 	}
 
 	// Exercise SliceMap Values() across recursive edgeMap/edges and deep
@@ -647,11 +720,11 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	chain := make([]int, 70)
 	for i := range chain {
 		chain[i] = i
-		deep.Put(chain[:i+1], i)
+		deep.Set(chain[:i+1], i)
 	}
 	branchBase := slices.Clone(chain[:68])
 	for i := 0; i < 10; i++ {
-		deep.Put(append(slices.Clone(branchBase), 100+i), 100+i)
+		deep.Set(append(slices.Clone(branchBase), 100+i), 100+i)
 	}
 	gotDeep := 0
 	for range deep.Values() {
@@ -680,7 +753,7 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	}
 	emDeep := NewSliceMap[int, int]()
 	for i := 0; i < 10; i++ {
-		emDeep.Put([]int{i}, i)
+		emDeep.Set([]int{i}, i)
 	}
 	gotEMRootAll := 0
 	for range emDeep.Values() {
@@ -708,7 +781,7 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 			}
 		}
 	})
-	if s.Size() != 4 || !s.Contains([]byte("a!")) || !s.Contains([]byte("b!")) {
+	if s.Len() != 4 || !s.Has([]byte("a!")) || !s.Has([]byte("b!")) {
 		t.Fatalf("transformed self-AddAll failed: %s", s.String())
 	}
 	func() {

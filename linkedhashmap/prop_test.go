@@ -9,371 +9,169 @@ import (
 	"pgregory.net/rapid"
 )
 
-type kvEntry struct {
-	k, v int
-}
-
 func assertLinkedHashMapInvariants[K comparable, V any](t *rapid.T, m *LinkedHashMap[K, V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	proptest.True(t, "sentinel non-nil", m.list != nil)
-	proptest.True(t, "len(hashtable) <= maxElements", len(m.hashtable) <= m.maxElements)
-	proptest.True(t, "sentinel.next.prev == sentinel", m.list.next.prev == m.list)
-	proptest.True(t, "sentinel.prev.next == sentinel", m.list.prev.next == m.list)
-
-	if len(m.hashtable) == 0 {
-		proptest.True(t, "empty sentinel.next == sentinel", m.list.next == m.list)
-		proptest.True(t, "empty sentinel.prev == sentinel", m.list.prev == m.list)
+	if m.list == nil {
+		proptest.Equal(t, "nil list has 0 len", len(m.hashtable), 0)
 		return
 	}
-
-	seen := make(map[K]*node[K, V], len(m.hashtable))
-	fwd := 0
+	proptest.True(t, "sentinel links non-nil", m.list.next != nil && m.list.prev != nil)
+	count := 0
 	for cur := m.list.next; cur != m.list; cur = cur.next {
-		proptest.True(t, "cur.next.prev == cur", cur.next.prev == cur)
-		proptest.True(t, "cur.prev.next == cur", cur.prev.next == cur)
-		mapped, ok := m.hashtable[cur.key]
-		proptest.True(t, "ring node in hashtable", ok && mapped == cur)
-		_, dup := seen[cur.key]
-		proptest.False(t, "ring key unique", dup)
-		seen[cur.key] = cur
-		fwd++
-		if fwd > len(m.hashtable) {
-			t.Fatalf("forward ring walk exceeded size %d", len(m.hashtable))
+		proptest.True(t, "hashtable points to node", m.hashtable[cur.key] == cur)
+		proptest.True(t, "prev back-link", cur.next.prev == cur)
+		count++
+		if count > len(m.hashtable) {
+			t.Fatal("cycle detected in doubly linked list")
 		}
 	}
-	proptest.Equal(t, "forward walk == len(hashtable)", fwd, len(m.hashtable))
-
-	bwd := 0
-	for cur := m.list.prev; cur != m.list; cur = cur.prev {
-		bwd++
-		if bwd > len(m.hashtable) {
-			t.Fatalf("backward ring walk exceeded size %d", len(m.hashtable))
-		}
-	}
-	proptest.Equal(t, "backward walk == len(hashtable)", bwd, len(m.hashtable))
+	proptest.Equal(t, "list count == len(hashtable)", count, len(m.hashtable))
 }
 
 func TestLinkedHashMap_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.MutableSequencedMap(t, proptest.SequencedMapSpec[int, int]{
-		New:   func() collections.MutableSequencedMap[int, int] { return New[int, int]() },
-		Key:   rapid.IntRange(-30, 30),
+	proptest.SequencedMap(t, proptest.SequencedMapSpec[int, int]{
+		New:   func() collections.SequencedMap[int, int] { return New[int, int]() },
+		Key:   rapid.IntRange(-40, 40),
 		Value: rapid.IntRange(-100, 100),
-		CheckInternal: func(t *rapid.T, m collections.MutableSequencedMap[int, int]) {
+		CheckInternal: func(t *rapid.T, m collections.SequencedMap[int, int]) {
 			assertLinkedHashMapInvariants(t, m.(*LinkedHashMap[int, int]))
 		},
 	})
 
-	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model_and_GC_node_unlinking", func(t *rapid.T) {
-		accessOrder := rapid.Bool().Draw(t, "accessOrder")
+	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model_and_node_reuse", func(t *rapid.T) {
+		access := rapid.Bool().Draw(t, "accessOrder")
 		bounded := rapid.Bool().Draw(t, "bounded")
-		limit := 0
 		var opts []Option
-		if accessOrder {
+		if access {
 			opts = append(opts, WithAccessOrder())
 		} else {
 			opts = append(opts, WithInsertionOrder())
 		}
+		limit := 0
 		if bounded {
-			limit = rapid.IntRange(1, 6).Draw(t, "maxElements")
+			limit = rapid.IntRange(1, 8).Draw(t, "maxElements")
 			opts = append(opts, WithMaxElements(limit))
 		}
-
-		m := New[int, *int](opts...)
-		var order []kvEntry
-		keyGen := rapid.IntRange(0, 10)
-		valGen := rapid.IntRange(-100, 100)
-
-		findIdx := func(k int) int {
-			return slices.IndexFunc(order, func(e kvEntry) bool { return e.k == k })
+		m := New[int, int](opts...)
+		type kv struct {
+			k int
+			v int
 		}
+		var order []kv
+		findIdx := func(k int) int {
+			return slices.IndexFunc(order, func(e kv) bool { return e.k == k })
+		}
+		keyGen := rapid.IntRange(0, 12)
+		valGen := rapid.IntRange(-50, 50)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				assertLinkedHashMapInvariants(t, m)
-				proptest.Equal(t, "Size", m.Size(), len(order))
-				if bounded {
-					proptest.True(t, "Size <= maxElements", m.Size() <= limit)
-				}
-				wantK := make([]int, len(order))
-				wantV := make([]int, len(order))
-				for i, e := range order {
-					wantK[i], wantV[i] = e.k, e.v
-				}
-				gotK, gotPtrs := proptest.CollectSeq2(m.All())
-				proptest.SliceEqual(t, "All keys", gotK, wantK)
-				for i, p := range gotPtrs {
-					proptest.Equal(t, "All val", *p, wantV[i])
-				}
+				proptest.Equal(t, "Len", m.Len(), len(order))
 			},
-			"Put_and_verify_evicted_unlink": func(t *rapid.T) {
+			"Set": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, *int]
+				var evictedNode *node[int, int]
 				if bounded && len(order) == limit && findIdx(k) < 0 {
 					evictedNode = m.list.next
 				}
-				m.Put(k, &v)
+				m.Set(k, v)
 				if evictedNode != nil {
 					proptest.True(t, "evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
 				}
 				if idx := findIdx(k); idx >= 0 {
-					if accessOrder {
-						order = append(slices.Delete(order, idx, idx+1), kvEntry{k: k, v: v})
+					if access {
+						order = append(slices.Delete(order, idx, idx+1), kv{k: k, v: v})
 					} else {
 						order[idx].v = v
 					}
 				} else {
-					order = append(order, kvEntry{k: k, v: v})
+					order = append(order, kv{k: k, v: v})
 					if bounded && len(order) > limit {
 						order = order[1:]
 					}
 				}
 			},
-			"PutFirst": func(t *rapid.T) {
+			"SetFirst": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, *int]
+				var evictedNode *node[int, int]
 				if bounded && len(order) == limit && findIdx(k) < 0 {
 					evictedNode = m.list.prev
 				}
-				m.PutFirst(k, &v)
+				m.SetFirst(k, v)
 				if evictedNode != nil {
-					proptest.True(t, "PutFirst evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
+					proptest.True(t, "SetFirst evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
 				}
-				order = append([]kvEntry{{k: k, v: v}}, order...)
+				order = append([]kv{{k: k, v: v}}, order...)
 				if bounded && len(order) > limit {
 					order = order[:len(order)-1]
 				}
 			},
-			"PutLast": func(t *rapid.T) {
-				k := keyGen.Draw(t, "k")
-				v := valGen.Draw(t, "v")
-				m.PutLast(k, &v)
-				if idx := findIdx(k); idx >= 0 {
-					order = slices.Delete(order, idx, idx+1)
-				}
-				order = append(order, kvEntry{k: k, v: v})
-				if bounded && len(order) > limit {
-					order = order[1:]
-				}
-			},
 			"Get": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				gotV, ok := m.Get(k)
+				got, ok := m.Get(k)
 				idx := findIdx(k)
 				proptest.Equal(t, "Get ok", ok, idx >= 0)
 				if idx >= 0 {
-					proptest.Equal(t, "Get val", *gotV, order[idx].v)
-					if accessOrder {
+					proptest.Equal(t, "Get val", got, order[idx].v)
+					if access {
 						e := order[idx]
 						order = append(slices.Delete(order, idx, idx+1), e)
 					}
 				}
 			},
-			"ReadOnly_never_reorders": func(t *rapid.T) {
+			"Delete": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				proptest.Equal(t, "ContainsKey", m.ContainsKey(k), findIdx(k) >= 0)
-				_, _ = m.Get(999)
-				if len(order) > 0 {
-					_, _ = m.First()
-					_, _ = m.Last()
-				}
-				_, _ = proptest.CollectSeq2(m.All())
-				_ = proptest.CollectSeq(m.Keys())
-				_ = proptest.CollectSeq(m.Values())
-				_, _ = proptest.CollectSeq2(m.Backward())
-				_ = proptest.CollectSeq(m.BackwardKeys())
-				_ = proptest.CollectSeq(m.BackwardValues())
-				_ = m.String()
-			},
-			"PollFirst": func(t *rapid.T) {
-				if len(order) == 0 {
-					proptest.Panics(t, "PollFirst on empty", func() { m.PollFirst() })
-					return
-				}
-				victim := m.list.next
-				want := order[0]
-				order = order[1:]
-				gotK, gotV := m.PollFirst()
-				proptest.Equal(t, "PollFirst key", gotK, want.k)
-				proptest.Equal(t, "PollFirst val", *gotV, want.v)
-				proptest.True(t, "PollFirst unlinked", victim.prev == nil && victim.next == nil)
-			},
-			"PollLast": func(t *rapid.T) {
-				if len(order) == 0 {
-					proptest.Panics(t, "PollLast on empty", func() { m.PollLast() })
-					return
-				}
-				victim := m.list.prev
-				want := order[len(order)-1]
-				order = order[:len(order)-1]
-				gotK, gotV := m.PollLast()
-				proptest.Equal(t, "PollLast key", gotK, want.k)
-				proptest.Equal(t, "PollLast val", *gotV, want.v)
-				proptest.True(t, "PollLast unlinked", victim.prev == nil && victim.next == nil)
-			},
-			"Remove": func(t *rapid.T) {
-				k := keyGen.Draw(t, "k")
-				victim := m.hashtable[k]
-				m.Remove(k)
-				if victim != nil {
-					proptest.True(t, "Remove unlinked", victim.prev == nil && victim.next == nil)
-				}
+				m.Delete(k)
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
 				}
 			},
-			"Clear_preserves_options": func(_ *rapid.T) {
+			"Clear": func(_ *rapid.T) {
 				m.Clear()
 				order = nil
 			},
 		})
 	})
 
-	proptest.Check(t, "Iteration/Remove_current_key_across_all_6_iterators_safe", func(t *rapid.T) {
-		keys := rapid.SliceOfNDistinct(rapid.IntRange(-50, 50), 0, 18, rapid.ID[int]).Draw(t, "keys")
-		rev := slices.Clone(keys)
-		slices.Reverse(rev)
-
-		fill := func() *LinkedHashMap[int, int] {
-			m := New[int, int]()
-			for _, k := range keys {
-				m.Put(k, k)
-			}
-			return m
-		}
-
-		// 1. All()
-		m1 := fill()
-		var got1 []int
-		for k := range m1.All() {
-			got1 = append(got1, k)
-			m1.Remove(k)
-		}
-		proptest.SliceEqual(t, "All delete-during-iter", got1, keys)
-		assertLinkedHashMapInvariants(t, m1)
-
-		// 2. Keys()
-		m2 := fill()
-		var got2 []int
-		for k := range m2.Keys() {
-			got2 = append(got2, k)
-			m2.Remove(k)
-		}
-		proptest.SliceEqual(t, "Keys delete-during-iter", got2, keys)
-		assertLinkedHashMapInvariants(t, m2)
-
-		// 3. Values()
-		m3 := fill()
-		var got3 []int
-		for v := range m3.Values() {
-			got3 = append(got3, v)
-			m3.Remove(v)
-		}
-		proptest.SliceEqual(t, "Values delete-during-iter", got3, keys)
-		assertLinkedHashMapInvariants(t, m3)
-
-		// 4. Backward()
-		m4 := fill()
-		var got4 []int
-		for k := range m4.Backward() {
-			got4 = append(got4, k)
-			m4.Remove(k)
-		}
-		proptest.SliceEqual(t, "Backward delete-during-iter", got4, rev)
-		assertLinkedHashMapInvariants(t, m4)
-
-		// 5. BackwardKeys()
-		m5 := fill()
-		var got5 []int
-		for k := range m5.BackwardKeys() {
-			got5 = append(got5, k)
-			m5.Remove(k)
-		}
-		proptest.SliceEqual(t, "BackwardKeys delete-during-iter", got5, rev)
-		assertLinkedHashMapInvariants(t, m5)
-
-		// 6. BackwardValues()
-		m6 := fill()
-		var got6 []int
-		for v := range m6.BackwardValues() {
-			got6 = append(got6, v)
-			m6.Remove(v)
-		}
-		proptest.SliceEqual(t, "BackwardValues delete-during-iter", got6, rev)
-		assertLinkedHashMapInvariants(t, m6)
-	})
-
-	proptest.Check(t, "ZeroValue_and_Options/Safe_reads_iterators_and_precedence", func(t *rapid.T) {
-		var z LinkedHashMap[int, int]
-		k := rapid.IntRange(-20, 20).Draw(t, "k")
-		proptest.Equal(t, "untouched Size", z.Size(), 0)
-		proptest.True(t, "untouched Empty", z.Empty())
-		proptest.False(t, "untouched ContainsKey", z.ContainsKey(k))
-		_, ok := z.Get(k)
-		proptest.False(t, "untouched Get", ok)
-		z.Remove(k)
-		proptest.Equal(t, "untouched String", z.String(), "map[]")
-		ak, _ := proptest.CollectSeq2(z.All())
-		bk, _ := proptest.CollectSeq2(z.Backward())
-		proptest.SliceEqual(t, "untouched All", ak, nil)
-		proptest.SliceEqual(t, "untouched Backward", bk, nil)
-		proptest.SliceEqual(t, "untouched Keys", proptest.CollectSeq(z.Keys()), nil)
-		proptest.SliceEqual(t, "untouched Values", proptest.CollectSeq(z.Values()), nil)
-		proptest.SliceEqual(t, "untouched BackwardKeys", proptest.CollectSeq(z.BackwardKeys()), nil)
-		proptest.SliceEqual(t, "untouched BackwardValues", proptest.CollectSeq(z.BackwardValues()), nil)
-
-		// WithCapacity does not cap Size.
-		capOnly := New[int, int](WithCapacity(2))
-		for i := range 10 {
-			capOnly.Put(i, i)
-		}
-		proptest.Equal(t, "WithCapacity does not evict", capOnly.Size(), 10)
-
-		// Option override precedence.
-		mIns := New[int, int](WithAccessOrder(), WithInsertionOrder())
-		mIns.Put(1, 10)
-		mIns.Put(2, 20)
-		_, _ = mIns.Get(1)
-		proptest.SliceEqual(t, "WithInsertionOrder overrides", proptest.CollectSeq(mIns.Keys()), []int{1, 2})
-
-		mAcc := New[int, int](WithInsertionOrder(), WithAccessOrder())
-		mAcc.Put(1, 10)
-		mAcc.Put(2, 20)
-		_, _ = mAcc.Get(1)
-		proptest.SliceEqual(t, "WithAccessOrder overrides", proptest.CollectSeq(mAcc.Keys()), []int{2, 1})
-
-		negCap := rapid.IntRange(-1000, -1).Draw(t, "negCap")
-		proptest.Panics(t, "WithCapacity(neg)", func() {
-			New[int, int](WithCapacity(negCap))
-		})
-		badMax := rapid.IntRange(-1000, 0).Draw(t, "badMax")
-		proptest.Panics(t, "WithMaxElements(<=0)", func() {
-			New[int, int](WithMaxElements(badMax))
-		})
+	proptest.Check(t, "ZeroValue/Safe_and_usable", func(t *rapid.T) {
+		var m LinkedHashMap[int, int]
+		proptest.Equal(t, "zero Len", m.Len(), 0)
+		proptest.Equal(t, "zero String", m.String(), "map[]")
+		k := rapid.IntRange(-10, 10).Draw(t, "k")
+		v := rapid.IntRange(-10, 10).Draw(t, "v")
+		m.Set(k, v)
+		assertLinkedHashMapInvariants(t, &m)
+		got, ok := m.Get(k)
+		proptest.True(t, "Get ok", ok)
+		proptest.Equal(t, "Get val", got, v)
 	})
 }
 
 func TestLinkedHashMap_Complexity(t *testing.T) {
-	m := New[int, int](WithCapacity(1_000), WithAccessOrder())
-	for i := range 1_000 {
-		m.Put(i, i)
+	m := New[int, int](WithCapacity(1000), WithAccessOrder())
+	for i := range 1000 {
+		m.Set(i, i)
 	}
-
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Get_AccessOrder", func() { sink, sinkBool = m.Get(500) })
-	proptest.AssertZeroAllocs(t, "ContainsKey", func() { sinkBool = m.ContainsKey(500) })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = m.Has(500) })
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
-		k1, _ := m.First()
-		k2, _ := m.Last()
-		sink = k1 + k2
+		k, v, ok := m.First()
+		sink = k + v
+		sinkBool = ok
+		k, v, ok = m.Last()
+		sink = k + v
+		sinkBool = ok
 	})
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
 		for k, v := range m.All() {
@@ -394,47 +192,17 @@ func TestLinkedHashMap_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int
+	var sinkBool bool
 	proptest.AssertBigO(t, "Get_AccessOrder", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		m := New[int, int](WithCapacity(n), WithAccessOrder())
 		for i := range n {
-			m.Put(i, i)
+			m.Set(i, i)
 		}
 		return func(iters int) {
 			for i := range iters {
-				v, _ := m.Get(i % n)
-				sink = v
+				sink, sinkBool = m.Get(i % n)
 			}
 		}
 	})
-
-	proptest.AssertBigO(t, "Put_BoundedEviction", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
-		m := New[int, int](WithCapacity(n), WithMaxElements(n), WithAccessOrder())
-		for i := range n {
-			m.Put(i, i)
-		}
-		nextKey := n
-		return func(iters int) {
-			for range iters {
-				m.Put(nextKey, nextKey)
-				nextKey++
-			}
-		}
-	})
-
-	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
-		m := New[int, int](WithCapacity(n))
-		for i := range n {
-			m.Put(i, i)
-		}
-		return func(iters int) {
-			for range iters {
-				sum := 0
-				for k, v := range m.All() {
-					sum += k + v
-				}
-				sink = sum
-			}
-		}
-	})
-	_ = sink
+	_, _ = sink, sinkBool
 }

@@ -1,31 +1,30 @@
-// Package arraylist provides a generic slice-backed dynamic list and stack.
+// Package arraylist provides a generic slice-backed dynamic list.
 //
-// [ArrayList] implements [collections.MutableList], [collections.MutableStack],
-// and [fmt.Stringer] around a built-in Go slice. Choose arraylist for O(1)
-// indexed access and LIFO stack operations when interoperating with Go slices.
-// For efficient insertions and removals at both ends, use package arraydeque or
-// package linkedlist.
+// [ArrayList] implements [collections.List] and [fmt.Stringer] around a
+// built-in Go slice. Choose arraylist when you need a collections.List with
+// O(1) indexed access or zero-copy slice wrapping via [Wrap]; for simple
+// slice code, prefer a built-in []T directly.
 //
 // # Complexity
 //
-//   - Get, Set, Peek, Remove, Pop, Size, Empty: O(1)
-//   - Add, Push: amortized O(1)
+//   - Get, Set, PeekBack, PopBack, Len: O(1)
+//   - PushBack: amortized O(1)
 //   - AddAll: amortized O(k) for k input elements
 //   - Insert, RemoveAt, Clear, All, Backward: O(n)
 //
 // # Construction and behavior
 //
 // Create an empty list with [New] and optional [WithCapacity], or adapt an
-// existing slice in place with [Wrap] (mutations modify the shared backing
-// array until appending beyond cap(slice) allocates a larger array). The zero
-// value of [ArrayList] is an empty list ready to use. [ArrayList.Remove],
+// existing slice in place with [Wrap] (mutations share the backing array until
+// appending beyond cap(slice) allocates a larger array). The zero value of
+// [ArrayList] is an empty list ready to use. [ArrayList.PopBack],
 // [ArrayList.RemoveAt], and [ArrayList.Clear] zero vacated slots for garbage
 // collection while retaining capacity.
 //
-// [New] panics if capacity is negative. [ArrayList.Get], [ArrayList.Set],
-// [ArrayList.Insert], and [ArrayList.RemoveAt] panic on out-of-bounds indices.
-// [ArrayList.Remove], [ArrayList.Pop], and [ArrayList.Peek] panic when the list
-// is empty.
+// [New] panics if capacity is negative or an option is nil. [ArrayList.Get],
+// [ArrayList.Set], [ArrayList.Insert], and [ArrayList.RemoveAt] panic on
+// out-of-bounds indices. [ArrayList.PopBack] and [ArrayList.PeekBack] return
+// (zero, false) when empty.
 //
 // # Concurrency
 //
@@ -42,12 +41,11 @@ import (
 )
 
 var (
-	_ collections.MutableList[int]  = (*ArrayList[int])(nil)
-	_ collections.MutableStack[int] = (*ArrayList[int])(nil)
-	_ fmt.Stringer                  = (*ArrayList[int])(nil)
+	_ collections.List[int] = (*ArrayList[int])(nil)
+	_ fmt.Stringer          = (*ArrayList[int])(nil)
 )
 
-// config holds the configuration options for an ArrayList.
+// config holds configuration options for an ArrayList.
 type config struct {
 	capacity int
 }
@@ -63,15 +61,14 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// ArrayList wraps a built-in slice to implement collections.MutableList and
-// collections.MutableStack. The zero value for ArrayList is an empty list ready
-// to use.
+// ArrayList wraps a built-in slice to implement collections.List.
+// The zero value for ArrayList is an empty list ready to use.
 type ArrayList[T any] struct {
 	slice []T
 }
 
-// New creates a new empty ArrayList with optional configuration. It panics if a
-// negative capacity is provided via WithCapacity.
+// New creates an empty ArrayList with optional configuration. It panics if a
+// negative capacity or nil option is provided.
 func New[T any](opts ...Option) *ArrayList[T] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -98,69 +95,57 @@ func Wrap[T any](slice []T) *ArrayList[T] {
 	}
 }
 
-// Add appends the given element to the end of the list.
-func (l *ArrayList[T]) Add(t T) {
-	l.slice = append(l.slice, t)
+// PushBack appends v to the end of the list.
+func (l *ArrayList[T]) PushBack(v T) {
+	l.slice = append(l.slice, v)
 }
 
-// Push adds the given element to the top of the stack (end of the list).
-func (l *ArrayList[T]) Push(t T) {
-	l.Add(t)
-}
-
-// AddAll appends all elements from the given sequence to the end of the list.
+// AddAll appends all elements from sequence to the end of the list.
 func (l *ArrayList[T]) AddAll(sequence iter.Seq[T]) {
 	for t := range sequence {
-		l.Add(t)
+		l.PushBack(t)
 	}
 }
 
-// Set replaces the element at the specified index with the given item. It
-// panics if index is out of bounds (index < 0 || index >= Size()).
-func (l *ArrayList[T]) Set(index int, item T) {
-	l.slice[index] = item
+// Set replaces the element at idx with item. It panics if idx is out of bounds
+// (idx < 0 || idx >= Len()).
+func (l *ArrayList[T]) Set(idx int, item T) {
+	l.slice[idx] = item
 }
 
-// Insert inserts the given item at the specified index, shifting subsequent
-// elements to the right. It panics if index is out of bounds (index < 0 ||
-// index > Size()).
-func (l *ArrayList[T]) Insert(index int, item T) {
-	if index < 0 || index > len(l.slice) {
+// Insert inserts item at idx, shifting subsequent elements to the right. It
+// panics if idx is out of bounds (idx < 0 || idx > Len()).
+func (l *ArrayList[T]) Insert(idx int, item T) {
+	if idx < 0 || idx > len(l.slice) {
 		panic("arraylist: index out of bounds")
 	}
-	l.slice = slices.Insert(l.slice, index, item)
+	l.slice = slices.Insert(l.slice, idx, item)
 }
 
-// RemoveAt removes and returns the element at the specified index, shifting
-// subsequent elements to the left. It panics if index is out of bounds
-// (index < 0 || index >= Size()).
-func (l *ArrayList[T]) RemoveAt(index int) T {
-	if index < 0 || index >= len(l.slice) {
+// RemoveAt removes and returns the element at idx, shifting subsequent
+// elements to the left. It panics if idx is out of bounds (idx < 0 ||
+// idx >= Len()).
+func (l *ArrayList[T]) RemoveAt(idx int) T {
+	if idx < 0 || idx >= len(l.slice) {
 		panic("arraylist: index out of bounds")
 	}
-	item := l.slice[index]
-	l.slice = slices.Delete(l.slice, index, index+1)
+	item := l.slice[idx]
+	l.slice = slices.Delete(l.slice, idx, idx+1)
 	return item
 }
 
-// Remove removes and returns the last element from the list. It panics if the
-// list is empty.
-func (l *ArrayList[T]) Remove() T {
+// PopBack removes and returns the last element and reports whether the list
+// was non-empty.
+func (l *ArrayList[T]) PopBack() (T, bool) {
+	var zero T
 	if len(l.slice) == 0 {
-		panic("arraylist: cannot remove from an empty list")
+		return zero, false
 	}
 	idx := len(l.slice) - 1
 	t := l.slice[idx]
-	var zero T
 	l.slice[idx] = zero
 	l.slice = l.slice[:idx]
-	return t
-}
-
-// Pop removes and returns the element at the top of the stack (end of the
-// list). It panics if the stack is empty.
-func (l *ArrayList[T]) Pop() T {
-	return l.Remove()
+	return t, true
 }
 
 // Clear removes all elements from the list while retaining its capacity.
@@ -169,29 +154,25 @@ func (l *ArrayList[T]) Clear() {
 	l.slice = l.slice[:0]
 }
 
-// Get returns the element at the specified index. It panics if index is out of
-// bounds (index < 0 || index >= Size()).
-func (l *ArrayList[T]) Get(index int) T {
-	return l.slice[index]
+// Get returns the element at idx. It panics if idx is out of bounds
+// (idx < 0 || idx >= Len()).
+func (l *ArrayList[T]) Get(idx int) T {
+	return l.slice[idx]
 }
 
-// Peek returns the element at the top of the stack (end of the list) without
-// removing it. It panics if the stack is empty.
-func (l *ArrayList[T]) Peek() T {
+// PeekBack returns the last element without removing it and reports whether
+// the list is non-empty.
+func (l *ArrayList[T]) PeekBack() (T, bool) {
 	if len(l.slice) == 0 {
-		panic("arraylist: cannot peek from an empty list")
+		var zero T
+		return zero, false
 	}
-	return l.slice[len(l.slice)-1]
+	return l.slice[len(l.slice)-1], true
 }
 
-// Size returns the number of elements in the list.
-func (l *ArrayList[T]) Size() int {
+// Len returns the number of elements in the list.
+func (l *ArrayList[T]) Len() int {
 	return len(l.slice)
-}
-
-// Empty returns true if the list contains no elements.
-func (l *ArrayList[T]) Empty() bool {
-	return len(l.slice) == 0
 }
 
 // All returns an iterator over all elements in the list from first to last.
@@ -215,7 +196,7 @@ func (l *ArrayList[T]) Backward() iter.Seq[T] {
 // String returns a string representation of the list matching Go slice
 // formatting.
 func (l *ArrayList[T]) String() string {
-	if l.Empty() {
+	if len(l.slice) == 0 {
 		return "[]"
 	}
 	var sb strings.Builder

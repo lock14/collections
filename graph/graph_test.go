@@ -124,10 +124,76 @@ func TestNew(t *testing.T) {
 			if g.Directed() != tc.wantDirected {
 				t.Errorf("Directed() = %v, want %v", g.Directed(), tc.wantDirected)
 			}
-			if g.Order() != 0 || g.Size() != 0 {
-				t.Errorf("Order()=%d Size()=%d, want 0, 0", g.Order(), g.Size())
+			if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Errorf("VertexCount()=%d EdgeCount()=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
 			}
 		})
+	}
+}
+
+func TestNewDirected(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		opts      []Option
+		wantPanic string
+	}{
+		{
+			name: "default directed",
+			opts: nil,
+		},
+		{
+			name: "with capacity",
+			opts: []Option{WithCapacity(16)},
+		},
+		{
+			name:      "negative capacity panics",
+			opts:      []Option{WithCapacity(-1)},
+			wantPanic: "graph: capacity cannot be negative",
+		},
+		{
+			name:      "nil option panics",
+			opts:      []Option{nil},
+			wantPanic: "graph: option cannot be nil",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if tc.wantPanic != "" {
+				assertPanicsWithValue(t, tc.wantPanic, func() {
+					NewDirected[int](tc.opts...)
+				})
+				return
+			}
+			g := NewDirected[int](tc.opts...)
+			if !g.Directed() || g.VertexCount() != 0 || g.EdgeCount() != 0 {
+				t.Fatalf("unexpected directed graph: directed=%v v=%d e=%d", g.Directed(), g.VertexCount(), g.EdgeCount())
+			}
+		})
+	}
+}
+
+func TestGraph_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var g Graph[int]
+	if g.VertexCount() != 0 || g.EdgeCount() != 0 || g.Directed() {
+		t.Fatalf("unexpected zero-value state: v=%d e=%d directed=%v", g.VertexCount(), g.EdgeCount(), g.Directed())
+	}
+	if g.HasVertex(1) || g.HasEdge(1, 2) {
+		t.Fatalf("expected HasVertex and HasEdge false on zero value")
+	}
+	g.AddVertex(1)
+	if !g.HasVertex(1) || g.VertexCount() != 1 {
+		t.Fatalf("AddVertex on zero value failed")
+	}
+	g.AddEdge(1, 2)
+	if !g.HasEdge(1, 2) || !g.HasEdge(2, 1) || g.EdgeCount() != 1 {
+		t.Fatalf("AddEdge on zero value failed")
 	}
 }
 
@@ -144,37 +210,37 @@ func TestGraph_MutationsAndQueries(t *testing.T) {
 			check: func(t *testing.T, g *Graph[int]) {
 				g.AddVertex(1)
 				g.AddVertex(1)
-				if g.Order() != 1 || !g.ContainsVertex(1) || g.ContainsVertex(99) {
-					t.Fatalf("unexpected vertex state: Order()=%d", g.Order())
+				if g.VertexCount() != 1 || !g.HasVertex(1) || g.HasVertex(99) {
+					t.Fatalf("unexpected vertex state: VertexCount()=%d", g.VertexCount())
 				}
 
 				g.AddEdge(1, 2)
 				g.AddEdge(2, 3)
-				if g.Order() != 3 || g.Size() != 2 {
-					t.Fatalf("Order()=%d Size()=%d, want 3, 2", g.Order(), g.Size())
+				if g.VertexCount() != 3 || g.EdgeCount() != 2 {
+					t.Fatalf("VertexCount()=%d EdgeCount()=%d, want 3, 2", g.VertexCount(), g.EdgeCount())
 				}
-				if !g.ContainsEdge(1, 2) || !g.ContainsEdge(2, 1) || g.ContainsEdge(1, 3) {
-					t.Error("unexpected ContainsEdge results")
-				}
-
-				g.RemoveEdge(1, 3) // missing edge no-op
-				if g.Size() != 2 {
-					t.Errorf("Size() = %d, want 2", g.Size())
+				if !g.HasEdge(1, 2) || !g.HasEdge(2, 1) || g.HasEdge(1, 3) {
+					t.Error("unexpected HasEdge results")
 				}
 
-				g.RemoveEdge(2, 1)
-				if g.Size() != 1 || g.ContainsEdge(1, 2) {
+				g.DeleteEdge(1, 3) // missing edge no-op
+				if g.EdgeCount() != 2 {
+					t.Errorf("EdgeCount() = %d, want 2", g.EdgeCount())
+				}
+
+				g.DeleteEdge(2, 1)
+				if g.EdgeCount() != 1 || g.HasEdge(1, 2) {
 					t.Error("expected edge (1, 2) removed")
 				}
 
-				g.RemoveVertex(2)
-				if g.Order() != 2 || g.Size() != 0 || g.ContainsVertex(2) {
-					t.Errorf("after RemoveVertex(2): Order()=%d Size()=%d", g.Order(), g.Size())
+				g.DeleteVertex(2)
+				if g.VertexCount() != 2 || g.EdgeCount() != 0 || g.HasVertex(2) {
+					t.Errorf("after DeleteVertex(2): VertexCount()=%d EdgeCount()=%d", g.VertexCount(), g.EdgeCount())
 				}
 
 				g.Clear()
-				if g.Order() != 0 || g.Size() != 0 {
-					t.Errorf("after Clear: Order()=%d Size()=%d, want 0, 0", g.Order(), g.Size())
+				if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+					t.Errorf("after Clear: VertexCount()=%d EdgeCount()=%d, want 0, 0", g.VertexCount(), g.EdgeCount())
 				}
 			},
 		},
@@ -185,16 +251,16 @@ func TestGraph_MutationsAndQueries(t *testing.T) {
 				g.AddEdge(1, 2)
 				g.AddEdge(2, 3)
 				g.AddEdge(2, 2)
-				if g.Order() != 3 || g.Size() != 3 {
-					t.Fatalf("Order()=%d Size()=%d, want 3, 3", g.Order(), g.Size())
+				if g.VertexCount() != 3 || g.EdgeCount() != 3 {
+					t.Fatalf("VertexCount()=%d EdgeCount()=%d, want 3, 3", g.VertexCount(), g.EdgeCount())
 				}
-				if !g.ContainsEdge(1, 2) || g.ContainsEdge(2, 1) {
+				if !g.HasEdge(1, 2) || g.HasEdge(2, 1) {
 					t.Error("expected directed edge (1, 2) only")
 				}
 
-				g.RemoveVertex(2)
-				if g.Order() != 2 || g.Size() != 0 {
-					t.Errorf("after RemoveVertex(2): Order()=%d Size()=%d, want 2, 0", g.Order(), g.Size())
+				g.DeleteVertex(2)
+				if g.VertexCount() != 2 || g.EdgeCount() != 0 {
+					t.Errorf("after DeleteVertex(2): VertexCount()=%d EdgeCount()=%d, want 2, 0", g.VertexCount(), g.EdgeCount())
 				}
 			},
 		},
@@ -409,8 +475,8 @@ func TestGraph_Iterators(t *testing.T) {
 				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 5}, {5, 10}, {10, 20}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() = %v, want %v", got, want)
 				}
-				if got := len(collectUndirectedEdges(g.Edges())); got != g.Size() {
-					t.Errorf("len(Edges()) = %d, want Size() %d", got, g.Size())
+				if got := len(collectUndirectedEdges(g.Edges())); got != g.EdgeCount() {
+					t.Errorf("len(Edges()) = %d, want EdgeCount() %d", got, g.EdgeCount())
 				}
 				if got, want := collectEdges(g.IncidentEdges(5)), []edgePair{{5, 5}, {5, 10}}; !slices.Equal(got, want) {
 					t.Errorf("IncidentEdges(5) = %v, want %v", got, want)
@@ -422,7 +488,7 @@ func TestGraph_Iterators(t *testing.T) {
 					t.Errorf("InEdges(5) = %v, want %v", got, want)
 				}
 
-				g.RemoveVertex(5)
+				g.DeleteVertex(5)
 				g.AddEdge(5, 10)
 				if got, want := collectUndirectedEdges(g.Edges()), []edgePair{{5, 10}, {10, 20}}; !slices.Equal(got, want) {
 					t.Errorf("Edges() after remove/re-add = %v, want %v", got, want)

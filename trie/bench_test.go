@@ -31,28 +31,28 @@ func buildBytePool(keys []string) [][]byte {
 	return out
 }
 
-func BenchmarkStringMap_PutPool(b *testing.B) {
+func BenchmarkStringMap_SetPool(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		m.Put(keys[i%benchSize], i)
+		m.Set(keys[i%benchSize], i)
 	}
 }
 
-func BenchmarkStringMap_PutRemove(b *testing.B) {
+func BenchmarkStringMap_SetDelete(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		k := keys[i%benchSize]
-		m.Remove(k)
-		m.Put(k, i)
+		m.Delete(k)
+		m.Set(k, i)
 	}
 }
 
@@ -61,7 +61,7 @@ func BenchmarkStringMap_Get(b *testing.B) {
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -74,7 +74,7 @@ func BenchmarkStringMap_HasPrefix(b *testing.B) {
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -87,7 +87,7 @@ func BenchmarkStringMap_LongestPrefixOf(b *testing.B) {
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	query := "api/v1/resource/0500/detail/subpath"
 	b.ResetTimer()
@@ -101,7 +101,7 @@ func BenchmarkStringMap_Values(b *testing.B) {
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -118,7 +118,7 @@ func BenchmarkStringMap_KeysWithPrefixPool(b *testing.B) {
 	keys := buildStringPool(benchSize)
 	m := trie.NewMap[int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -130,28 +130,28 @@ func BenchmarkStringMap_KeysWithPrefixPool(b *testing.B) {
 	}
 }
 
-func BenchmarkSliceMap_PutPool(b *testing.B) {
+func BenchmarkSliceMap_SetPool(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildBytePool(buildStringPool(benchSize))
 	m := trie.NewSliceMap[byte, int]()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		m.Put(keys[i%benchSize], i)
+		m.Set(keys[i%benchSize], i)
 	}
 }
 
-func BenchmarkSliceMap_PutRemove(b *testing.B) {
+func BenchmarkSliceMap_SetDelete(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildBytePool(buildStringPool(benchSize))
 	m := trie.NewSliceMap[byte, int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		k := keys[i%benchSize]
-		m.Remove(k)
-		m.Put(k, i)
+		m.Delete(k)
+		m.Set(k, i)
 	}
 }
 
@@ -160,7 +160,7 @@ func BenchmarkSliceMap_Get(b *testing.B) {
 	keys := buildBytePool(buildStringPool(benchSize))
 	m := trie.NewSliceMap[byte, int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -173,7 +173,7 @@ func BenchmarkSliceMap_HasPrefix(b *testing.B) {
 	keys := buildBytePool(buildStringPool(benchSize))
 	m := trie.NewSliceMap[byte, int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	prefix := []byte("api/v1/resource/")
 	b.ResetTimer()
@@ -187,7 +187,7 @@ func BenchmarkSliceMap_Values(b *testing.B) {
 	keys := buildBytePool(buildStringPool(benchSize))
 	m := trie.NewSliceMap[byte, int]()
 	for i, k := range keys {
-		m.Put(k, i)
+		m.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
@@ -199,7 +199,7 @@ func BenchmarkSliceMap_Values(b *testing.B) {
 	}
 }
 
-func BenchmarkStringSet_Contains(b *testing.B) {
+func BenchmarkStringSet_Has(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildStringPool(benchSize)
 	s := trie.NewSet()
@@ -208,21 +208,21 @@ func BenchmarkStringSet_Contains(b *testing.B) {
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		sinkBool = s.Contains(keys[i%benchSize])
+		sinkBool = s.Has(keys[i%benchSize])
 	}
 }
 
-func BenchmarkStringMap_PutAll(b *testing.B) {
+func BenchmarkStringMap_SetAll(b *testing.B) {
 	b.ReportAllocs()
 	keys := buildStringPool(benchSize)
 	src := trie.NewMap[int]()
 	for i, k := range keys {
-		src.Put(k, i)
+		src.Set(k, i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		dst := trie.NewMap[int]()
-		dst.PutAll(src.All())
-		sinkInt = dst.Size()
+		dst.SetAll(src.All())
+		sinkInt = dst.Len()
 	}
 }

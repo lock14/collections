@@ -8,45 +8,47 @@ This guide defines the architecture principles, package layout, local developmen
 Every package in this repository follows consistent design invariants:
 
 - **Generics and type safety**: Use Go 1.23+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
-  Avoid `interface{}` or `any` boxing and runtime type assertions. Sorted collections provide `New` with
-  `WithComparator` for custom ordering and `NewOrdered` for `cmp.Ordered` types.
-- **Interface compliance**: Implement the generic collection interfaces in `collections.go` and `fmt.Stringer` where
+  Avoid `interface{}` or `any` boxing and runtime type assertions. Sorted collections and heaps provide `New` for
+  `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
+- **Interface compliance**: Implement the nine flat collection interfaces in `collections.go` and `fmt.Stringer` where
   applicable. Declare compile-time interface assertions on every concrete struct:
 
   ```go
   var (
-  	_ collections.MutableSet[int] = (*HashSet[int])(nil)
-  	_ fmt.Stringer                = (*HashSet[int])(nil)
+  	_ collections.Set[int] = (*HashSet[int])(nil)
+  	_ fmt.Stringer         = (*HashSet[int])(nil)
   )
   ```
 
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and support safe `AddAll` and `PutAll` self-iteration (`c.AddAll(c.All())`, `m.PutAll(m.All())`,
+  leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
   and `Backward()`) without `defer` allocations inside iterator closures.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching Go's built-in slice and map
   philosophy. Never add internal mutexes or sync primitives to collection structs. Callers manage synchronization.
-- **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
-  allocations (`0 B/op` and `0 allocs/op` in benchmarks).
+- **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
+  (`0 B/op` and `0 allocs/op` in benchmarks).
 - **Predictable memory and growth**: Keep growth policies amortized O(1), such as geometric resizing, and expose
-  capacity configuration through `Option` and `WithCapacity`. Scope `Clear` and word scans to active elements rather
-  than unused capacity.
+  capacity configuration through non-generic `Option` and `WithCapacity`. Scope `Clear` and word scans to active
+  elements rather than unused capacity.
 - **General-purpose trade-offs**: Prioritize broad real-world performance and safe memory lifecycle over narrow
   microbenchmark wins. Avoid extra internal complexity, default-only fast paths, or arenas that retain peak memory
   indefinitely unless `internal/workload` demonstrates clear net gains without regressing spiky or small-instance use.
-- **String representations**: Match Go's built-in `fmt.Stringer` output formats. Format `Collection[T]` as `[e1 e2 e3]`
-  (`[]` when empty), `Map[K, V]` as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
+- **String representations**: Match Go's built-in `fmt.Stringer` output formats. Format sets and sequences as
+  `[e1 e2 e3]` (`[]` when empty), maps as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
   `digraph[...]`.
-- **Panic and error alignment**: Follow Go built-in panic semantics across all operations:
+- **Zero-value and panic alignment**: Follow idiomatic Go semantics across all operations:
   - **Slice-like indexing** (`Get`, `Set`, `Insert`, and `RemoveAt`): Panic with a clear index error when out of bounds
     (`0..size` for `Insert`, and `0..size-1` otherwise).
-  - **Positional access and extraction** (such as `Remove`, `First`, `Last`, `Peek`, `Pop`, or `PollFirst`): Panic with
-    a clear error on an empty collection.
-  - **Invalid options** (`WithCapacity`, `WithMaxElements`, and `WithDegree`): Panic in `New` on negative capacity,
-    non-positive `maxElements`, or degree less than 2.
-  - **Targeted deletions and lookups** (`RemoveElement`, `Map.Remove`, and `Map.Get`): Treat deletion of an absent
-    element or key as a silent no-op matching `delete(m, k)`. Return `(V, bool)` using the comma-OK idiom for lookups
-    without panicking on missing keys.
+  - **Empty extraction and peeks** (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`, `First`, `Last`,
+    `PopFirst`, and `PopLast`): Return `(zero, false)` or `(zero, zero, false)` via comma-OK instead of panicking.
+  - **Zero-value safety**: Non-comparator types are usable at their zero value. Comparator-backed types (`treemap`,
+    `treeset`, and `heap`) treat zero-value reads as empty and panic clearly on mutation.
+  - **Invalid options** (`WithCapacity`, `WithMaxElements`, `WithDegree`, and `NewFunc(nil)`): Panic in constructors on
+    negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option.
+  - **Targeted deletions and lookups** (`Delete`, `DeleteVertex`, `DeleteEdge`, `Map.Get`, and `SetLabel`): Treat
+    deletion of an absent item as a silent no-op matching `delete(m, k)`. Return `(V, bool)` or `bool` for lookups and
+    label updates without panicking when absent.
 
 ## Package architecture and file structure
 
@@ -113,9 +115,9 @@ Write unit tests using the table-driven pattern:
 Write property-based, stateful model, and complexity tests in `prop_test.go` (`package <pkg>`) using
 `pgregory.net/rapid` and `internal/proptest`:
 
-- Reuse the matching `internal/proptest` contract suite (`MutableList`, `MutableDeque`, `MutableSet`,
-  `MutableNavigableMap`, and peers) and attach a `CheckInternal` callback to verify private structural invariants after
-  every mutation.
+- Reuse the matching `internal/proptest` contract suite (`List`, `Deque`, `Queue`, `Set`, `SequencedSet`, `SortedSet`,
+  `Map`, `SequencedMap`, and `SortedMap`) and attach a `CheckInternal` callback to verify private structural invariants
+  after every mutation.
 - Name each property with `proptest.Check(t, "<Area>/<Law>", ...)` so `go test -v` prints a readable specification, and
   keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files.
 - Pass `-rapid.checks`, `-rapid.steps`, and `-rapid.shrinktime` to run extended stress checks locally, or pass

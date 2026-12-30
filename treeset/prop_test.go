@@ -17,8 +17,8 @@ func TestTreeSet_Properties(t *testing.T) {
 	t.Parallel()
 
 	t.Run("DefaultDegree", func(t *testing.T) {
-		proptest.MutableNavigableSet(t, proptest.NavigableSetSpec[int]{
-			New:     func() collections.MutableNavigableSet[int] { return NewOrdered[int]() },
+		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
+			New:     func() collections.SortedSet[int] { return New[int]() },
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Compare: cmp.Compare[int],
@@ -26,8 +26,8 @@ func TestTreeSet_Properties(t *testing.T) {
 	})
 
 	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
-		proptest.MutableNavigableSet(t, proptest.NavigableSetSpec[int]{
-			New:     func() collections.MutableNavigableSet[int] { return NewOrdered[int](WithDegree[int](2)) },
+		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
+			New:     func() collections.SortedSet[int] { return New[int](WithDegree(2)) },
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Compare: cmp.Compare[int],
@@ -36,9 +36,9 @@ func TestTreeSet_Properties(t *testing.T) {
 
 	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
 		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		proptest.MutableNavigableSet(t, proptest.NavigableSetSpec[int]{
-			New: func() collections.MutableNavigableSet[int] {
-				return New[int](WithComparator(rev), WithDegree[int](3))
+		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
+			New: func() collections.SortedSet[int] {
+				return NewFunc[int](rev, WithDegree(3))
 			},
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
@@ -52,14 +52,16 @@ func TestTreeSet_Properties(t *testing.T) {
 			tag string
 		}
 		byKey := func(a, b item) int { return cmp.Compare(a.key, b.key) }
-		s := New[item](WithComparator(byKey), WithDegree[item](2))
+		s := NewFunc[item](byKey, WithDegree(2))
 
 		k := rapid.IntRange(-20, 20).Draw(t, "k")
 		s.Add(item{key: k, tag: "first"})
 		s.Add(item{key: k, tag: "second"})
-		proptest.Equal(t, "Size", s.Size(), 1)
-		proptest.Equal(t, "First retains original tag", s.First().tag, "first")
-		proptest.True(t, "Contains matches equivalent", s.Contains(item{key: k, tag: "probe"}))
+		proptest.Equal(t, "Len", s.Len(), 1)
+		first, ok := s.First()
+		proptest.True(t, "First ok", ok)
+		proptest.Equal(t, "First retains original tag", first.tag, "first")
+		proptest.True(t, "Has matches equivalent", s.Has(item{key: k, tag: "probe"}))
 
 		fl, okF := s.Floor(item{key: k, tag: "probe"})
 		proptest.True(t, "Floor ok", okF)
@@ -68,13 +70,13 @@ func TestTreeSet_Properties(t *testing.T) {
 		proptest.True(t, "Ceiling ok", okC)
 		proptest.Equal(t, "Ceiling tag", cl.tag, "first")
 
-		s.RemoveElement(item{key: k, tag: "other"})
-		proptest.True(t, "RemoveElement deletes by comparator equivalence", s.Empty())
+		s.Delete(item{key: k, tag: "other"})
+		proptest.Equal(t, "Delete deletes by comparator equivalence", s.Len(), 0)
 	})
 
 	proptest.Check(t, "NonComparable/Slice_elements_ordered_by_slices_Compare", func(t *rapid.T) {
 		xss := rapid.SliceOfN(rapid.SliceOfN(rapid.IntRange(-5, 5), 0, 5), 0, 25).Draw(t, "xss")
-		s := New[[]int](WithComparator(slices.Compare[[]int]), WithDegree[[]int](2))
+		s := NewFunc[[]int](slices.Compare[[]int], WithDegree(2))
 		for _, xs := range xss {
 			s.Add(xs)
 		}
@@ -89,7 +91,7 @@ func TestTreeSet_Properties(t *testing.T) {
 			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
-		s := NewOrdered[float64](WithDegree[float64](2))
+		s := New[float64](WithDegree(2))
 		s.AddAll(slices.Values(xs))
 
 		got := proptest.CollectSeq(s.All())
@@ -98,39 +100,44 @@ func TestTreeSet_Properties(t *testing.T) {
 		}
 	})
 
-	proptest.Check(t, "BTree/Degree2_absent_RemoveElement_preserves_set", func(t *rapid.T) {
+	proptest.Check(t, "BTree/Degree2_absent_Delete_preserves_set", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-40, 40), 0, 40).Draw(t, "xs")
-		s := NewOrdered[int](WithDegree[int](2))
+		s := New[int](WithDegree(2))
 		s.AddAll(slices.Values(xs))
 		before := proptest.CollectSeq(s.All())
 
-		// Removing absent elements triggers top-down proactive fill or merge
-		// without altering logical set contents.
 		for range 10 {
 			probe := rapid.IntRange(-60, 60).Draw(t, "probe")
-			if !s.Contains(probe) {
-				s.RemoveElement(probe)
-				proptest.SliceEqual(t, "unchanged after absent RemoveElement", proptest.CollectSeq(s.All()), before)
+			if !s.Has(probe) {
+				s.Delete(probe)
+				proptest.SliceEqual(t, "unchanged after absent Delete", proptest.CollectSeq(s.All()), before)
 			}
 		}
 	})
 
-	proptest.Check(t, "Isomorphism/Matches_BitSet_on_all_NavigableSet_operations", func(t *rapid.T) {
-		ts := NewOrdered[int](WithDegree[int](2))
+	proptest.Check(t, "Isomorphism/Matches_BitSet_on_all_SortedSet_operations", func(t *rapid.T) {
+		ts := New[int](WithDegree(2))
 		bs := bitset.New()
 		elemGen := rapid.IntRange(0, 200)
 		queryGen := rapid.IntRange(-10, 220)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				proptest.Equal(t, "Size", ts.Size(), bs.Size())
-				proptest.Equal(t, "Empty", ts.Empty(), bs.Empty())
+				proptest.Equal(t, "Len", ts.Len(), bs.Len())
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(ts.All()), proptest.CollectSeq(bs.All()))
 				proptest.SliceEqual(t, "Backward", proptest.CollectSeq(ts.Backward()), proptest.CollectSeq(bs.Backward()))
 				proptest.Equal(t, "String", ts.String(), bs.String())
-				if !ts.Empty() {
-					proptest.Equal(t, "First", ts.First(), bs.First())
-					proptest.Equal(t, "Last", ts.Last(), bs.Last())
+				tf, tokF := ts.First()
+				bf, bokF := bs.First()
+				proptest.Equal(t, "First ok", tokF, bokF)
+				if tokF {
+					proptest.Equal(t, "First", tf, bf)
+				}
+				tl, tokL := ts.Last()
+				bl, bokL := bs.Last()
+				proptest.Equal(t, "Last ok", tokL, bokL)
+				if tokL {
+					proptest.Equal(t, "Last", tl, bl)
 				}
 			},
 			"Add": func(t *rapid.T) {
@@ -143,22 +150,26 @@ func TestTreeSet_Properties(t *testing.T) {
 				ts.AddAll(slices.Values(xs))
 				bs.AddAll(slices.Values(xs))
 			},
-			"RemoveElement": func(t *rapid.T) {
+			"Delete": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
-				ts.RemoveElement(v)
-				bs.RemoveElement(v)
+				ts.Delete(v)
+				bs.Delete(v)
 			},
-			"PollFirst": func(t *rapid.T) {
-				if ts.Empty() {
-					return
+			"PopFirst": func(t *rapid.T) {
+				tv, tok := ts.PopFirst()
+				bv, bok := bs.PopFirst()
+				proptest.Equal(t, "PopFirst ok", tok, bok)
+				if tok {
+					proptest.Equal(t, "PopFirst", tv, bv)
 				}
-				proptest.Equal(t, "PollFirst", ts.PollFirst(), bs.PollFirst())
 			},
-			"PollLast": func(t *rapid.T) {
-				if ts.Empty() {
-					return
+			"PopLast": func(t *rapid.T) {
+				tv, tok := ts.PopLast()
+				bv, bok := bs.PopLast()
+				proptest.Equal(t, "PopLast ok", tok, bok)
+				if tok {
+					proptest.Equal(t, "PopLast", tv, bv)
 				}
-				proptest.Equal(t, "PollLast", ts.PollLast(), bs.PollLast())
 			},
 			"Proximity_and_Range": func(t *rapid.T) {
 				q := queryGen.Draw(t, "q")
@@ -202,52 +213,42 @@ func TestTreeSet_Properties(t *testing.T) {
 
 	proptest.Check(t, "Options/Precedence_slice_isolation_and_panics", func(t *rapid.T) {
 		badDeg := rapid.IntRange(-100, 1).Draw(t, "badDeg")
-		proptest.Panics(t, "NewOrdered WithDegree(<2)", func() {
-			NewOrdered[int](WithDegree[int](badDeg))
+		proptest.Panics(t, "New WithDegree(<2)", func() {
+			New[int](WithDegree(badDeg))
 		})
-		proptest.Panics(t, "New without comparator", func() {
-			New[int]()
-		})
-		proptest.Panics(t, "NewOrdered WithComparator(nil)", func() {
-			NewOrdered[int](WithComparator[int](nil))
+		proptest.Panics(t, "NewFunc nil comparator", func() {
+			NewFunc[int](nil)
 		})
 
-		// Caller option slice with spare capacity is not mutated by NewOrdered,
-		// and custom comparator overrides default natural order.
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		opts := make([]Option[int], 1, 4)
-		opts[0] = WithComparator(rev)
-		s := NewOrdered[int](opts...)
+		opts := make([]Option, 1, 4)
+		opts[0] = WithDegree(4)
+		s := New[int](opts...)
 		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
-		s.Add(1)
-		s.Add(2)
-		proptest.SliceEqual(t, "WithComparator overrides NewOrdered", proptest.CollectSeq(s.All()), []int{2, 1})
+		proptest.Equal(t, "degree applied", s.degree, 4)
 	})
 }
 
 func TestTreeSet_Complexity(t *testing.T) {
 	const n = 100_000
 	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
-	s := New[int](WithComparator[int](cmpFn))
+	s := NewFunc[int](cmpFn)
 	for i := range n {
 		s.Add(i * 2)
 	}
 
 	*calls = 0
-	_ = s.Contains(n - 2)
-	proptest.AssertMaxCalls(t, "Contains_100k", *calls, 35)
+	_ = s.Has(n - 2)
+	proptest.AssertMaxCalls(t, "Has_100k", *calls, 35)
 
 	*calls = 0
 	for range s.Between(40_000, 40_040) {
 	}
 	proptest.AssertMaxCalls(t, "Between_k20_of_100k", *calls, 80)
 
-	// Verify AddAll performs a single B-tree pass per item (matching loop Add)
-	// rather than double-searching via Contains and Add.
 	cmp1, calls1 := proptest.CountingComparator(cmp.Compare[int])
 	cmp2, calls2 := proptest.CountingComparator(cmp.Compare[int])
-	s1 := New[int](WithComparator[int](cmp1))
-	s2 := New[int](WithComparator[int](cmp2))
+	s1 := NewFunc[int](cmp1)
+	s2 := NewFunc[int](cmp2)
 	batch := make([]int, 1_000)
 	for i := range batch {
 		batch[i] = i * 3
@@ -262,8 +263,12 @@ func TestTreeSet_Complexity(t *testing.T) {
 
 	var sink int
 	var sinkBool bool
-	proptest.AssertZeroAllocs(t, "Contains", func() { sinkBool = s.Contains(1024) })
-	proptest.AssertZeroAllocs(t, "First_and_Last", func() { sink = s.First() + s.Last() })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(1024) })
+	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
+		f, _ := s.First()
+		l, _ := s.Last()
+		sink = f + l
+	})
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
 		for v := range s.All() {
 			sink = v
@@ -278,20 +283,20 @@ func TestTreeSet_EmpiricalComplexity(t *testing.T) {
 
 	var sinkBool bool
 	var sink int
-	proptest.AssertBigO(t, "Contains", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		s := NewOrdered[int]()
+	proptest.AssertBigO(t, "Has", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int]()
 		for i := range n {
 			s.Add(i * 2)
 		}
 		return func(iters int) {
 			for i := range iters {
-				sinkBool = s.Contains((i % n) * 2)
+				sinkBool = s.Has((i % n) * 2)
 			}
 		}
 	})
 
 	proptest.AssertBigO(t, "Between_Window20", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		s := NewOrdered[int]()
+		s := New[int]()
 		for i := range n {
 			s.Add(i)
 		}

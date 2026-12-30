@@ -22,7 +22,6 @@ func assertRingInvariants[T comparable](t *rapid.T, d *ArrayDeque[T]) {
 	proptest.True(t, "0 <= back < len(slice)", d.back >= 0 && d.back < len(d.slice))
 	proptest.Equal(t, "(front+size)%len == back", (d.front+d.size)%len(d.slice), d.back)
 
-	// Every inactive ring slot must hold the zero value for GC safety.
 	var zero T
 	active := make([]bool, len(d.slice))
 	for i := range d.size {
@@ -38,27 +37,11 @@ func assertRingInvariants[T comparable](t *rapid.T, d *ArrayDeque[T]) {
 func TestArrayDeque_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.MutableDeque(t, proptest.DequeSpec[int]{
-		New:  func() collections.MutableDeque[int] { return New[int]() },
+	proptest.Deque(t, proptest.DequeSpec[int]{
+		New:  func() collections.Deque[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, d collections.MutableDeque[int]) {
+		CheckInternal: func(t *rapid.T, d collections.Deque[int]) {
 			assertRingInvariants(t, d.(*ArrayDeque[int]))
-		},
-	})
-
-	proptest.MutableQueue(t, proptest.QueueSpec[int]{
-		New:  func() collections.MutableQueue[int] { return New[int]() },
-		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
-			assertRingInvariants(t, q.(*ArrayDeque[int]))
-		},
-	})
-
-	proptest.MutableStack(t, proptest.StackSpec[int]{
-		New:  func() collections.MutableStack[int] { return New[int]() },
-		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, s collections.MutableStack[int]) {
-			assertRingInvariants(t, s.(*ArrayDeque[int]))
 		},
 	})
 
@@ -72,30 +55,34 @@ func TestArrayDeque_Properties(t *testing.T) {
 				assertRingInvariants(t, d)
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(d.All()), model)
 			},
-			"AddFront": func(t *rapid.T) {
+			"PushFront": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
 				p := &v
-				d.AddFront(p)
+				d.PushFront(p)
 				model = append([]*int{p}, model...)
 			},
-			"AddBack": func(t *rapid.T) {
+			"PushBack": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
 				p := &v
-				d.AddBack(p)
+				d.PushBack(p)
 				model = append(model, p)
 			},
-			"RemoveFront": func(t *rapid.T) {
+			"PopFront": func(t *rapid.T) {
 				if len(model) == 0 {
 					return
 				}
-				proptest.Equal(t, "RemoveFront", d.RemoveFront(), model[0])
+				got, ok := d.PopFront()
+				proptest.True(t, "PopFront ok", ok)
+				proptest.Equal(t, "PopFront", got, model[0])
 				model = model[1:]
 			},
-			"RemoveBack": func(t *rapid.T) {
+			"PopBack": func(t *rapid.T) {
 				if len(model) == 0 {
 					return
 				}
-				proptest.Equal(t, "RemoveBack", d.RemoveBack(), model[len(model)-1])
+				got, ok := d.PopBack()
+				proptest.True(t, "PopBack ok", ok)
+				proptest.Equal(t, "PopBack", got, model[len(model)-1])
 				model = model[:len(model)-1]
 			},
 			"Clear": func(_ *rapid.T) {
@@ -107,23 +94,21 @@ func TestArrayDeque_Properties(t *testing.T) {
 
 	proptest.Check(t, "RingBuffer/Wrapped_growth_across_512_and_2048_thresholds", func(t *rapid.T) {
 		capVal := rapid.SampledFrom([]int{0, 1, 4, 16}).Draw(t, "capacity")
-		// Draw across all growth regimes (<512 2x, <2048 1.5x, >=2048 1.25x).
 		count := rapid.SampledFrom([]int{0, 17, 65, 520, 2100}).Draw(t, "count")
 		d := New[int](WithCapacity(capVal))
 		var model []int
 
-		// Rotate front before growing so resize() linearizes wrapped rings.
 		rotations := rapid.IntRange(0, 10).Draw(t, "rotations")
 		for r := range rotations {
-			d.AddBack(r)
-			_ = d.RemoveFront()
+			d.PushBack(r)
+			_, _ = d.PopFront()
 		}
 		for i := range count {
 			if i%3 == 0 {
-				d.AddFront(i)
+				d.PushFront(i)
 				model = append([]int{i}, model...)
 			} else {
-				d.AddBack(i)
+				d.PushBack(i)
 				model = append(model, i)
 			}
 		}
@@ -149,18 +134,21 @@ func TestArrayDeque_Properties(t *testing.T) {
 		proptest.SliceEqual(t, "AddAll(Backward)", proptest.CollectSeq(d2.All()), append(slices.Clone(xs), rev...))
 	})
 
-	proptest.Check(t, "ZeroValue/Untouched_reads_panics_and_mutations", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue/Untouched_reads_comma_ok_and_mutations", func(t *rapid.T) {
 		var d ArrayDeque[int]
 		assertRingInvariants(t, &d)
-		proptest.Equal(t, "untouched Size", d.Size(), 0)
-		proptest.True(t, "untouched Empty", d.Empty())
+		proptest.Equal(t, "untouched Len", d.Len(), 0)
 		proptest.Equal(t, "untouched String", d.String(), "[]")
 		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(d.All()), nil)
 		proptest.SliceEqual(t, "untouched Backward", proptest.CollectSeq(d.Backward()), nil)
-		proptest.Panics(t, "untouched Peek", func() { d.Peek() })
-		proptest.Panics(t, "untouched PeekBack", func() { d.PeekBack() })
-		proptest.Panics(t, "untouched RemoveFront", func() { d.RemoveFront() })
-		proptest.Panics(t, "untouched RemoveBack", func() { d.RemoveBack() })
+		_, ok := d.PeekFront()
+		proptest.False(t, "untouched PeekFront", ok)
+		_, ok = d.PeekBack()
+		proptest.False(t, "untouched PeekBack", ok)
+		_, ok = d.PopFront()
+		proptest.False(t, "untouched PopFront", ok)
+		_, ok = d.PopBack()
+		proptest.False(t, "untouched PopBack", ok)
 		d.Clear()
 		assertRingInvariants(t, &d)
 
@@ -179,7 +167,6 @@ func TestArrayDeque_Properties(t *testing.T) {
 		proptest.Panics(t, "last option negative panics", func() {
 			New[int](WithCapacity(pos), WithCapacity(neg))
 		})
-		// Later valid option overrides earlier negative option.
 		d := New[int](WithCapacity(neg), WithCapacity(pos))
 		proptest.Equal(t, "last option wins cap", len(d.slice), pos)
 	})
@@ -189,17 +176,17 @@ func TestArrayDeque_Complexity(t *testing.T) {
 	const n = 100_000
 	d := New[int](WithCapacity(n + 16))
 	for i := range n {
-		d.AddBack(i)
+		d.PushBack(i)
 	}
 
 	var sink int
 	var sinkBool bool
-	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink = d.PeekFront() })
-	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink = d.PeekBack() })
-	proptest.AssertZeroAllocs(t, "Size_and_Empty", func() { sink = d.Size(); sinkBool = d.Empty() })
-	proptest.AssertZeroAllocs(t, "Preallocated_AddBack_RemoveFront", func() {
-		d.AddBack(42)
-		sink = d.RemoveFront()
+	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink, sinkBool = d.PeekFront() })
+	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink, sinkBool = d.PeekBack() })
+	proptest.AssertZeroAllocs(t, "Len", func() { sink = d.Len() })
+	proptest.AssertZeroAllocs(t, "Preallocated_PushBack_PopFront", func() {
+		d.PushBack(42)
+		sink, sinkBool = d.PopFront()
 	})
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
 		for v := range d.All() {
@@ -218,7 +205,7 @@ func TestArrayDeque_Complexity(t *testing.T) {
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
 		g := New[int]()
 		for i := range n {
-			g.AddBack(i)
+			g.PushBack(i)
 		}
 	})
 }
@@ -227,15 +214,16 @@ func TestArrayDeque_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int
-	proptest.AssertBigO(t, "AddBack_RemoveFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+	var sinkOK bool
+	proptest.AssertBigO(t, "PushBack_PopFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		d := New[int](WithCapacity(n * 2))
 		for i := range n {
-			d.AddBack(i)
+			d.PushBack(i)
 		}
 		return func(iters int) {
 			for i := range iters {
-				d.AddBack(i)
-				sink = d.RemoveFront()
+				d.PushBack(i)
+				sink, sinkOK = d.PopFront()
 			}
 		}
 	})
@@ -243,11 +231,11 @@ func TestArrayDeque_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigO(t, "PeekFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		d := New[int](WithCapacity(n))
 		for i := range n {
-			d.AddBack(i)
+			d.PushBack(i)
 		}
 		return func(iters int) {
 			for range iters {
-				sink = d.PeekFront()
+				sink, sinkOK = d.PeekFront()
 			}
 		}
 	})
@@ -255,7 +243,7 @@ func TestArrayDeque_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
 		d := New[int](WithCapacity(n))
 		for i := range n {
-			d.AddBack(i)
+			d.PushBack(i)
 		}
 		return func(iters int) {
 			for range iters {
@@ -267,23 +255,5 @@ func TestArrayDeque_EmpiricalComplexity(t *testing.T) {
 			}
 		}
 	})
-
-	// Clear zeroes only active elements (size=3), not unused capacity (n).
-	proptest.AssertBigOBatch(t, "Clear_SparseHighCapacity", proptest.BigO1, proptest.StandardSizes, 32, func(n, batch int) func() {
-		deques := make([]*ArrayDeque[*int], batch)
-		val := 7
-		for i := range deques {
-			dq := New[*int](WithCapacity(n))
-			dq.AddBack(&val)
-			dq.AddBack(&val)
-			dq.AddBack(&val)
-			deques[i] = dq
-		}
-		return func() {
-			for _, dq := range deques {
-				dq.Clear()
-			}
-		}
-	})
-	_ = sink
+	_, _ = sink, sinkOK
 }

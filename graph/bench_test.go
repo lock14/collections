@@ -24,18 +24,18 @@ func buildBenchDirectedGraph(n int) *graph.Graph[int] {
 	return g
 }
 
-func BenchmarkGraph_AddRemoveVertex(b *testing.B) {
+func BenchmarkGraph_AddDeleteVertex(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		v := benchSize + (i & 1023)
 		g.AddVertex(v)
-		g.RemoveVertex(v)
+		g.DeleteVertex(v)
 	}
 }
 
-func BenchmarkGraph_AddRemoveEdge(b *testing.B) {
+func BenchmarkGraph_AddDeleteEdge(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -43,7 +43,7 @@ func BenchmarkGraph_AddRemoveEdge(b *testing.B) {
 		u := i % benchSize
 		v := (u + 503) % benchSize
 		g.AddEdge(u, v)
-		g.RemoveEdge(u, v)
+		g.DeleteEdge(u, v)
 	}
 }
 
@@ -54,17 +54,17 @@ func BenchmarkGraph_AddVertex_Preallocated(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		g.AddVertex(i)
 	}
-	sinkInt = g.Order()
+	sinkInt = g.VertexCount()
 }
 
-func BenchmarkGraph_ContainsEdge(b *testing.B) {
+func BenchmarkGraph_HasEdge(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var ok bool
 	for i := 0; i < b.N; i++ {
 		u := i % benchSize
-		ok = g.ContainsEdge(u, (u+1)%benchSize)
+		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
 	sinkBool = ok
 }

@@ -25,18 +25,18 @@ func buildBenchDirectedGraph(n int) *labeledgraph.LabeledGraph[int, string] {
 	return g
 }
 
-func BenchmarkLabeledGraph_AddRemoveVertex(b *testing.B) {
+func BenchmarkLabeledGraph_AddDeleteVertex(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		v := benchSize + (i & 1023)
 		g.AddVertex(v)
-		g.RemoveVertex(v)
+		g.DeleteVertex(v)
 	}
 }
 
-func BenchmarkLabeledGraph_AddRemoveEdge(b *testing.B) {
+func BenchmarkLabeledGraph_AddDeleteEdge(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
@@ -44,7 +44,7 @@ func BenchmarkLabeledGraph_AddRemoveEdge(b *testing.B) {
 		u := i % benchSize
 		v := (u + 503) % benchSize
 		g.AddEdge(u, v, "dyn")
-		g.RemoveEdge(u, v)
+		g.DeleteEdge(u, v)
 	}
 }
 
@@ -55,17 +55,17 @@ func BenchmarkLabeledGraph_AddVertex_Preallocated(b *testing.B) {
 	for i := 0; i < b.N; i++ {
 		g.AddVertex(i)
 	}
-	sinkInt = g.Order()
+	sinkInt = g.VertexCount()
 }
 
-func BenchmarkLabeledGraph_ContainsEdge(b *testing.B) {
+func BenchmarkLabeledGraph_HasEdge(b *testing.B) {
 	g := buildBenchDirectedGraph(benchSize)
 	b.ReportAllocs()
 	b.ResetTimer()
 	var ok bool
 	for i := 0; i < b.N; i++ {
 		u := i % benchSize
-		ok = g.ContainsEdge(u, (u+1)%benchSize)
+		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
 	sinkBool = ok
 }
@@ -257,8 +257,8 @@ func BenchmarkLabeledGraph_LabeledInEdges_Directed(b *testing.B) {
 	b.ResetTimer()
 	var sum int
 	for i := 0; i < b.N; i++ {
-		for e := range g.LabeledInEdges(i % benchSize) {
-			sum += e.From + e.To + len(e.Label)
+		for u, lbl := range g.LabeledInEdges(i % benchSize) {
+			sum += u + len(lbl)
 		}
 	}
 	sinkInt = sum
@@ -270,8 +270,8 @@ func BenchmarkLabeledGraph_LabeledOutEdges_Directed(b *testing.B) {
 	b.ResetTimer()
 	var sum int
 	for i := 0; i < b.N; i++ {
-		for e := range g.LabeledOutEdges(i % benchSize) {
-			sum += e.From + e.To + len(e.Label)
+		for v, lbl := range g.LabeledOutEdges(i % benchSize) {
+			sum += v + len(lbl)
 		}
 	}
 	sinkInt = sum

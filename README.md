@@ -33,7 +33,7 @@ import (
 )
 
 func main() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 
 	set.Add(5)
 	set.Add(1)
@@ -47,64 +47,69 @@ func main() {
 
 ## Core usage patterns
 
-Configurable collections accept functional options (`Option`) and expose standard Go 1.23 `iter` iterators for
-traversal:
+Configurable collections accept non-generic functional options (`Option`) and expose standard Go 1.23 `iter` iterators
+for traversal:
 
 - **Preallocate capacity, bulk-populate, or wrap existing storage**: Pass `WithCapacity(n)` to `New` on slice-backed,
   map-backed, or graph collections (such as `arraydeque.New`, `hashmap.New`, or `graph.New`) to avoid resize
-  allocations. Populate collections and maps in bulk with `AddAll` and `PutAll`, or call `arraylist.Wrap` and
-  `hashmap.Wrap` to adapt existing Go slices and maps without copying.
-- **Configure ordering and B-tree degree**: Use `NewOrdered` for `cmp.Ordered` types, or pass `WithComparator` to `New`
-  on `treemap`, `treeset`, and `heap` with helpers from `comparator` (`heap.Min` and `heap.Max` also accept `Option`
-  values). Tune B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
+  allocations. Populate collections and maps in bulk with `AddAll` and `SetAll`, or call `arraylist.Wrap` and
+  `hashmap.Wrap` to adapt existing Go slices and maps without copying. Prefer built-in `[]T` and `map[K]V` when you do
+  not need to satisfy `collections` interfaces.
+- **Configure ordering and B-tree degree**: Use `New` for `cmp.Ordered` types, or call `NewFunc` with a custom
+  comparator function from package `comparator` (`heap.NewMax` constructs a max-heap for `cmp.Ordered` elements). Tune
+  B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
 - **Query ranges, neighbors, and bitsets**: Call `From`, `To`, and `Between` for half-open range iteration on
   `treemap.TreeMap`, `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity
-  lookups, and serialize integer bitsets with `bitset.FromBytes` and `BitSet.ToBytes`.
-- **Match string and slice prefixes**: Construct mutable tries with `trie.NewMap` and `trie.NewSet` for strings or
-  `trie.NewSliceMap` and `trie.NewSliceSet` for comparable slices. Query stored prefixes through read-only `trie.Map`
-  and `trie.Set` views using `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `ShortestPrefixOf`.
-- **Model undirected and directed graphs**: Build undirected graphs by default with `graph.New` and `labeledgraph.New`,
-  or pass `WithDirected()` to create directed graphs. Traverse weighted or labeled edges without extra map lookups via
-  `LabeledEdges`, `LabeledIncidentEdges`, `LabeledInEdges`, and `LabeledOutEdges`.
-- **Preserve order and bound cache size**: `linkedhashmap.New` and `linkedhashset.New` default to `WithInsertionOrder()`.
-  Combine `WithAccessOrder()` with `WithMaxElements(n)` to evict least recently used entries automatically.
+  lookups, read the bit length with `BitLen`, and serialize integer bitsets with `bitset.FromBytes` and
+  `BitSet.ToBytes`.
+- **Match string and slice prefixes**: Construct tries with `trie.NewMap` and `trie.NewSet` for strings or
+  `trie.NewSliceMap` and `trie.NewSliceSet` for comparable slices. Program against `trie.Map` and `trie.Set` using
+  `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `DeletePrefix`.
+- **Model undirected and directed graphs**: Build undirected graphs with `graph.New` and `labeledgraph.New`, or directed
+  graphs with `graph.NewDirected` and `labeledgraph.NewDirected` (or `WithDirected()`). Iterate labeled edges with
+  `LabeledEdges` and `LabeledIncidentEdges`, or yield neighbor and label pairs via `LabeledInEdges` and
+  `LabeledOutEdges`.
+- **Preserve order and bound cache size**: `linkedhashmap.New` and `linkedhashset.New` preserve insertion order by
+  default. Call `NewLRU` for a bounded access-ordered cache, or combine `WithAccessOrder()` with `WithMaxElements(n)`.
 
 ## Package reference
 
-The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines composable read-only and
-mutable interfaces across sequence, set, and map families (including sequenced, sorted, and navigable extensions).
-Concrete implementations live in dedicated subpackages:
+The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines nine flat generic interfaces
+across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `SortedMap`), and sequences (`List`,
+`Deque`, `Queue`). Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
-| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Queue and deque | `ArrayDeque[T]` | Double-ended queue backed by a dynamic ring buffer |
-| [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List and stack | `ArrayList[T]` | Slice-backed dynamic list and stack (`New` and `Wrap`) |
-| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `MutableNavigableSet[int]` (`New` and `FromBytes`) |
+| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
+| [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List | `ArrayList[T]` | Slice-backed dynamic list implementing `collections.List[T]` (`New` and `Wrap`) |
+| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
-| [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Graph[V]` | Directed and undirected graphs without edge labels (`WithDirected`) |
+| [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Graph[V]` | Unlabeled directed and undirected graphs (`New` and `NewDirected`) |
 | [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
-| [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set |
-| [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap supporting `Min`, `Max`, `NewOrdered`, and custom comparators |
-| [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`WithDirected`) |
-| [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Hash map preserving insertion or access order with optional bounded eviction |
-| [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Hash set preserving insertion or access order with optional bounded eviction |
-| [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `MutableList` and `MutableDeque` |
-| [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | Sorted map backed by a B-tree (`WithDegree`) implementing `MutableNavigableMap` |
-| [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | Sorted set backed by a B-tree (`WithDegree`) implementing `MutableNavigableSet` |
-| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Concrete prefix tries for `string` and `[]E` slice keys implementing `Map`, `MutableMap`, `Set`, and `MutableSet` |
+| [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set implementing `collections.Set[T]` (`New`) |
+| [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap implementing `collections.Queue[T]` (`New`, `NewMax`, and `NewFunc`) |
+| [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `LabeledGraph[V, L]` | Directed and undirected graphs with typed edge labels (`New` and `NewDirected`) |
+| [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Sequenced map with insertion or access order (`New` and `NewLRU`) |
+| [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |
+| [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `collections.List[T]` and `collections.Deque[T]` (`New`) |
+| [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map implementing `collections.SortedMap[K, V]` (`New` and `NewFunc`) |
+| [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set implementing `collections.SortedSet[T]` (`New` and `NewFunc`) |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` |
 
 ## Runtime behavior and concurrency
 
-Collections align with Go's built-in slice and map semantics for allocation efficiency, error handling, and
-concurrency:
+Collections align with Go's built-in slice and map semantics for allocation efficiency, zero-value behavior, error
+handling, and concurrency:
 
-- **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` perform zero heap
-  allocations.
-- **Idiomatic panic and lookup semantics**: Out-of-bounds indexing (`Get`, `Set`, `Insert`, and `RemoveAt`) and
-  empty-collection extraction (such as `Remove`, `Pop`, or `First`) panic, as do invalid constructor options.
-  Missing-key lookups return `(zero, false)`, and targeted removals (`Map.Remove` and `Set.RemoveElement`) act as silent
-  no-ops when absent.
-- **External synchronization**: Collections aren't thread-safe by design, matching Go's built-in slices and maps.
+- **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
+- **Zero-value safety**: Non-comparator types are immediately usable at their zero value. Comparator-backed types
+  (`treemap`, `treeset`, and `heap`) treat zero-value reads as empty and panic clearly on mutation.
+- **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`,
+  `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of panicking.
+  Targeted removals (`Delete`, `DeleteVertex`, and `DeleteEdge`) act as silent no-ops when absent.
+- **Idiomatic panics**: Out-of-bounds indexing (`Get`, `Set`, `Insert`, and `RemoveAt`), invalid constructor options, and
+  mutating a zero-value comparator-backed collection panic with a clear error message.
+- **External synchronization**: Collections are not thread-safe by design, matching Go's built-in slices and maps.
   Protect concurrent access across goroutines with an external lock such as `sync.Mutex`.
 
 ## Contributing

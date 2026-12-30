@@ -8,23 +8,19 @@ import (
 )
 
 func ExampleTreeMap() {
-	// TreeMap is a map backed by a B-tree, maintaining entries sorted by key.
-	// It implements the MutableNavigableMap interface.
-	m := treemap.NewOrdered[int, string]()
+	m := treemap.New[int, string]()
 
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
-	m.Put(40, "D")
-	m.Put(50, "E")
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
+	m.Set(40, "D")
+	m.Set(50, "E")
 
-	// Iteration is always in sorted key order.
 	fmt.Println("Entries:")
 	for k, v := range m.All() {
 		fmt.Printf("- %d: %s\n", k, v)
 	}
 
-	// Navigable lookups find the closest keys.
 	k, v, _ := m.Floor(25)
 	fmt.Printf("Floor(25): %d -> %s\n", k, v)
 
@@ -43,30 +39,30 @@ func ExampleTreeMap() {
 }
 
 func ExampleNew() {
-	m := treemap.New[int, string](
-		treemap.WithDegree[int](16),
-		treemap.WithComparator(comparator.Reverse(comparator.NaturalOrder[int]())),
-	)
-	m.Put(1, "one")
-	m.Put(2, "two")
-	m.Put(3, "three")
-	fmt.Println(m.String())
-	// Output:
-	// map[3:three 2:two 1:one]
-}
-
-func ExampleNewOrdered() {
-	m := treemap.NewOrdered[string, int](treemap.WithDegree[string](8))
-	m.Put("b", 2)
-	m.Put("a", 1)
+	m := treemap.New[string, int](treemap.WithDegree(8))
+	m.Set("b", 2)
+	m.Set("a", 1)
 	fmt.Println(m.String())
 	// Output:
 	// map[a:1 b:2]
 }
 
+func ExampleNewFunc() {
+	m := treemap.NewFunc[int, string](
+		comparator.Reverse(comparator.NaturalOrder[int]()),
+		treemap.WithDegree(16),
+	)
+	m.Set(1, "one")
+	m.Set(2, "two")
+	m.Set(3, "three")
+	fmt.Println(m.String())
+	// Output:
+	// map[3:three 2:two 1:one]
+}
+
 func ExampleTreeMap_Get() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
 
 	v, ok := m.Get(1)
 	fmt.Printf("Get(1): %s, %t\n", v, ok)
@@ -79,25 +75,25 @@ func ExampleTreeMap_Get() {
 	// Get(2): , false
 }
 
-func ExampleTreeMap_Put() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
+func ExampleTreeMap_Set() {
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
 
-	fmt.Println(m.Size())
+	fmt.Println(m.Len())
 
 	// Output:
 	// 2
 }
 
-func ExampleTreeMap_PutAll() {
-	src := treemap.NewOrdered[int, string]()
-	src.Put(3, "C")
-	src.Put(1, "A")
+func ExampleTreeMap_SetAll() {
+	src := treemap.New[int, string]()
+	src.Set(3, "C")
+	src.Set(1, "A")
 
-	dst := treemap.NewOrdered[int, string]()
-	dst.Put(2, "B")
-	dst.PutAll(src.All())
+	dst := treemap.New[int, string]()
+	dst.Set(2, "B")
+	dst.SetAll(src.All())
 
 	for k, v := range dst.All() {
 		fmt.Printf("%d: %s\n", k, v)
@@ -109,62 +105,49 @@ func ExampleTreeMap_PutAll() {
 	// 3: C
 }
 
-func ExampleTreeMap_Remove() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
+func ExampleTreeMap_Delete() {
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
 
-	m.Remove(1)
-	fmt.Println(m.ContainsKey(1))
-	fmt.Println(m.Size())
+	m.Delete(1)
+	fmt.Println(m.Has(1))
+	fmt.Println(m.Len())
 
 	// Output:
 	// false
 	// 1
 }
 
-func ExampleTreeMap_Size() {
-	m := treemap.NewOrdered[int, string]()
-	fmt.Println(m.Size())
-	m.Put(1, "A")
-	fmt.Println(m.Size())
+func ExampleTreeMap_Len() {
+	m := treemap.New[int, string]()
+	fmt.Println(m.Len())
+	m.Set(1, "A")
+	fmt.Println(m.Len())
 
 	// Output:
 	// 0
 	// 1
-}
-
-func ExampleTreeMap_Empty() {
-	m := treemap.NewOrdered[int, string]()
-	fmt.Println(m.Empty())
-	m.Put(1, "A")
-	fmt.Println(m.Empty())
-
-	// Output:
-	// true
-	// false
 }
 
 func ExampleTreeMap_Clear() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
 	m.Clear()
 
-	fmt.Println(m.Empty())
-	fmt.Println(m.Size())
+	fmt.Println(m.Len())
 
 	// Output:
-	// true
 	// 0
 }
 
-func ExampleTreeMap_ContainsKey() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
+func ExampleTreeMap_Has() {
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
 
-	fmt.Println(m.ContainsKey(1))
-	fmt.Println(m.ContainsKey(2))
+	fmt.Println(m.Has(1))
+	fmt.Println(m.Has(2))
 
 	// Output:
 	// true
@@ -172,10 +155,10 @@ func ExampleTreeMap_ContainsKey() {
 }
 
 func ExampleTreeMap_All() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for k, v := range m.All() {
 		fmt.Printf("%d: %s\n", k, v)
@@ -188,10 +171,10 @@ func ExampleTreeMap_All() {
 }
 
 func ExampleTreeMap_Keys() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for k := range m.Keys() {
 		fmt.Println(k)
@@ -204,10 +187,10 @@ func ExampleTreeMap_Keys() {
 }
 
 func ExampleTreeMap_Values() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for v := range m.Values() {
 		fmt.Println(v)
@@ -220,68 +203,68 @@ func ExampleTreeMap_Values() {
 }
 
 func ExampleTreeMap_First() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(2, "B")
-	m.Put(1, "A")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(2, "B")
+	m.Set(1, "A")
+	m.Set(3, "C")
 
-	k, v := m.First()
-	fmt.Printf("%d: %s\n", k, v)
+	k, v, ok := m.First()
+	fmt.Printf("%d: %s (%t)\n", k, v, ok)
 
 	// Output:
-	// 1: A
+	// 1: A (true)
 }
 
 func ExampleTreeMap_Last() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(2, "B")
-	m.Put(1, "A")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(2, "B")
+	m.Set(1, "A")
+	m.Set(3, "C")
 
-	k, v := m.Last()
-	fmt.Printf("%d: %s\n", k, v)
+	k, v, ok := m.Last()
+	fmt.Printf("%d: %s (%t)\n", k, v, ok)
 
 	// Output:
-	// 3: C
+	// 3: C (true)
 }
 
-func ExampleTreeMap_PollFirst() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(2, "B")
-	m.Put(1, "A")
-	m.Put(3, "C")
+func ExampleTreeMap_PopFirst() {
+	m := treemap.New[int, string]()
+	m.Set(2, "B")
+	m.Set(1, "A")
+	m.Set(3, "C")
 
-	k, v := m.PollFirst()
-	fmt.Printf("Polled %d: %s\n", k, v)
-	nextK, _ := m.First()
+	k, v, ok := m.PopFirst()
+	fmt.Printf("Popped %d: %s (%t)\n", k, v, ok)
+	nextK, _, _ := m.First()
 	fmt.Printf("New First: %d\n", nextK)
 
 	// Output:
-	// Polled 1: A
+	// Popped 1: A (true)
 	// New First: 2
 }
 
-func ExampleTreeMap_PollLast() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(2, "B")
-	m.Put(1, "A")
-	m.Put(3, "C")
+func ExampleTreeMap_PopLast() {
+	m := treemap.New[int, string]()
+	m.Set(2, "B")
+	m.Set(1, "A")
+	m.Set(3, "C")
 
-	k, v := m.PollLast()
-	fmt.Printf("Polled %d: %s\n", k, v)
-	nextK, _ := m.Last()
+	k, v, ok := m.PopLast()
+	fmt.Printf("Popped %d: %s (%t)\n", k, v, ok)
+	nextK, _, _ := m.Last()
 	fmt.Printf("New Last: %d\n", nextK)
 
 	// Output:
-	// Polled 3: C
+	// Popped 3: C (true)
 	// New Last: 2
 }
 
 func ExampleTreeMap_Lower() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
 
 	k, v, ok := m.Lower(20)
 	fmt.Printf("Lower(20): %d -> %s, %t\n", k, v, ok)
@@ -295,10 +278,10 @@ func ExampleTreeMap_Lower() {
 }
 
 func ExampleTreeMap_Floor() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
 
 	k, v, ok := m.Floor(25)
 	fmt.Printf("Floor(25): %d -> %s, %t\n", k, v, ok)
@@ -312,10 +295,10 @@ func ExampleTreeMap_Floor() {
 }
 
 func ExampleTreeMap_Ceiling() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
 
 	k, v, ok := m.Ceiling(25)
 	fmt.Printf("Ceiling(25): %d -> %s, %t\n", k, v, ok)
@@ -329,10 +312,10 @@ func ExampleTreeMap_Ceiling() {
 }
 
 func ExampleTreeMap_Higher() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
 
 	k, v, ok := m.Higher(20)
 	fmt.Printf("Higher(20): %d -> %s, %t\n", k, v, ok)
@@ -346,10 +329,10 @@ func ExampleTreeMap_Higher() {
 }
 
 func ExampleTreeMap_Backward() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for k, v := range m.Backward() {
 		fmt.Printf("%d: %s\n", k, v)
@@ -362,10 +345,10 @@ func ExampleTreeMap_Backward() {
 }
 
 func ExampleTreeMap_BackwardKeys() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for k := range m.BackwardKeys() {
 		fmt.Println(k)
@@ -378,10 +361,10 @@ func ExampleTreeMap_BackwardKeys() {
 }
 
 func ExampleTreeMap_BackwardValues() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(1, "A")
-	m.Put(2, "B")
-	m.Put(3, "C")
+	m := treemap.New[int, string]()
+	m.Set(1, "A")
+	m.Set(2, "B")
+	m.Set(3, "C")
 
 	for v := range m.BackwardValues() {
 		fmt.Println(v)
@@ -394,11 +377,11 @@ func ExampleTreeMap_BackwardValues() {
 }
 
 func ExampleTreeMap_From() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
-	m.Put(40, "D")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
+	m.Set(40, "D")
 
 	for k, v := range m.From(20) {
 		fmt.Printf("%d: %s\n", k, v)
@@ -411,11 +394,11 @@ func ExampleTreeMap_From() {
 }
 
 func ExampleTreeMap_To() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
-	m.Put(40, "D")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
+	m.Set(40, "D")
 
 	for k, v := range m.To(30) {
 		fmt.Printf("%d: %s\n", k, v)
@@ -427,12 +410,12 @@ func ExampleTreeMap_To() {
 }
 
 func ExampleTreeMap_Between() {
-	m := treemap.NewOrdered[int, string]()
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
-	m.Put(40, "D")
-	m.Put(50, "E")
+	m := treemap.New[int, string]()
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
+	m.Set(40, "D")
+	m.Set(50, "E")
 
 	for k, v := range m.Between(20, 40) {
 		fmt.Printf("%d: %s\n", k, v)
@@ -444,12 +427,12 @@ func ExampleTreeMap_Between() {
 }
 
 func ExampleTreeMap_String() {
-	m := treemap.NewOrdered[int, string]()
+	m := treemap.New[int, string]()
 	fmt.Println(m.String())
 
-	m.Put(10, "A")
-	m.Put(20, "B")
-	m.Put(30, "C")
+	m.Set(10, "A")
+	m.Set(20, "B")
+	m.Set(30, "C")
 	fmt.Println(m.String())
 
 	// Output:

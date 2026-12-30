@@ -34,7 +34,7 @@ func BenchmarkTreeSet_Add(b *testing.B) {
 			keys := shuffledKeys(size)
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				s := treeset.NewOrdered[int]()
+				s := treeset.New[int]()
 				for _, k := range keys {
 					s.Add(k)
 				}
@@ -43,33 +43,33 @@ func BenchmarkTreeSet_Add(b *testing.B) {
 	}
 }
 
-func BenchmarkTreeSet_AddRemove(b *testing.B) {
+func BenchmarkTreeSet_AddDelete(b *testing.B) {
 	b.ReportAllocs()
 	keys := shuffledKeys(benchSize)
-	s := treeset.NewOrdered[int]()
+	s := treeset.New[int]()
 	for _, k := range keys {
 		s.Add(k)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
 		k := keys[i%benchSize]
-		s.RemoveElement(k)
+		s.Delete(k)
 		s.Add(k)
 	}
 }
 
-func BenchmarkTreeSet_Contains(b *testing.B) {
+func BenchmarkTreeSet_Has(b *testing.B) {
 	for _, size := range []int{1000, 10000} {
 		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			keys := shuffledKeys(size)
-			s := treeset.NewOrdered[int]()
+			s := treeset.New[int]()
 			for _, k := range keys {
 				s.Add(k)
 			}
 			b.ResetTimer()
 			for i := 0; i < b.N; i++ {
-				sinkBool = s.Contains(keys[i%size])
+				sinkBool = s.Has(keys[i%size])
 			}
 		})
 	}
@@ -77,7 +77,7 @@ func BenchmarkTreeSet_Contains(b *testing.B) {
 
 func BenchmarkTreeSet_Floor(b *testing.B) {
 	b.ReportAllocs()
-	s := treeset.NewOrdered[int]()
+	s := treeset.New[int]()
 	for i := 0; i < benchSize; i++ {
 		s.Add(i * 2)
 	}
@@ -89,19 +89,19 @@ func BenchmarkTreeSet_Floor(b *testing.B) {
 
 func BenchmarkTreeSet_First(b *testing.B) {
 	b.ReportAllocs()
-	s := treeset.NewOrdered[int]()
+	s := treeset.New[int]()
 	for i := 0; i < benchSize; i++ {
 		s.Add(i)
 	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		sinkInt = s.First()
+		sinkInt, sinkBool = s.First()
 	}
 }
 
 func BenchmarkTreeSet_All(b *testing.B) {
 	b.ReportAllocs()
-	s := treeset.NewOrdered[int]()
+	s := treeset.New[int]()
 	for i := 0; i < benchSize; i++ {
 		s.Add(i)
 	}
@@ -118,7 +118,7 @@ func BenchmarkTreeSet_All(b *testing.B) {
 func BenchmarkTreeSet_Between(b *testing.B) {
 	b.ReportAllocs()
 	const total = 10000
-	s := treeset.NewOrdered[int]()
+	s := treeset.New[int]()
 	for i := 0; i < total; i++ {
 		s.Add(i)
 	}

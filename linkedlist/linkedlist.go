@@ -1,17 +1,16 @@
 // Package linkedlist provides a generic doubly linked list implementation.
 //
-// [LinkedList] implements [collections.MutableList],
-// [collections.MutableDeque], and [fmt.Stringer] using a circular doubly linked
-// list with an embedded sentinel node. Choose linkedlist when O(1) front and
-// back updates without slice reallocations are required. For better cache
-// locality on queue or deque workloads, prefer package arraydeque; for O(1)
-// indexed access, prefer package arraylist.
+// [LinkedList] implements [collections.List], [collections.Deque], and
+// [fmt.Stringer] using a circular doubly linked list with an embedded sentinel
+// node. Choose linkedlist when O(1) front and back updates without slice
+// reallocations are required. For better cache locality on queue or deque
+// workloads, prefer package arraydeque; for O(1) indexed access, prefer
+// package arraylist.
 //
 // # Complexity
 //
-//   - AddFront, AddBack, Add, Push: O(1)
-//   - RemoveFront, RemoveBack, Remove, Pop: O(1)
-//   - PeekFront, PeekBack, Peek, Size, Empty, Clear: O(1)
+//   - PushFront, PushBack, PopFront, PopBack, PeekFront, PeekBack, Len,
+//     Clear: O(1)
 //   - Get, Set, Insert, RemoveAt: O(n) (traverses from the nearer end; O(1) at
 //     the front or back)
 //   - All, Backward: O(n)
@@ -23,9 +22,8 @@
 //
 // [LinkedList.Get], [LinkedList.Set], [LinkedList.Insert], and
 // [LinkedList.RemoveAt] panic when the index is out of bounds.
-// [LinkedList.Peek], [LinkedList.PeekFront], [LinkedList.PeekBack],
-// [LinkedList.Remove], [LinkedList.RemoveFront], [LinkedList.RemoveBack], and
-// [LinkedList.Pop] panic when the list is empty.
+// [LinkedList.PeekFront], [LinkedList.PeekBack], [LinkedList.PopFront], and
+// [LinkedList.PopBack] return (zero, false) when empty.
 //
 // # Concurrency
 //
@@ -41,9 +39,9 @@ import (
 )
 
 var (
-	_ collections.MutableList[int]  = (*LinkedList[int])(nil)
-	_ collections.MutableDeque[int] = (*LinkedList[int])(nil)
-	_ fmt.Stringer                  = (*LinkedList[int])(nil)
+	_ collections.List[int]  = (*LinkedList[int])(nil)
+	_ collections.Deque[int] = (*LinkedList[int])(nil)
+	_ fmt.Stringer           = (*LinkedList[int])(nil)
 )
 
 // LinkedList is a doubly linked list implementation.
@@ -55,8 +53,7 @@ type LinkedList[T any] struct {
 	size   int
 }
 
-// noCopy may be added to structs which must not be copied after the first use.
-// See https://golang.org/issues/8005#issuecomment-190753527 for details.
+// noCopy may be added to structs which must not be copied after first use.
 type noCopy struct{}
 
 func (*noCopy) Lock()   {}
@@ -76,41 +73,29 @@ func New[T any]() *LinkedList[T] {
 	return l
 }
 
-// Add appends the specified element to the end of the list.
-// It is an alias for AddBack.
-func (l *LinkedList[T]) Add(t T) {
-	l.AddBack(t)
-}
-
-// AddFront inserts the specified element at the front of the list.
-func (l *LinkedList[T]) AddFront(t T) {
+// PushFront inserts t at the front of the list.
+func (l *LinkedList[T]) PushFront(t T) {
 	l.lazyInit()
 	insertBefore(l.list.next, t)
 	l.size++
 }
 
-// AddBack inserts the specified element at the back of the list.
-func (l *LinkedList[T]) AddBack(t T) {
+// PushBack inserts t at the back of the list.
+func (l *LinkedList[T]) PushBack(t T) {
 	l.lazyInit()
 	insertBefore(&l.list, t)
 	l.size++
 }
 
-// Push adds the specified element to the front of the list.
-// It is an alias for AddFront.
-func (l *LinkedList[T]) Push(t T) {
-	l.AddFront(t)
-}
-
-// AddAll appends all elements from the given sequence to the back of the list.
+// AddAll appends all elements from sequence to the back of the list.
 func (l *LinkedList[T]) AddAll(sequence iter.Seq[T]) {
 	for t := range sequence {
-		l.Add(t)
+		l.PushBack(t)
 	}
 }
 
-// Set replaces the element at the specified index with the given element.
-// It panics if idx is out of bounds (idx < 0 || idx >= Size()).
+// Set replaces the element at idx with t. It panics if idx is out of bounds
+// (idx < 0 || idx >= Len()).
 func (l *LinkedList[T]) Set(idx int, t T) {
 	if n := l.get(idx); n != nil {
 		n.data = t
@@ -119,28 +104,27 @@ func (l *LinkedList[T]) Set(idx int, t T) {
 	panic("linkedlist: index out of bounds")
 }
 
-// Insert inserts the given element at the specified index, shifting subsequent
-// elements to the right. It panics if idx is out of bounds (idx < 0 ||
-// idx > Size()).
+// Insert inserts t at idx, shifting subsequent elements to the right. It panics
+// if idx is out of bounds (idx < 0 || idx > Len()).
 func (l *LinkedList[T]) Insert(idx int, t T) {
 	if idx < 0 || idx > l.size {
 		panic("linkedlist: index out of bounds")
 	}
 	if idx == l.size {
-		l.AddBack(t)
+		l.PushBack(t)
 		return
 	}
 	if idx == 0 {
-		l.AddFront(t)
+		l.PushFront(t)
 		return
 	}
 	insertBefore(l.get(idx), t)
 	l.size++
 }
 
-// RemoveAt removes and returns the element at the specified index, shifting
-// subsequent elements to the left. It panics if idx is out of bounds (idx < 0
-// || idx >= Size()).
+// RemoveAt removes and returns the element at idx, shifting subsequent
+// elements to the left. It panics if idx is out of bounds (idx < 0 ||
+// idx >= Len()).
 func (l *LinkedList[T]) RemoveAt(idx int) T {
 	n := l.get(idx)
 	if n == nil {
@@ -152,42 +136,32 @@ func (l *LinkedList[T]) RemoveAt(idx int) T {
 	return val
 }
 
-// Remove removes and returns the element at the front of the list.
-// It is an alias for RemoveFront. It panics if the list is empty.
-func (l *LinkedList[T]) Remove() T {
-	return l.RemoveFront()
-}
-
-// RemoveFront removes and returns the element at the front of the list.
-// It panics if the list is empty.
-func (l *LinkedList[T]) RemoveFront() T {
-	if l.Empty() {
-		panic("linkedlist: cannot remove from an empty list")
+// PopFront removes and returns the front element and reports whether the list
+// was non-empty.
+func (l *LinkedList[T]) PopFront() (T, bool) {
+	if l.size == 0 {
+		var zero T
+		return zero, false
 	}
 	n := l.list.next
 	val := n.data
 	unlink(n)
 	l.size--
-	return val
+	return val, true
 }
 
-// RemoveBack removes and returns the element at the back of the list.
-// It panics if the list is empty.
-func (l *LinkedList[T]) RemoveBack() T {
-	if l.Empty() {
-		panic("linkedlist: cannot remove from an empty list")
+// PopBack removes and returns the back element and reports whether the list
+// was non-empty.
+func (l *LinkedList[T]) PopBack() (T, bool) {
+	if l.size == 0 {
+		var zero T
+		return zero, false
 	}
 	n := l.list.prev
 	val := n.data
 	unlink(n)
 	l.size--
-	return val
-}
-
-// Pop removes and returns the element at the front of the list.
-// It is an alias for RemoveFront. It panics if the list is empty.
-func (l *LinkedList[T]) Pop() T {
-	return l.RemoveFront()
+	return val, true
 }
 
 // Clear removes all elements from the list.
@@ -197,8 +171,8 @@ func (l *LinkedList[T]) Clear() {
 	l.size = 0
 }
 
-// Get returns the element at the specified index.
-// It panics if idx is out of bounds (idx < 0 || idx >= Size()).
+// Get returns the element at idx. It panics if idx is out of bounds
+// (idx < 0 || idx >= Len()).
 func (l *LinkedList[T]) Get(idx int) T {
 	if n := l.get(idx); n != nil {
 		return n.data
@@ -206,38 +180,29 @@ func (l *LinkedList[T]) Get(idx int) T {
 	panic("linkedlist: index out of bounds")
 }
 
-// Peek returns the element at the front of the list without removing it.
-// It is an alias for PeekFront. It panics if the list is empty.
-func (l *LinkedList[T]) Peek() T {
-	return l.PeekFront()
-}
-
-// PeekFront returns the element at the front of the list without removing it.
-// It panics if the list is empty.
-func (l *LinkedList[T]) PeekFront() T {
-	if l.Empty() {
-		panic("linkedlist: cannot peek from an empty list")
+// PeekFront returns the front element without removing it and reports whether
+// the list is non-empty.
+func (l *LinkedList[T]) PeekFront() (T, bool) {
+	if l.size == 0 {
+		var zero T
+		return zero, false
 	}
-	return l.list.next.data
+	return l.list.next.data, true
 }
 
-// PeekBack returns the element at the back of the list without removing it.
-// It panics if the list is empty.
-func (l *LinkedList[T]) PeekBack() T {
-	if l.Empty() {
-		panic("linkedlist: cannot peek from an empty list")
+// PeekBack returns the back element without removing it and reports whether
+// the list is non-empty.
+func (l *LinkedList[T]) PeekBack() (T, bool) {
+	if l.size == 0 {
+		var zero T
+		return zero, false
 	}
-	return l.list.prev.data
+	return l.list.prev.data, true
 }
 
-// Size returns the number of elements in the list.
-func (l *LinkedList[T]) Size() int {
+// Len returns the number of elements in the list.
+func (l *LinkedList[T]) Len() int {
 	return l.size
-}
-
-// Empty returns true if the list contains no elements.
-func (l *LinkedList[T]) Empty() bool {
-	return l.size == 0
 }
 
 // All returns an iterator over all elements of the list from front to back.
@@ -278,7 +243,7 @@ func (l *LinkedList[T]) Backward() iter.Seq[T] {
 // String returns a string representation of the list matching Go slice
 // formatting.
 func (l *LinkedList[T]) String() string {
-	if l.Empty() {
+	if l.size == 0 {
 		return "[]"
 	}
 	var sb strings.Builder

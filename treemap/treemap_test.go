@@ -125,43 +125,111 @@ func TestTreeMap_Constructors(t *testing.T) {
 			name:      "degree_less_than_2_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				NewOrdered[int, int](WithDegree[int](1))
+				New[int, int](WithDegree(1))
 			},
 		},
 		{
 			name:      "negative_degree_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				NewOrdered[int, int](WithDegree[int](-2))
+				New[int, int](WithDegree(-2))
 			},
 		},
 		{
-			name:      "missing_comparator_panics",
+			name:      "nil_comparator_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				New[int, int]()
-			},
-		},
-		{
-			name:      "nil_comparator_override_in_new_ordered_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				NewOrdered[int, int](WithComparator[int](nil))
+				NewFunc[int, int](nil)
 			},
 		},
 		{
 			name:      "nil_option_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				NewOrdered[int, int](nil)
+				New[int, int](nil)
 			},
 		},
 		{
-			name: "recovered_panic_in_range_and_put_all_restores_flags",
+			name:      "zero_value_set_panics",
+			wantPanic: true,
+			check: func(_ *testing.T) {
+				var m TreeMap[int, int]
+				m.Set(1, 10)
+			},
+		},
+		{
+			name:      "zero_value_non_empty_set_all_panics",
+			wantPanic: true,
+			check: func(_ *testing.T) {
+				var m TreeMap[int, int]
+				m.SetAll(func(yield func(int, int) bool) {
+					yield(1, 10)
+				})
+			},
+		},
+		{
+			name: "zero_value_reads_and_clear_safe",
 			check: func(t *testing.T) {
-				m := NewOrdered[int, int]()
-				m.Put(1, 10)
-				m.Put(2, 20)
+				var m TreeMap[int, int]
+				if m.Len() != 0 || m.Has(1) {
+					t.Fatalf("expected empty zero-value TreeMap")
+				}
+				if v, ok := m.Get(1); ok || v != 0 {
+					t.Fatalf("expected (0, false), got (%d, %v)", v, ok)
+				}
+				if _, _, ok := m.First(); ok {
+					t.Fatalf("expected First ok=false")
+				}
+				if _, _, ok := m.Last(); ok {
+					t.Fatalf("expected Last ok=false")
+				}
+				if _, _, ok := m.PopFirst(); ok {
+					t.Fatalf("expected PopFirst ok=false")
+				}
+				if _, _, ok := m.PopLast(); ok {
+					t.Fatalf("expected PopLast ok=false")
+				}
+				if _, _, ok := m.Lower(1); ok {
+					t.Fatalf("expected Lower ok=false")
+				}
+				if _, _, ok := m.Floor(1); ok {
+					t.Fatalf("expected Floor ok=false")
+				}
+				if _, _, ok := m.Ceiling(1); ok {
+					t.Fatalf("expected Ceiling ok=false")
+				}
+				if _, _, ok := m.Higher(1); ok {
+					t.Fatalf("expected Higher ok=false")
+				}
+				for range m.All() {
+					t.Fatalf("expected empty All")
+				}
+				for range m.Backward() {
+					t.Fatalf("expected empty Backward")
+				}
+				for range m.From(1) {
+					t.Fatalf("expected empty From")
+				}
+				for range m.To(1) {
+					t.Fatalf("expected empty To")
+				}
+				for range m.Between(1, 2) {
+					t.Fatalf("expected empty Between")
+				}
+				m.SetAll(func(func(int, int) bool) {})
+				m.Delete(1)
+				m.Clear()
+				if got := m.String(); got != "map[]" {
+					t.Fatalf("String() = %q, want %q", got, "map[]")
+				}
+			},
+		},
+		{
+			name: "recovered_panic_in_range_and_set_all_restores_flags",
+			check: func(t *testing.T) {
+				m := New[int, int]()
+				m.Set(1, 10)
+				m.Set(2, 20)
 				func() {
 					defer func() { _ = recover() }()
 					for range m.All() {
@@ -173,7 +241,7 @@ func TestTreeMap_Constructors(t *testing.T) {
 				}
 				func() {
 					defer func() { _ = recover() }()
-					m.PutAll(func(yield func(int, int) bool) {
+					m.SetAll(func(yield func(int, int) bool) {
 						for k, v := range m.All() {
 							if !yield(k, v) {
 								return
@@ -183,7 +251,7 @@ func TestTreeMap_Constructors(t *testing.T) {
 					})
 				}()
 				// Exercise inBulk check across To and Between.
-				m.PutAll(func(yield func(int, int) bool) {
+				m.SetAll(func(yield func(int, int) bool) {
 					for range m.To(2) {
 						break
 					}
@@ -193,42 +261,40 @@ func TestTreeMap_Constructors(t *testing.T) {
 					_ = yield(1, 10)
 				})
 				if m.inBulk || m.selfIter {
-					t.Fatalf("flags leaked after PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+					t.Fatalf("flags leaked after SetAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 				}
 			},
 		},
 		{
 			name: "custom_comparator_and_degree",
 			check: func(t *testing.T) {
-				m := New[int, string](
-					WithDegree[int](3),
-					WithComparator(comparator.Reverse(comparator.NaturalOrder[int]())),
+				m := NewFunc[int, string](
+					comparator.Reverse(comparator.NaturalOrder[int]()),
+					WithDegree(3),
 				)
-				m.Put(1, "a")
-				m.Put(3, "c")
-				m.Put(2, "b")
+				m.Set(1, "a")
+				m.Set(3, "c")
+				m.Set(2, "b")
 				if got := slices.Collect(m.Keys()); !slices.Equal(got, []int{3, 2, 1}) {
 					t.Errorf("expected reverse order [3 2 1], got %v", got)
 				}
 			},
 		},
 		{
-			name: "new_ordered_option_precedence_and_slice_non_aliasing",
+			name: "option_slice_non_aliasing",
 			check: func(t *testing.T) {
-				opts := make([]Option[int], 1, 4)
-				opts[0] = WithComparator(comparator.Reverse(comparator.NaturalOrder[int]()))
+				opts := make([]Option, 1, 4)
+				opts[0] = WithDegree(4)
 				sentinelCalled := false
 				fullSlice := opts[:2]
-				fullSlice[1] = func(*config[int]) { sentinelCalled = true }
+				fullSlice[1] = func(*config) { sentinelCalled = true }
 
-				m := NewOrdered[int, int](opts...)
+				m := New[int, int](opts...)
 				if sentinelCalled {
-					t.Fatalf("NewOrdered overwrote or read spare capacity of caller slice")
+					t.Fatalf("New overwrote or read spare capacity of caller slice")
 				}
-				m.Put(1, 10)
-				m.Put(2, 20)
-				if k, _ := m.First(); k != 2 {
-					t.Errorf("expected custom ReverseOrder comparator to win in NewOrdered, got First()=%d", k)
+				if m.degree != 4 {
+					t.Fatalf("degree = %d, want 4", m.degree)
 				}
 			},
 		},
@@ -259,9 +325,9 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 		check func(*testing.T)
 	}{
 		{
-			name: "basic_put_get_contains_and_clear",
+			name: "basic_set_get_has_and_clear",
 			check: func(t *testing.T) {
-				m := NewOrdered[int, string](WithDegree[int](2))
+				m := New[int, string](WithDegree(2))
 				if v, ok := m.Get(10); ok || v != "" {
 					t.Errorf("expected ('', false) on empty map, got (%q, %v)", v, ok)
 				}
@@ -272,20 +338,20 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 					{10, "ten"}, {20, "twenty"}, {5, "five"}, {6, "six"},
 					{12, "twelve"}, {30, "thirty"}, {7, "seven"}, {17, "seventeen"},
 				} {
-					m.Put(kv.k, kv.v)
+					m.Set(kv.k, kv.v)
 				}
 				assertBTreeInvariants(t, m)
-				if m.Size() != 8 || m.Empty() {
-					t.Errorf("expected size 8, got %d", m.Size())
+				if m.Len() != 8 {
+					t.Errorf("expected len 8, got %d", m.Len())
 				}
 				if val, ok := m.Get(12); !ok || val != "twelve" {
 					t.Errorf("expected (twelve, true), got (%q, %v)", val, ok)
 				}
-				if m.ContainsKey(100) || !m.ContainsKey(30) {
-					t.Errorf("ContainsKey mismatch")
+				if m.Has(100) || !m.Has(30) {
+					t.Errorf("Has mismatch")
 				}
 				m.Clear()
-				if !m.Empty() || m.Size() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty map after Clear")
 				}
 				assertBTreeInvariants(t, m)
@@ -294,132 +360,88 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 		{
 			name: "overwrite_in_full_root_full_child_median_internal_and_leaf",
 			check: func(t *testing.T) {
-				m := NewOrdered[int, int](WithDegree[int](2))
-				// With degree=2, max keys per node is 2*2-1 = 3.
-				// Fill root to capacity [10, 20, 30] and overwrite in full
-				// root.
-				m.Put(10, 1)
-				m.Put(20, 2)
-				m.Put(30, 3)
-				m.Put(20, 200) // Overwrites in full root without splitting.
-				if m.Size() != 3 || !m.root.leaf {
-					t.Fatalf("expected size 3 unsplit root, got size=%d leaf=%v", m.Size(), m.root.leaf)
+				m := New[int, int](WithDegree(2))
+				m.Set(10, 1)
+				m.Set(20, 2)
+				m.Set(30, 3)
+				m.Set(20, 200)
+				if m.Len() != 3 || !m.root.leaf {
+					t.Fatalf("expected len 3 unsplit root, got len=%d leaf=%v", m.Len(), m.root.leaf)
 				}
 				if v, _ := m.Get(20); v != 200 {
 					t.Errorf("expected 200, got %d", v)
 				}
 
-				// Split root by inserting 40, then fill right child
-				// [30, 40, 50]. Now root=[20], left=[10], and
-				// right=[30, 40, 50] (full child, median=40).
-				m.Put(40, 4)
-				m.Put(50, 5)
+				m.Set(40, 4)
+				m.Set(50, 5)
 				if len(m.root.children[1].keys) != 3 {
 					t.Fatalf("expected full right child of 3 keys")
 				}
-				// Overwrite median key 40 of full child before split.
-				m.Put(40, 400)
-				if m.Size() != 5 {
-					t.Fatalf("expected size 5 after overwriting full child median, got %d", m.Size())
+				m.Set(40, 400)
+				if m.Len() != 5 {
+					t.Fatalf("expected len 5 after overwriting full child median, got %d", m.Len())
 				}
 				if v, _ := m.Get(40); v != 400 {
 					t.Errorf("expected 400, got %d", v)
 				}
 
-				// Insert 60 to trigger splitChild with cmp > 0, and overwrite
-				// every key in the deeper tree.
 				for i := 1; i <= 40; i++ {
-					m.Put(i*5, i)
+					m.Set(i*5, i)
 				}
-				prevSize := m.Size()
+				prevLen := m.Len()
 				for i := 1; i <= 40; i++ {
-					m.Put(i*5, i*100)
+					m.Set(i*5, i*100)
 				}
-				if m.Size() != prevSize {
-					t.Errorf("size changed during overwrites: got %d, want %d", m.Size(), prevSize)
+				if m.Len() != prevLen {
+					t.Errorf("len changed during overwrites: got %d, want %d", m.Len(), prevLen)
 				}
 				assertBTreeInvariants(t, m)
+			},
+		},
+		{
+			name: "nil_root_with_configured_comparator_initializes_on_set",
+			check: func(t *testing.T) {
+				m := TreeMap[int, int]{degree: 2, comparator: cmp.Compare[int]}
+				m.Set(5, 50)
+				if v, ok := m.Get(5); !ok || v != 50 || m.Len() != 1 {
+					t.Errorf("Get(5) = (%d, %v), Len() = %d; want (50, true), 1", v, ok, m.Len())
+				}
 			},
 		},
 		{
 			name: "delete_predecessor_successor_merge_and_absent_keys",
 			check: func(t *testing.T) {
-				m := NewOrdered[int, int](WithDegree[int](2))
-				// Remove on empty map is a no-op.
-				m.Remove(42)
+				m := New[int, int](WithDegree(2))
+				m.Delete(42)
 
-				// Construct case for getSuccessor: root=[20, 40],
-				// children=[10], [30, 35], [50].
 				for _, k := range []int{10, 20, 30, 40, 50, 35} {
-					m.Put(k, k)
+					m.Set(k, k)
 				}
-				// Left child has 1 key (t-1) and right child has 2 keys (>=t),
-				// exercising getSuccessor.
-				m.Remove(20)
-				if m.ContainsKey(20) || m.Size() != 5 {
-					t.Fatalf("expected 20 removed and size 5, got size=%d", m.Size())
+				m.Delete(20)
+				if m.Has(20) || m.Len() != 5 {
+					t.Fatalf("expected 20 deleted and len 5, got len=%d", m.Len())
 				}
 				assertBTreeInvariants(t, m)
 
-				// Build a deep degree-2 tree so getPredecessor and getSuccessor
-				// descend non-leaf subtrees, and test removing absent keys
-				// (which trigger proactive fill or merge without changing
-				// size).
-				m2 := NewOrdered[int, *dummyPayload](WithDegree[int](2))
+				m2 := New[int, *dummyPayload](WithDegree(2))
 				const total = 150
 				for i := 1; i <= total; i++ {
-					m2.Put(i*2, &dummyPayload{id: i})
+					m2.Set(i*2, &dummyPayload{id: i})
 				}
 				assertBTreeInvariants(t, m2)
 
-				// Remove absent odd keys across the entire tree; size must
-				// stay 150.
 				for i := 0; i <= total+1; i++ {
-					m2.Remove(i*2 + 1)
+					m2.Delete(i*2 + 1)
 				}
-				if m2.Size() != total {
-					t.Fatalf("removing absent keys changed size: got %d, want %d", m2.Size(), total)
+				if m2.Len() != total {
+					t.Fatalf("deleting absent keys changed len: got %d, want %d", m2.Len(), total)
 				}
 				assertBTreeInvariants(t, m2)
 
-				// Remove internal keys from root repeatedly to hit deep
-				// getPredecessor, getSuccessor, and merge, checking invariants
-				// and zeroed spare pointer slots after every deletion.
-				for !m2.Empty() {
+				for m2.Len() > 0 {
 					rootKey := m2.root.keys[len(m2.root.keys)/2]
-					m2.Remove(rootKey)
+					m2.Delete(rootKey)
 					assertBTreeInvariants(t, m2)
-				}
-			},
-		},
-		{
-			name: "zero_value_defensive_branches",
-			check: func(t *testing.T) {
-				var m TreeMap[int, int]
-				m.degree = 2
-				m.comparator = cmp.Compare[int]
-
-				if v, ok := m.Get(1); ok || v != 0 {
-					t.Errorf("expected (0, false) on nil root")
-				}
-				m.Remove(1)
-				for range m.All() {
-					t.Fatal("expected empty All on nil root")
-				}
-				for range m.Backward() {
-					t.Fatal("expected empty Backward on nil root")
-				}
-				for range m.From(0) {
-					t.Fatal("expected empty From on nil root")
-				}
-				for range m.Between(0, 10) {
-					t.Fatal("expected empty Between on nil root")
-				}
-
-				// Put on nil root initializes root node cleanly.
-				m.Put(5, 50)
-				if v, ok := m.Get(5); !ok || v != 50 {
-					t.Errorf("expected (50, true), got (%d, %v)", v, ok)
 				}
 			},
 		},
@@ -434,13 +456,10 @@ func TestTreeMap_OperationsAndSinglePassBTree(t *testing.T) {
 	}
 }
 
-// TestTreeMap_RandomizedStress exercises 1,000 shuffled insertions and
-// deletions on a minimum-degree B-tree using a deterministic random generator
-// and verifies structural and GC-zeroing invariants throughout.
 func TestTreeMap_RandomizedStress(t *testing.T) {
 	t.Parallel()
 	rng := rand.New(rand.NewPCG(42, 1024))
-	m := NewOrdered[int, *dummyPayload](WithDegree[int](2))
+	m := New[int, *dummyPayload](WithDegree(2))
 
 	const n = 1000
 	keys := make([]int, n)
@@ -452,10 +471,10 @@ func TestTreeMap_RandomizedStress(t *testing.T) {
 	})
 
 	for _, k := range keys {
-		m.Put(k, &dummyPayload{id: k * 10})
+		m.Set(k, &dummyPayload{id: k * 10})
 	}
-	if m.Size() != n {
-		t.Fatalf("expected size %d, got %d", n, m.Size())
+	if m.Len() != n {
+		t.Fatalf("expected len %d, got %d", n, m.Len())
 	}
 	assertBTreeInvariants(t, m)
 
@@ -464,76 +483,65 @@ func TestTreeMap_RandomizedStress(t *testing.T) {
 	})
 
 	for idx, k := range keys {
-		m.Remove(k)
-		if idx%50 == 0 || m.Empty() {
+		m.Delete(k)
+		if idx%50 == 0 || m.Len() == 0 {
 			assertBTreeInvariants(t, m)
 		}
 	}
-	if !m.Empty() {
-		t.Fatalf("expected empty map after removing all %d keys", n)
+	if m.Len() != 0 {
+		t.Fatalf("expected empty map after deleting all %d keys", n)
 	}
 }
 
-func TestTreeMap_SequencedAndNavigable(t *testing.T) {
+func TestTreeMap_SortedAndNavigable(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name      string
-		wantPanic bool
-		check     func(*testing.T)
+		name  string
+		check func(*testing.T)
 	}{
 		{
-			name:      "first_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				NewOrdered[int, int]().First()
-			},
-		},
-		{
-			name:      "last_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				NewOrdered[int, int]().Last()
-			},
-		},
-		{
-			name:      "poll_first_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				NewOrdered[int, int]().PollFirst()
-			},
-		},
-		{
-			name:      "poll_last_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				NewOrdered[int, int]().PollLast()
-			},
-		},
-		{
-			name: "multi_level_first_last_poll_first_poll_last",
+			name: "empty_first_last_pop_return_false",
 			check: func(t *testing.T) {
-				m := NewOrdered[int, int](WithDegree[int](2))
+				m := New[int, int]()
+				if _, _, ok := m.First(); ok {
+					t.Errorf("First() ok = true on empty")
+				}
+				if _, _, ok := m.Last(); ok {
+					t.Errorf("Last() ok = true on empty")
+				}
+				if _, _, ok := m.PopFirst(); ok {
+					t.Errorf("PopFirst() ok = true on empty")
+				}
+				if _, _, ok := m.PopLast(); ok {
+					t.Errorf("PopLast() ok = true on empty")
+				}
+			},
+		},
+		{
+			name: "multi_level_first_last_pop_first_pop_last",
+			check: func(t *testing.T) {
+				m := New[int, int](WithDegree(2))
 				for i := 1; i <= 25; i++ {
-					m.Put(i*10, i*100)
+					m.Set(i*10, i*100)
 				}
-				if k, v := m.First(); k != 10 || v != 100 {
-					t.Errorf("First() = (%d, %d), want (10, 100)", k, v)
+				if k, v, ok := m.First(); !ok || k != 10 || v != 100 {
+					t.Errorf("First() = (%d, %d, %v), want (10, 100, true)", k, v, ok)
 				}
-				if k, v := m.Last(); k != 250 || v != 2500 {
-					t.Errorf("Last() = (%d, %d), want (250, 2500)", k, v)
+				if k, v, ok := m.Last(); !ok || k != 250 || v != 2500 {
+					t.Errorf("Last() = (%d, %d, %v), want (250, 2500, true)", k, v, ok)
 				}
-				if k, v := m.PollFirst(); k != 10 || v != 100 || m.ContainsKey(10) {
-					t.Errorf("PollFirst() = (%d, %d)", k, v)
+				if k, v, ok := m.PopFirst(); !ok || k != 10 || v != 100 || m.Has(10) {
+					t.Errorf("PopFirst() = (%d, %d, %v)", k, v, ok)
 				}
-				if k, v := m.PollLast(); k != 250 || v != 2500 || m.ContainsKey(250) {
-					t.Errorf("PollLast() = (%d, %d)", k, v)
+				if k, v, ok := m.PopLast(); !ok || k != 250 || v != 2500 || m.Has(250) {
+					t.Errorf("PopLast() = (%d, %d, %v)", k, v, ok)
 				}
 			},
 		},
 		{
 			name: "multi_level_lower_floor_ceiling_higher",
 			check: func(t *testing.T) {
-				empty := NewOrdered[int, int]()
+				empty := New[int, int]()
 				if _, _, ok := empty.Lower(10); ok {
 					t.Errorf("expected Lower false on empty")
 				}
@@ -547,9 +555,9 @@ func TestTreeMap_SequencedAndNavigable(t *testing.T) {
 					t.Errorf("expected Higher false on empty")
 				}
 
-				m := NewOrdered[int, int](WithDegree[int](2))
+				m := New[int, int](WithDegree(2))
 				for i := 1; i <= 30; i++ {
-					m.Put(i*10, i*100)
+					m.Set(i*10, i*100)
 				}
 
 				if _, _, ok := m.Lower(10); ok {
@@ -567,7 +575,6 @@ func TestTreeMap_SequencedAndNavigable(t *testing.T) {
 
 				for i := 1; i <= 30; i++ {
 					key := i * 10
-					// Exact key checks across all internal and leaf nodes.
 					if k, v, ok := m.Floor(key); !ok || k != key || v != i*100 {
 						t.Fatalf("Floor(%d) = (%d, %d, %v)", key, k, v, ok)
 					}
@@ -599,15 +606,6 @@ func TestTreeMap_SequencedAndNavigable(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			defer func() {
-				r := recover()
-				if tc.wantPanic && r == nil {
-					t.Errorf("expected panic, got none")
-				}
-				if !tc.wantPanic && r != nil {
-					t.Errorf("unexpected panic: %v", r)
-				}
-			}()
 			tc.check(t)
 		})
 	}
@@ -624,9 +622,9 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 	slices.Reverse(wantRevKeys)
 
 	buildFixture := func() *TreeMap[int, string] {
-		m := NewOrdered[int, string](WithDegree[int](2))
+		m := New[int, string](WithDegree(2))
 		for _, k := range wantKeys {
-			m.Put(k, fmt.Sprintf("v%d", k))
+			m.Set(k, fmt.Sprintf("v%d", k))
 		}
 		return m
 	}
@@ -656,8 +654,6 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					t.Fatalf("unexpected Values/BackwardValues length")
 				}
 
-				// Early exit at every index 1..n exercises leaf, internal
-				// separator, and rightmost or leftmost child exits.
 				for stop := 1; stop <= n; stop++ {
 					var fGot []int
 					for k := range m.All() {
@@ -682,8 +678,6 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					}
 				}
 
-				// Early break on Keys, Values, BackwardKeys, and
-				// BackwardValues wrappers.
 				for range m.Keys() {
 					break
 				}
@@ -701,12 +695,11 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 		{
 			name: "from_to_between_exhaustive_bounds_and_early_breaks",
 			check: func(t *testing.T, m *TreeMap[int, string]) {
-				empty := NewOrdered[int, string](WithDegree[int](2))
+				empty := New[int, string](WithDegree(2))
 				if collectSeq2Keys(empty.From(10)) != nil {
 					t.Errorf("expected empty From on empty map")
 				}
 
-				// Invalid or empty intervals in Between.
 				if collectSeq2Keys(m.Between(100, 100)) != nil {
 					t.Errorf("expected empty Between(100, 100)")
 				}
@@ -714,8 +707,6 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					t.Errorf("expected empty Between(200, 50)")
 				}
 
-				// Exhaustively verify From, To, and Between across boundary,
-				// exact-key, and mid-gap probes.
 				probes := []int{0, 5, 10, 15, 40, 45, 80, 120, 125, 160, 200, 250, 260}
 				for _, lo := range probes {
 					var expFrom []int
@@ -749,8 +740,7 @@ func TestTreeMap_IteratorsAndRangeQueries(t *testing.T) {
 					}
 				}
 
-				// Test early break at every stop position inside rangeInOrder.
-				expectedSub := wantKeys[2:22] // [30..220].
+				expectedSub := wantKeys[2:22]
 				for stop := 1; stop <= len(expectedSub); stop++ {
 					var got []int
 					for k := range m.Between(30, 225) {
@@ -804,9 +794,9 @@ func TestTreeMap_String(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			m := NewOrdered[int, int]()
+			m := New[int, int]()
 			for _, entry := range tc.entries {
-				m.Put(entry[0], entry[1])
+				m.Set(entry[0], entry[1])
 			}
 			if got := m.String(); got != tc.want {
 				t.Errorf("String() = %q, want %q", got, tc.want)
@@ -815,18 +805,18 @@ func TestTreeMap_String(t *testing.T) {
 	}
 }
 
-func TestTreeMap_PutAll(t *testing.T) {
+func TestTreeMap_SetAll(t *testing.T) {
 	t.Parallel()
-	src := NewOrdered[int, string]()
-	src.Put(2, "b")
-	src.Put(1, "a")
-	src.Put(3, "c")
+	src := New[int, string]()
+	src.Set(2, "b")
+	src.Set(1, "a")
+	src.Set(3, "c")
 
-	dst := NewOrdered[int, string]()
-	dst.Put(2, "old")
-	dst.PutAll(src.All())
-	dst.PutAll(dst.From(2))
+	dst := New[int, string]()
+	dst.Set(2, "old")
+	dst.SetAll(src.All())
+	dst.SetAll(dst.From(2))
 	if got := dst.String(); got != "map[1:a 2:b 3:c]" {
-		t.Fatalf("String() after PutAll = %q, want %q", got, "map[1:a 2:b 3:c]")
+		t.Fatalf("String() after SetAll = %q, want %q", got, "map[1:a 2:b 3:c]")
 	}
 }

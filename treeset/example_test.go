@@ -9,10 +9,7 @@ import (
 )
 
 func ExampleTreeSet() {
-	// TreeSet is backed by a B-tree and implements the MutableNavigableSet
-	// interface. Elements are kept sorted and can be queried based on
-	// proximity.
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 
 	set.Add(10)
 	set.Add(20)
@@ -20,8 +17,10 @@ func ExampleTreeSet() {
 	set.Add(40)
 	set.Add(50)
 
-	fmt.Println("First element:", set.First())
-	fmt.Println("Last element:", set.Last())
+	first, _ := set.First()
+	last, _ := set.Last()
+	fmt.Println("First element:", first)
+	fmt.Println("Last element:", last)
 
 	floor, _ := set.Floor(25)
 	fmt.Println("Floor(25):", floor)
@@ -46,18 +45,7 @@ func ExampleTreeSet() {
 }
 
 func ExampleNew() {
-	set := treeset.New[int](
-		treeset.WithDegree[int](16),
-		treeset.WithComparator(comparator.Reverse(comparator.NaturalOrder[int]())),
-	)
-	set.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(set.String())
-	// Output:
-	// [3 2 1]
-}
-
-func ExampleNewOrdered() {
-	set := treeset.NewOrdered[string](treeset.WithDegree[string](8))
+	set := treeset.New[string](treeset.WithDegree(8))
 	set.Add("banana")
 	set.Add("apple")
 	fmt.Println(set.String())
@@ -65,115 +53,115 @@ func ExampleNewOrdered() {
 	// [apple banana]
 }
 
+func ExampleNewFunc() {
+	set := treeset.NewFunc[int](
+		comparator.Reverse(comparator.NaturalOrder[int]()),
+		treeset.WithDegree(16),
+	)
+	set.AddAll(slices.Values([]int{1, 2, 3}))
+	fmt.Println(set.String())
+	// Output:
+	// [3 2 1]
+}
+
 func ExampleTreeSet_Add() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
-	fmt.Println(set.Contains(1))
-	fmt.Println(set.Contains(3))
+	fmt.Println(set.Has(1))
+	fmt.Println(set.Has(3))
 	// Output:
 	// true
 	// false
 }
 
-func ExampleTreeSet_Remove() {
-	set := treeset.NewOrdered[int]()
-	set.Add(1)
-	item := set.Remove()
-	fmt.Println(item)
-	fmt.Println(set.Empty())
-	// Output:
-	// 1
-	// true
-}
-
-func ExampleTreeSet_RemoveElement() {
-	set := treeset.NewOrdered[int]()
+func ExampleTreeSet_Delete() {
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
-	set.RemoveElement(1)
-	fmt.Println(set.Contains(1))
-	fmt.Println(set.Contains(2))
+	set.Delete(1)
+	fmt.Println(set.Has(1))
+	fmt.Println(set.Has(2))
 	// Output:
 	// false
 	// true
 }
 
-func ExampleTreeSet_Contains() {
-	set := treeset.NewOrdered[int]()
+func ExampleTreeSet_Has() {
+	set := treeset.New[int]()
 	set.Add(1)
-	fmt.Println(set.Contains(1))
-	fmt.Println(set.Contains(2))
+	fmt.Println(set.Has(1))
+	fmt.Println(set.Has(2))
 	// Output:
 	// true
 	// false
 }
 
-func ExampleTreeSet_ContainsAll() {
-	set1 := treeset.NewOrdered[int]()
+func ExampleTreeSet_HasAll() {
+	set1 := treeset.New[int]()
 	set1.Add(1)
 	set1.Add(2)
 	set1.Add(3)
 
-	set2 := treeset.NewOrdered[int]()
+	set2 := treeset.New[int]()
 	set2.Add(1)
 	set2.Add(2)
 
-	set3 := treeset.NewOrdered[int]()
+	set3 := treeset.New[int]()
 	set3.Add(1)
 	set3.Add(4)
 
-	fmt.Println(set1.ContainsAll(set2))
-	fmt.Println(set1.ContainsAll(set3))
+	fmt.Println(set1.HasAll(set2))
+	fmt.Println(set1.HasAll(set3))
 	// Output:
 	// true
 	// false
 }
 
 func ExampleTreeSet_AddAll() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(set.Size())
-	fmt.Println(set.Contains(2))
+	fmt.Println(set.Len())
+	fmt.Println(set.Has(2))
 	// Output:
 	// 3
 	// true
 }
 
-func ExampleTreeSet_RemoveAll() {
-	set1 := treeset.NewOrdered[int]()
+func ExampleTreeSet_DeleteAll() {
+	set1 := treeset.New[int]()
 	set1.Add(1)
 	set1.Add(2)
 	set1.Add(3)
 
-	set2 := treeset.NewOrdered[int]()
+	set2 := treeset.New[int]()
 	set2.Add(2)
 	set2.Add(3)
 
-	set1.RemoveAll(set2)
-	fmt.Println(set1.Contains(1))
-	fmt.Println(set1.Contains(2))
+	set1.DeleteAll(set2)
+	fmt.Println(set1.Has(1))
+	fmt.Println(set1.Has(2))
 	// Output:
 	// true
 	// false
 }
 
 func ExampleTreeSet_RetainAll() {
-	set1 := treeset.NewOrdered[int]()
+	set1 := treeset.New[int]()
 	set1.Add(1)
 	set1.Add(2)
 	set1.Add(3)
 
-	set2 := treeset.NewOrdered[int]()
+	set2 := treeset.New[int]()
 	set2.Add(2)
 	set2.Add(3)
 	set2.Add(4)
 
 	set1.RetainAll(set2)
-	fmt.Println(set1.Contains(1))
-	fmt.Println(set1.Contains(2))
-	fmt.Println(set1.Contains(3))
-	fmt.Println(set1.Size())
+	fmt.Println(set1.Has(1))
+	fmt.Println(set1.Has(2))
+	fmt.Println(set1.Has(3))
+	fmt.Println(set1.Len())
 	// Output:
 	// false
 	// true
@@ -182,36 +170,26 @@ func ExampleTreeSet_RetainAll() {
 }
 
 func ExampleTreeSet_Clear() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Clear()
-	fmt.Println(set.Empty())
+	fmt.Println(set.Len())
 	// Output:
-	// true
+	// 0
 }
 
-func ExampleTreeSet_Size() {
-	set := treeset.NewOrdered[int]()
+func ExampleTreeSet_Len() {
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
-	fmt.Println(set.Size())
+	fmt.Println(set.Len())
 	// Output:
 	// 2
 }
 
-func ExampleTreeSet_Empty() {
-	set := treeset.NewOrdered[int]()
-	fmt.Println(set.Empty())
-	set.Add(1)
-	fmt.Println(set.Empty())
-	// Output:
-	// true
-	// false
-}
-
 func ExampleTreeSet_All() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
@@ -225,51 +203,55 @@ func ExampleTreeSet_All() {
 }
 
 func ExampleTreeSet_First() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
-	fmt.Println(set.First())
+	v, ok := set.First()
+	fmt.Println(v, ok)
 	// Output:
-	// 1
+	// 1 true
 }
 
 func ExampleTreeSet_Last() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
-	fmt.Println(set.Last())
+	v, ok := set.Last()
+	fmt.Println(v, ok)
 	// Output:
-	// 3
+	// 3 true
 }
 
-func ExampleTreeSet_PollFirst() {
-	set := treeset.NewOrdered[int]()
+func ExampleTreeSet_PopFirst() {
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
-	fmt.Println(set.PollFirst())
-	fmt.Println(set.Size())
+	v, ok := set.PopFirst()
+	fmt.Println(v, ok)
+	fmt.Println(set.Len())
 	// Output:
-	// 1
+	// 1 true
 	// 2
 }
 
-func ExampleTreeSet_PollLast() {
-	set := treeset.NewOrdered[int]()
+func ExampleTreeSet_PopLast() {
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
-	fmt.Println(set.PollLast())
-	fmt.Println(set.Size())
+	v, ok := set.PopLast()
+	fmt.Println(v, ok)
+	fmt.Println(set.Len())
 	// Output:
-	// 3
+	// 3 true
 	// 2
 }
 
 func ExampleTreeSet_Lower() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(3)
 	set.Add(5)
@@ -285,7 +267,7 @@ func ExampleTreeSet_Lower() {
 }
 
 func ExampleTreeSet_Floor() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(3)
 	set.Add(5)
@@ -305,7 +287,7 @@ func ExampleTreeSet_Floor() {
 }
 
 func ExampleTreeSet_Ceiling() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(3)
 	set.Add(5)
@@ -325,7 +307,7 @@ func ExampleTreeSet_Ceiling() {
 }
 
 func ExampleTreeSet_Higher() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(3)
 	set.Add(5)
@@ -341,7 +323,7 @@ func ExampleTreeSet_Higher() {
 }
 
 func ExampleTreeSet_Backward() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
@@ -355,7 +337,7 @@ func ExampleTreeSet_Backward() {
 }
 
 func ExampleTreeSet_From() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
@@ -372,7 +354,7 @@ func ExampleTreeSet_From() {
 }
 
 func ExampleTreeSet_To() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
@@ -389,7 +371,7 @@ func ExampleTreeSet_To() {
 }
 
 func ExampleTreeSet_Between() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
@@ -406,7 +388,7 @@ func ExampleTreeSet_Between() {
 }
 
 func ExampleTreeSet_String() {
-	set := treeset.NewOrdered[int]()
+	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
 	set.Add(3)
