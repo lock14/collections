@@ -227,8 +227,8 @@ Follow these steps when preparing a pull request or cutting a release:
 3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a concise
    opening summary and atomic list items. When a summary group spans multiple packages or distinct behaviors, use a
    `- **Group**:` category stem and place each item on its own indented sub-bullet.
-4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, and
-   `llms.txt` in the same pull request whenever APIs or behaviors change.
+4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
+   `llms.txt`, and `skills/go-collections/SKILL.md` in the same pull request whenever APIs or behaviors change.
 5. **Tagging releases**: Record a `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`,
    and push an annotated `vMAJOR.MINOR.PATCH` tag (`git tag -a v0.1.0 -m "Release v0.1.0" && git push origin v0.1.0`) to
    trigger automated verification, GitHub Release publishing, and Go module proxy indexing.

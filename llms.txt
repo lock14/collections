@@ -134,3 +134,4 @@ Domain subpackages define specialized interfaces and types:
 - Repository: https://github.com/lock14/collections
 - Go Reference: https://pkg.go.dev/github.com/lock14/collections
 - Issues: https://github.com/lock14/collections/issues
+- Agent skill: skills/go-collections/SKILL.md

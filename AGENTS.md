@@ -117,8 +117,8 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   and runtime behavior). Exclude internal plumbing, contributor workflow, and agent rules from `README.md`. Keep
   architecture rules, conventions, and agent workflows in root `AGENTS.md` (under 150 lines) and contributor setup in
   `CONTRIBUTING.md`.
-- **Synchronization**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`, and
-  `llms.txt` together when public APIs or package layouts change.
+- **Synchronization**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
+  `llms.txt`, and `skills/go-collections/SKILL.md` together when public APIs or package layouts change.
 - **Pull request discipline**: Keep PR descriptions accurate across all features, constructors, APIs, benchmarks, and CI
   changes. When a summary group covers multiple packages or distinct changes, list each item on its own sub-bullet
   rather than packing them into one paragraph, and proactively update descriptions with `gh pr edit` after follow-up
