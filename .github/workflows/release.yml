@@ -48,6 +48,26 @@ jobs:
           go mod tidy
           git diff --exit-code go.mod go.sum
 
+      - name: Verify zero external runtime dependencies and no unsafe
+        run: |
+          mapfile -t RUNTIME_PKGS < <(go list ./... | grep -v '/internal/proptest$' | grep -v '/internal/workload$')
+          EXT_IMPORTS=$(go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' "${RUNTIME_PKGS[@]}" | grep '\.' | grep -v '^github\.com/lock14/collections' | sort -u || true)
+          if [ -n "$EXT_IMPORTS" ]; then
+            echo "ERROR: Unexpected external runtime imports detected:"
+            echo "$EXT_IMPORTS"
+            exit 1
+          fi
+          UNSAFE_IMPORTS=$(go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' "${RUNTIME_PKGS[@]}" | grep '^unsafe$' || true)
+          if [ -n "$UNSAFE_IMPORTS" ]; then
+            echo "ERROR: Unexpected unsafe import detected."
+            exit 1
+          fi
+
+      - name: Cross-architecture compile check
+        run: |
+          GOARCH=386 go test -run '^$' ./...
+          GOOS=wasip1 GOARCH=wasm go build ./...
+
       - name: Run golangci-lint
         uses: golangci/golangci-lint-action@ba0d7d2ec06a0ea1cb5fa41b2e4a3ab91d21278a # v9
         with:
@@ -71,7 +91,7 @@ jobs:
             exit 0
           fi
           set +e
-          REPORT="$(go run golang.org/x/exp/cmd/gorelease@latest -base="$PREV_TAG" -version="$TAG" 2>&1)"
+          REPORT="$(go run golang.org/x/exp/cmd/gorelease@v0.0.0-20261221221335-b60be12c2001 -base="$PREV_TAG" -version="$TAG" 2>&1)"
           STATUS=$?
           set -e
           {
