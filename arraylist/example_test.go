@@ -7,6 +7,35 @@ import (
 	"github.com/lock14/collections/arraylist"
 )
 
+func ExampleArrayList() {
+	// ArrayList provides a dynamically resizing list with O(1) indexed access.
+	list := arraylist.New[string]()
+
+	list.PushBack("Apple")
+	list.PushBack("Cherry")
+	list.Insert(1, "Banana")
+	list.PushBack("Date")
+
+	// Replace and remove elements by index.
+	list.Set(1, "Blueberry")
+	removed := list.RemoveAt(3)
+
+	fmt.Println("Removed:", removed)
+	fmt.Println("Element at index 1:", list.Get(1))
+	fmt.Println("Remaining fruits:")
+	for val := range list.All() {
+		fmt.Println("-", val)
+	}
+
+	// Output:
+	// Removed: Date
+	// Element at index 1: Blueberry
+	// Remaining fruits:
+	// - Apple
+	// - Blueberry
+	// - Cherry
+}
+
 func ExampleNew() {
 	l := arraylist.New[int]()
 	l.PushBack(1)

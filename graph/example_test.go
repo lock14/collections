@@ -6,6 +6,45 @@ import (
 	"github.com/lock14/collections/graph"
 )
 
+func ExampleDirected_traversal() {
+	// Build a diamond DAG and inspect outgoing and incoming adjacency.
+	g := graph.NewDirected[string]()
+
+	g.AddEdge("A", "B")
+	g.AddEdge("A", "C")
+	g.AddEdge("B", "D")
+	g.AddEdge("C", "D")
+
+	for v := range g.Successors("A") {
+		fmt.Printf("A -> %s\n", v)
+	}
+	for u := range g.Predecessors("D") {
+		fmt.Printf("%s -> D\n", u)
+	}
+
+	// Unordered output:
+	// A -> B
+	// A -> C
+	// B -> D
+	// C -> D
+}
+
+func ExampleUndirected_neighbors() {
+	// Build an undirected graph and list neighbors of vertex "A".
+	g := graph.NewUndirected[string]()
+
+	g.AddEdge("A", "B")
+	g.AddEdge("A", "C")
+
+	for v := range g.Neighbors("A") {
+		fmt.Println(v)
+	}
+
+	// Unordered output:
+	// B
+	// C
+}
+
 func ExampleNewUndirected() {
 	g := graph.NewUndirected[string]()
 	g.AddEdge("A", "B")

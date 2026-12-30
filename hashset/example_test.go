@@ -7,6 +7,31 @@ import (
 	"github.com/lock14/collections/hashset"
 )
 
+func ExampleHashSet() {
+	// HashSet provides an unordered collection of unique elements with O(1)
+	// average time complexity for Add, Delete, and Has.
+	set := hashset.New[string]()
+
+	set.Add("Apple")
+	set.Add("Banana")
+	set.Add("Cherry")
+	set.Add("Apple") // Ignored, already exists.
+
+	fmt.Println("Has Apple:", set.Has("Apple"))
+	fmt.Println("Len:", set.Len())
+
+	for e := range set.All() {
+		fmt.Println("Element:", e)
+	}
+
+	// Unordered output:
+	// Has Apple: true
+	// Len: 3
+	// Element: Apple
+	// Element: Banana
+	// Element: Cherry
+}
+
 func ExampleNew() {
 	s := hashset.New[int]()
 	s.Add(1)

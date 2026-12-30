@@ -6,6 +6,31 @@ import (
 	"github.com/lock14/collections/hashmap"
 )
 
+func ExampleHashMap() {
+	// HashMap provides O(1) average time complexity for key-value lookups.
+	m := hashmap.New[string, int]()
+
+	m.Set("Alice", 25)
+	m.Set("Bob", 30)
+	m.Set("Charlie", 35)
+
+	age, ok := m.Get("Bob")
+	fmt.Printf("Bob: %d (found: %t)\n", age, ok)
+
+	// Update an existing key.
+	m.Set("Alice", 26)
+
+	for k, v := range m.All() {
+		fmt.Printf("Entry %s: %d\n", k, v)
+	}
+
+	// Unordered output:
+	// Bob: 30 (found: true)
+	// Entry Alice: 26
+	// Entry Bob: 30
+	// Entry Charlie: 35
+}
+
 func ExampleNew() {
 	m := hashmap.New[string, int]()
 	m.Set("a", 1)

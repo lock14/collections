@@ -7,6 +7,23 @@ import (
 	"github.com/lock14/collections/multiset"
 )
 
+func ExampleMultiSet_wordFrequency() {
+	// Count token occurrences with AddAll, query multiplicities with Count,
+	// and consume tokens in batches with DeleteN.
+	tokens := multiset.New[string]()
+	tokens.AddAll(slices.Values([]string{"go", "rust", "go", "go", "zig"}))
+	fmt.Println("total:", tokens.Len(), "unique:", tokens.UniqueLen())
+	fmt.Println("go before:", tokens.Count("go"))
+
+	// Decrement "go" by 2; 1 occurrence remains.
+	tokens.DeleteN("go", 2)
+	fmt.Println("go after:", tokens.Count("go"), "total:", tokens.Len())
+	// Output:
+	// total: 5 unique: 3
+	// go before: 3
+	// go after: 1 total: 3
+}
+
 func Example() {
 	s := multiset.New[string]()
 	s.Add("go")

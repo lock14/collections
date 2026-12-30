@@ -7,12 +7,40 @@ import (
 	"github.com/lock14/collections/linkedhashset"
 )
 
+func ExampleLinkedHashSet() {
+	// LinkedHashSet provides an ordered collection of unique elements.
+	// It guarantees that iteration strictly follows insertion order by
+	// default.
+	set := linkedhashset.New[string]()
+
+	set.Add("First")
+	set.Add("Second")
+	set.Add("Third")
+
+	// Adding an existing element does not change its position in insertion
+	// order.
+	set.Add("First")
+
+	fmt.Println("Iterating over LinkedHashSet:")
+	for e := range set.All() {
+		fmt.Println("-", e)
+	}
+
+	// Output:
+	// Iterating over LinkedHashSet:
+	// - First
+	// - Second
+	// - Third
+}
+
 func ExampleLinkedHashSet_lruCache() {
+	// A LinkedHashSet configured with access order and a max element bound
+	// acts as an LRU set, evicting the least recently accessed item on insert.
 	s := linkedhashset.NewLRU[string](2)
 	s.Add("a")
 	s.Add("b")
-	s.Add("a") // promotes "a" as most recently used
-	s.Add("c") // evicts "b"
+	s.Add("a") // Moves "a" to the back (most recently used).
+	s.Add("c") // Evicts "b" (least recently used).
 	fmt.Println(s)
 	// Output:
 	// [a c]

@@ -7,6 +7,27 @@ import (
 	"github.com/lock14/collections/bimap"
 )
 
+func ExampleBiMap_stringInterner() {
+	// Assign stable integer IDs to unique symbol names with O(1) lookup in
+	// both directions.
+	intern := bimap.New[int, string]()
+	intern.Set(1, "SELECT")
+	intern.Set(2, "FROM")
+	intern.Set(3, "WHERE")
+
+	sym, _ := intern.Get(2)
+	id, _ := intern.GetKey("WHERE")
+	fmt.Printf("id=2 -> %s, WHERE -> %d\n", sym, id)
+
+	// Reassigning a value atomically displaces its previous key to preserve
+	// the 1-to-1 bijection.
+	intern.Set(10, "SELECT")
+	fmt.Println("old id 1 present:", intern.Has(1), "len:", intern.Len())
+	// Output:
+	// id=2 -> FROM, WHERE -> 3
+	// old id 1 present: false len: 3
+}
+
 func Example() {
 	m := bimap.New[int, string]()
 	m.Set(1, "alpha")

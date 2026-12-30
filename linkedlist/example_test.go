@@ -7,6 +7,30 @@ import (
 	"github.com/lock14/collections/linkedlist"
 )
 
+func ExampleLinkedList() {
+	// LinkedList is a doubly linked list providing O(1) insertions and
+	// deletions at the front and back.
+	list := linkedlist.New[string]()
+
+	list.PushBack("Middle")
+	list.PushFront("Start")
+	list.Insert(2, "Extra")
+	list.PushBack("End")
+
+	// Replace and remove elements by index.
+	list.Set(1, "Second")
+	_ = list.RemoveAt(2)
+
+	for val := range list.All() {
+		fmt.Println(val)
+	}
+
+	// Output:
+	// Start
+	// Second
+	// End
+}
+
 func ExampleNew() {
 	l := linkedlist.New[int]()
 	l.PushBack(1)

@@ -7,6 +7,26 @@ import (
 	"github.com/lock14/collections/bloom"
 )
 
+func ExampleFilter_urlPrefilter() {
+	// Partition URL ingestion across two compatible shards derived via Clone,
+	// then merge them into a single prefilter with Union.
+	primary := bloom.New[string](1000, 0.01)
+	shard := primary.Clone()
+
+	primary.Add("/api/v1/users")
+	shard.Add("/api/v1/orders")
+	primary.Union(shard)
+
+	// Inserted keys are guaranteed to return true (zero false negatives).
+	fmt.Println("users:", primary.Has("/api/v1/users"))
+	fmt.Println("orders:", primary.Has("/api/v1/orders"))
+	fmt.Println("estimated >= 2:", primary.EstimatedCount() >= 2)
+	// Output:
+	// users: true
+	// orders: true
+	// estimated >= 2: true
+}
+
 func ExampleFilter() {
 	f := bloom.New[string](1000, 0.01)
 	f.Add("apple")

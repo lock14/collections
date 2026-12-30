@@ -6,15 +6,56 @@ import (
 	"github.com/lock14/collections/linkedhashmap"
 )
 
-func ExampleLinkedHashMap_lruCache() {
-	cache := linkedhashmap.NewLRU[string, int](2)
-	cache.Set("a", 1)
-	cache.Set("b", 2)
-	_, _ = cache.Get("a") // promotes "a" as most recently used
-	cache.Set("c", 3)     // evicts "b"
-	fmt.Println(cache)
+func ExampleLinkedHashMap() {
+	// LinkedHashMap is a hash map that preserves insertion order.
+	m := linkedhashmap.New[string, string]()
+
+	m.Set("First", "A")
+	m.Set("Second", "B")
+	m.Set("Third", "C")
+
+	// Updating an existing key does not change its position in insertion
+	// order.
+	m.Set("First", "A+")
+
+	fmt.Println("Iterating over LinkedHashMap:")
+	for k, v := range m.All() {
+		fmt.Printf("- %s: %s\n", k, v)
+	}
+
 	// Output:
-	// map[a:1 c:3]
+	// Iterating over LinkedHashMap:
+	// - First: A+
+	// - Second: B
+	// - Third: C
+}
+
+func ExampleLinkedHashMap_lruCache() {
+	// A LinkedHashMap can be used as an LRU cache by configuring it with
+	// WithAccessOrder and WithMaxElements (or via NewLRU).
+	cache := linkedhashmap.New[int, string](
+		linkedhashmap.WithAccessOrder(),
+		linkedhashmap.WithMaxElements(3),
+	)
+
+	cache.Set(1, "one")
+	cache.Set(2, "two")
+	cache.Set(3, "three")
+
+	// Accessing 1 moves it to the end (most recently used).
+	_, _ = cache.Get(1)
+
+	// Inserting 4 evicts the eldest element (which is now 2).
+	cache.Set(4, "four")
+
+	for k, v := range cache.All() {
+		fmt.Printf("%d: %s\n", k, v)
+	}
+
+	// Output:
+	// 3: three
+	// 1: one
+	// 4: four
 }
 
 func ExampleNew() {

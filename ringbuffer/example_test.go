@@ -7,6 +7,27 @@ import (
 	"github.com/lock14/collections/ringbuffer"
 )
 
+func ExampleRingBuffer_slidingWindow() {
+	// Maintain a fixed-memory rolling average over the last 3 samples using
+	// Push's evicted return value to update the running sum in O(1).
+	rb := ringbuffer.New[float64](3)
+	samples := []float64{10, 20, 30, 40, 50}
+	sum := 0.0
+	for _, s := range samples {
+		if evicted, overwritten := rb.Push(s); overwritten {
+			sum -= evicted
+		}
+		sum += s
+		fmt.Printf("avg=%.1f\n", sum/float64(rb.Len()))
+	}
+	// Output:
+	// avg=10.0
+	// avg=15.0
+	// avg=20.0
+	// avg=30.0
+	// avg=40.0
+}
+
 func Example() {
 	rb := ringbuffer.New[string](3)
 	rb.Push("a")

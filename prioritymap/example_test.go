@@ -8,6 +8,29 @@ import (
 	"github.com/lock14/collections/prioritymap"
 )
 
+func ExamplePriorityMap_taskScheduler() {
+	// Schedule background jobs by ascending deadline, reprioritize an urgent
+	// job in place, and cancel another job before draining.
+	q := prioritymap.New[string, int]()
+	q.Set("cleanup", 50)
+	q.Set("report", 30)
+	q.Set("backup", 20)
+
+	// Move "cleanup" ahead of every other job in O(log n).
+	q.Set("cleanup", 5)
+
+	// Cancel "report" in O(log n) without leaving a stale tombstone entry.
+	q.Delete("report")
+
+	for q.Len() > 0 {
+		job, due, _ := q.Pop()
+		fmt.Printf("%s (due=%d)\n", job, due)
+	}
+	// Output:
+	// cleanup (due=5)
+	// backup (due=20)
+}
+
 func Example() {
 	p := prioritymap.New[string, int]()
 	p.Set("index-docs", 30)
