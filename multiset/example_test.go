@@ -2,6 +2,7 @@ package multiset_test
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lock14/collections/multiset"
 )
@@ -17,12 +18,55 @@ func Example() {
 	// 2 3 2
 }
 
+func ExampleNew() {
+	s := multiset.New[int]()
+	s.Add(1)
+	s.Add(1)
+	fmt.Println(s)
+	// Output:
+	// [1 1]
+}
+
+func ExampleWithCapacity() {
+	s := multiset.New[string](multiset.WithCapacity(32))
+	s.Add("tok")
+	fmt.Println(s.Len())
+	// Output:
+	// 1
+}
+
+func ExampleMultiSet_Add() {
+	s := multiset.New[string]()
+	s.Add("a")
+	s.Add("a")
+	fmt.Println(s.Count("a"))
+	// Output:
+	// 2
+}
+
 func ExampleMultiSet_AddN() {
 	s := multiset.New[string]()
 	s.AddN("retry", 3)
 	fmt.Println(s.Count("retry"), s.Len())
 	// Output:
 	// 3 3
+}
+
+func ExampleMultiSet_AddAll() {
+	s := multiset.New[string]()
+	s.AddAll(slices.Values([]string{"a", "b", "a"}))
+	fmt.Println(s.Count("a"), s.Count("b"))
+	// Output:
+	// 2 1
+}
+
+func ExampleMultiSet_Delete() {
+	s := multiset.New[string]()
+	s.AddN("a", 2)
+	s.Delete("a")
+	fmt.Println(s.Count("a"))
+	// Output:
+	// 1
 }
 
 func ExampleMultiSet_DeleteN() {
@@ -37,6 +81,15 @@ func ExampleMultiSet_DeleteN() {
 	// false
 }
 
+func ExampleMultiSet_DeleteAll() {
+	s := multiset.New[string]()
+	s.AddN("dup", 4)
+	s.DeleteAll("dup")
+	fmt.Println(s.Len(), s.UniqueLen())
+	// Output:
+	// 0 0
+}
+
 func ExampleMultiSet_SetCount() {
 	s := multiset.New[string]()
 	s.SetCount("item", 4)
@@ -48,13 +101,47 @@ func ExampleMultiSet_SetCount() {
 	// false
 }
 
-func ExampleMultiSet_DeleteAll() {
+func ExampleMultiSet_Count() {
 	s := multiset.New[string]()
-	s.AddN("dup", 4)
-	s.DeleteAll("dup")
-	fmt.Println(s.Len(), s.UniqueLen())
+	s.AddN("x", 3)
+	fmt.Println(s.Count("x"), s.Count("y"))
 	// Output:
-	// 0 0
+	// 3 0
+}
+
+func ExampleMultiSet_Has() {
+	s := multiset.New[string]()
+	s.Add("x")
+	fmt.Println(s.Has("x"), s.Has("y"))
+	// Output:
+	// true false
+}
+
+func ExampleMultiSet_Len() {
+	s := multiset.New[string]()
+	s.AddN("x", 3)
+	s.Add("y")
+	fmt.Println(s.Len())
+	// Output:
+	// 4
+}
+
+func ExampleMultiSet_UniqueLen() {
+	s := multiset.New[string]()
+	s.AddN("x", 3)
+	s.Add("y")
+	fmt.Println(s.UniqueLen())
+	// Output:
+	// 2
+}
+
+func ExampleMultiSet_Clear() {
+	s := multiset.New[string]()
+	s.AddN("x", 2)
+	s.Clear()
+	fmt.Println(s.Len(), s)
+	// Output:
+	// 0 []
 }
 
 func ExampleMultiSet_All() {
@@ -82,4 +169,12 @@ func ExampleMultiSet_Counts() {
 	// Unordered output:
 	// ok:2
 	// err:1
+}
+
+func ExampleMultiSet_String() {
+	s := multiset.New[string]()
+	s.AddN("a", 2)
+	fmt.Println(s.String())
+	// Output:
+	// [a a]
 }

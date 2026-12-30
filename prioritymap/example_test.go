@@ -3,6 +3,7 @@ package prioritymap_test
 import (
 	"cmp"
 	"fmt"
+	"maps"
 
 	"github.com/lock14/collections/prioritymap"
 )
@@ -24,6 +25,16 @@ func Example() {
 	// index-docs:5
 	// sync-billing:10
 	// send-email:20
+}
+
+func ExampleNew() {
+	p := prioritymap.New[string, int]()
+	p.Set("b", 2)
+	p.Set("a", 1)
+	k, pr, _ := p.Peek()
+	fmt.Println(k, pr)
+	// Output:
+	// a 1
 }
 
 func ExampleNewMax() {
@@ -58,6 +69,14 @@ func ExampleNewFunc() {
 	// job-a
 }
 
+func ExampleWithCapacity() {
+	p := prioritymap.New[string, int](prioritymap.WithCapacity(32))
+	p.Set("task", 1)
+	fmt.Println(p)
+	// Output:
+	// map[task:1]
+}
+
 func ExamplePriorityMap_Set() {
 	p := prioritymap.New[string, int]()
 	p.Set("a", 3)
@@ -71,14 +90,51 @@ func ExamplePriorityMap_Set() {
 	// a 0 true
 }
 
+func ExamplePriorityMap_SetAll() {
+	p := prioritymap.New[string, int]()
+	p.SetAll(maps.All(map[string]int{"a": 2, "b": 1}))
+	k, pr, _ := p.Peek()
+	fmt.Println(k, pr, p.Len())
+	// Output:
+	// b 1 2
+}
+
 func ExamplePriorityMap_Get() {
 	p := prioritymap.New[string, int]()
 	p.Set("task-1", 42)
 
 	pr, ok := p.Get("task-1")
-	fmt.Println(pr, ok, p.Has("missing"))
+	fmt.Println(pr, ok)
 	// Output:
-	// 42 true false
+	// 42 true
+}
+
+func ExamplePriorityMap_Has() {
+	p := prioritymap.New[string, int]()
+	p.Set("task-1", 42)
+	fmt.Println(p.Has("task-1"), p.Has("missing"))
+	// Output:
+	// true false
+}
+
+func ExamplePriorityMap_Peek() {
+	p := prioritymap.New[string, int]()
+	p.Set("b", 2)
+	p.Set("a", 1)
+	k, pr, ok := p.Peek()
+	fmt.Println(k, pr, ok)
+	// Output:
+	// a 1 true
+}
+
+func ExamplePriorityMap_Pop() {
+	p := prioritymap.New[string, int]()
+	p.Set("b", 2)
+	p.Set("a", 1)
+	k, pr, ok := p.Pop()
+	fmt.Println(k, pr, ok, p.Len())
+	// Output:
+	// a 1 true 1
 }
 
 func ExamplePriorityMap_Delete() {
@@ -91,6 +147,23 @@ func ExamplePriorityMap_Delete() {
 	fmt.Println(k, pr, p.Len())
 	// Output:
 	// second 2 1
+}
+
+func ExamplePriorityMap_Clear() {
+	p := prioritymap.New[string, int]()
+	p.Set("a", 1)
+	p.Clear()
+	fmt.Println(p.Len(), p)
+	// Output:
+	// 0 map[]
+}
+
+func ExamplePriorityMap_Len() {
+	p := prioritymap.New[string, int]()
+	p.Set("a", 1)
+	fmt.Println(p.Len())
+	// Output:
+	// 1
 }
 
 func ExamplePriorityMap_All() {
@@ -117,4 +190,12 @@ func ExamplePriorityMap_Keys() {
 	// Unordered output:
 	// alpha
 	// beta
+}
+
+func ExamplePriorityMap_String() {
+	p := prioritymap.New[string, int]()
+	p.Set("a", 1)
+	fmt.Println(p.String())
+	// Output:
+	// map[a:1]
 }

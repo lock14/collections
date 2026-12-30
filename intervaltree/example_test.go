@@ -22,6 +22,14 @@ func Example() {
 	// [10,12) design-review
 }
 
+func ExampleNew() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "a")
+	fmt.Println(tr)
+	// Output:
+	// [[1,5):a]
+}
+
 func ExampleNewFunc() {
 	tr := intervaltree.NewFunc[time.Time, string](func(a, b time.Time) int {
 		return cmp.Compare(a.UnixNano(), b.UnixNano())
@@ -32,6 +40,42 @@ func ExampleNewFunc() {
 	fmt.Println(tr.HasOverlap(base.Add(30*time.Minute), base.Add(2*time.Hour)))
 	// Output:
 	// true
+}
+
+func ExampleTree_Set() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "old")
+	tr.Set(1, 5, "new")
+	fmt.Println(tr.Get(1, 5))
+	// Output:
+	// new true
+}
+
+func ExampleTree_Get() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "slot")
+	fmt.Println(tr.Get(1, 5))
+	// Output:
+	// slot true
+}
+
+func ExampleTree_Has() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "slot")
+	fmt.Println(tr.Has(1, 5), tr.Has(1, 6))
+	// Output:
+	// true false
+}
+
+func ExampleTree_Delete() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "a")
+	tr.Set(3, 8, "b")
+	tr.Delete(1, 5)
+
+	fmt.Println(tr.Has(1, 5), tr.Len())
+	// Output:
+	// false 1
 }
 
 func ExampleTree_Overlapping() {
@@ -71,15 +115,21 @@ func ExampleTree_Containing() {
 	// inner
 }
 
-func ExampleTree_Delete() {
+func ExampleTree_Len() {
 	tr := intervaltree.New[int, string]()
 	tr.Set(1, 5, "a")
-	tr.Set(3, 8, "b")
-	tr.Delete(1, 5)
-
-	fmt.Println(tr.Has(1, 5), tr.Len())
+	fmt.Println(tr.Len())
 	// Output:
-	// false 1
+	// 1
+}
+
+func ExampleTree_Clear() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "a")
+	tr.Clear()
+	fmt.Println(tr.Len(), tr)
+	// Output:
+	// 0 []
 }
 
 func ExampleTree_All() {
@@ -93,4 +143,12 @@ func ExampleTree_All() {
 	// Output:
 	// [1,5):first
 	// [10,20):second
+}
+
+func ExampleTree_String() {
+	tr := intervaltree.New[int, string]()
+	tr.Set(1, 5, "a")
+	fmt.Println(tr.String())
+	// Output:
+	// [[1,5):a]
 }

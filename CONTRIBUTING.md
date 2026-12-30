@@ -181,10 +181,15 @@ benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=3 -bencht
 
 ### Runnable examples
 
-Write consumer examples in `example_test.go` (`package <pkg>_test`) using standard constructors and direct
-`for ... range` iteration over `iter.Seq` or `iter.Seq2`. End deterministic examples with `// Output:` and unordered
-collections (`hashmap`, `hashset`, `graph`, `labeledgraph`, and `trie` slice variants) with `// Unordered output:`.
-Keep helper structs local to each `Example*` body for `pkg.go.dev`.
+Write consumer examples in `example_test.go` (`package <pkg>_test`) following these guidelines:
+
+- Provide an `Example*` function for every exported constructor, option, and method on concrete types, plus scenario
+  examples where helpful, so `pkg.go.dev` renders complete documentation and future refactors do not drop examples
+  down to minimal stubs.
+- Use standard constructors and direct `for ... range` iteration over `iter.Seq` or `iter.Seq2`.
+- End deterministic examples with `// Output:` and unordered collections (`hashmap`, `hashset`, `graph`, `labeledgraph`,
+  and `trie` slice variants) with `// Unordered output:`.
+- Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 
 ## Verification checklist and reference
 
