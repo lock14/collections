@@ -1,6 +1,7 @@
 package prioritymap_test
 
 import (
+	"cmp"
 	"fmt"
 
 	"github.com/lock14/collections/prioritymap"
@@ -25,6 +26,38 @@ func Example() {
 	// send-email:20
 }
 
+func ExampleNewMax() {
+	p := prioritymap.NewMax[string, int]()
+	p.Set("low", 1)
+	p.Set("high", 10)
+	p.Set("mid", 5)
+
+	k, pr, ok := p.Pop()
+	fmt.Println(k, pr, ok)
+	// Output:
+	// high 10 true
+}
+
+func ExampleNewFunc() {
+	type deadline struct {
+		unix int64
+		seq  int
+	}
+	p := prioritymap.NewFunc[string](func(a, b deadline) int {
+		if c := cmp.Compare(a.unix, b.unix); c != 0 {
+			return c
+		}
+		return cmp.Compare(a.seq, b.seq)
+	})
+	p.Set("job-b", deadline{unix: 20, seq: 1})
+	p.Set("job-a", deadline{unix: 20, seq: 0})
+
+	k, _, _ := p.Pop()
+	fmt.Println(k)
+	// Output:
+	// job-a
+}
+
 func ExamplePriorityMap_Set() {
 	p := prioritymap.New[string, int]()
 	p.Set("a", 3)
@@ -38,6 +71,28 @@ func ExamplePriorityMap_Set() {
 	// a 0 true
 }
 
+func ExamplePriorityMap_Get() {
+	p := prioritymap.New[string, int]()
+	p.Set("task-1", 42)
+
+	pr, ok := p.Get("task-1")
+	fmt.Println(pr, ok, p.Has("missing"))
+	// Output:
+	// 42 true false
+}
+
+func ExamplePriorityMap_Delete() {
+	p := prioritymap.New[string, int]()
+	p.Set("first", 1)
+	p.Set("second", 2)
+	p.Delete("first")
+
+	k, pr, _ := p.Peek()
+	fmt.Println(k, pr, p.Len())
+	// Output:
+	// second 2 1
+}
+
 func ExamplePriorityMap_All() {
 	p := prioritymap.New[string, int]()
 	p.Set("alpha", 2)
@@ -49,4 +104,17 @@ func ExamplePriorityMap_All() {
 	// Unordered output:
 	// alpha=2
 	// beta=1
+}
+
+func ExamplePriorityMap_Keys() {
+	p := prioritymap.New[string, int]()
+	p.Set("alpha", 2)
+	p.Set("beta", 1)
+
+	for k := range p.Keys() {
+		fmt.Println(k)
+	}
+	// Unordered output:
+	// alpha
+	// beta
 }

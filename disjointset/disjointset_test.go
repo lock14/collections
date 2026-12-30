@@ -180,3 +180,33 @@ func TestDisjointSet_Operations(t *testing.T) {
 		t.Fatalf("unexpected state after Clear: len=%d sets=%d str=%q", d.Len(), d.SetCount(), d.String())
 	}
 }
+
+func TestDisjointSet_SelfUnionAndPathHalving(t *testing.T) {
+	t.Parallel()
+
+	d := New[int]()
+	if d.Union(42, 42) {
+		t.Fatalf("Union(42, 42) returned true, want false")
+	}
+	if !d.Has(42) || d.Len() != 1 || d.SetCount() != 1 {
+		t.Fatalf("unexpected state after Union(42, 42): len=%d sets=%d", d.Len(), d.SetCount())
+	}
+	if d.Union(42, 42) {
+		t.Fatalf("repeat Union(42, 42) returned true, want false")
+	}
+
+	// Build a chain and confirm Find compresses paths while preserving SetCount.
+	for i := range 32 {
+		d.Union(i, i+1)
+	}
+	root, ok := d.Find(0)
+	if !ok {
+		t.Fatalf("Find(0) returned ok=false")
+	}
+	for i := range 33 {
+		r, rOk := d.Find(i)
+		if !rOk || r != root {
+			t.Fatalf("Find(%d) = (%d, %v), want (%d, true)", i, r, rOk, root)
+		}
+	}
+}

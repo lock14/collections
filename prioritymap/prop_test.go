@@ -1,8 +1,12 @@
 package prioritymap
 
 import (
+	"cmp"
+	"math"
+	"slices"
 	"testing"
 
+	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -35,37 +39,42 @@ func TestPriorityMap_Properties(t *testing.T) {
 	proptest.Check(t, "PriorityMap/Stateful_model_and_bijection", func(t *rapid.T) {
 		p := New[int, int]()
 		model := make(map[int]int)
-		assertPriorityMapInvariants(t, p)
+		keyGen := rapid.IntRange(0, 30)
+		prGen := rapid.IntRange(-50, 50)
 
-		steps := rapid.IntRange(0, 120).Draw(t, "steps")
-		for range steps {
-			op := rapid.IntRange(0, 5).Draw(t, "op")
-			switch op {
-			case 0, 1: // Set / update
-				k := rapid.IntRange(0, 30).Draw(t, "k")
-				pr := rapid.IntRange(-50, 50).Draw(t, "pr")
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertPriorityMapInvariants(t, p)
+				proptest.Equal(t, "Len matches model", p.Len(), len(model))
+			},
+			"Set": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
+				pr := prGen.Draw(t, "pr")
 				p.Set(k, pr)
 				model[k] = pr
-			case 2: // Delete
-				k := rapid.IntRange(0, 30).Draw(t, "k")
+			},
+			"Delete": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
 				p.Delete(k)
 				delete(model, k)
-			case 3: // Pop
+			},
+			"Pop": func(t *rapid.T) {
 				k, pr, ok := p.Pop()
 				if len(model) == 0 {
-					proptest.True(t, "Pop empty", !ok)
-				} else {
-					proptest.True(t, "Pop non-empty", ok)
-					mpr, exists := model[k]
-					proptest.True(t, "popped key in model", exists)
-					proptest.Equal(t, "popped priority matches", pr, mpr)
-					for _, other := range model {
-						proptest.True(t, "popped is minimum", pr <= other)
-					}
-					delete(model, k)
+					proptest.False(t, "Pop empty", ok)
+					return
 				}
-			case 4: // Peek & Get
-				k := rapid.IntRange(0, 30).Draw(t, "k")
+				proptest.True(t, "Pop non-empty", ok)
+				mpr, exists := model[k]
+				proptest.True(t, "popped key in model", exists)
+				proptest.Equal(t, "popped priority matches", pr, mpr)
+				for _, other := range model {
+					proptest.True(t, "popped is minimum", pr <= other)
+				}
+				delete(model, k)
+			},
+			"Peek_Get": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
 				pr, ok := p.Get(k)
 				mpr, mOk := model[k]
 				proptest.Equal(t, "Get ok matches", ok, mOk)
@@ -78,60 +87,205 @@ func TestPriorityMap_Properties(t *testing.T) {
 						proptest.True(t, "Peek is minimum", ppr <= other)
 					}
 				}
-			case 5: // Clear (rare)
-				if rapid.IntRange(0, 12).Draw(t, "clearChance") == 0 {
-					p.Clear()
-					clear(model)
-				}
-			}
-			proptest.Equal(t, "Len matches model", p.Len(), len(model))
-			assertPriorityMapInvariants(t, p)
+			},
+			"SetAll_Self": func(t *rapid.T) {
+				p.SetAll(p.All())
+				assertPriorityMapInvariants(t, p)
+				proptest.Equal(t, "Len unchanged after self SetAll", p.Len(), len(model))
+			},
+			"Clear": func(_ *rapid.T) {
+				p.Clear()
+				clear(model)
+			},
+		})
+	})
+
+	proptest.Check(t, "PriorityMap/New_and_NewMax_Reverse_constructor_isomorphism", func(t *rapid.T) {
+		n := rapid.IntRange(0, 35).Draw(t, "n")
+		minP := New[int, int](WithCapacity(0))
+		natP := NewFunc[int](comparator.NaturalOrder[int](), WithCapacity(0))
+		maxP := NewMax[int, int]()
+		revP := NewFunc[int](comparator.Reverse(comparator.NaturalOrder[int]()))
+
+		for i := range n {
+			pr := rapid.IntRange(-50, 50).Draw(t, "pr")
+			minP.Set(i, pr)
+			natP.Set(i, pr)
+			maxP.Set(i, pr)
+			revP.Set(i, pr)
 		}
+		assertPriorityMapInvariants(t, minP)
+		assertPriorityMapInvariants(t, natP)
+		assertPriorityMapInvariants(t, maxP)
+		assertPriorityMapInvariants(t, revP)
+
+		for minP.Len() > 0 {
+			_, pr1, _ := minP.Pop()
+			_, pr2, _ := natP.Pop()
+			proptest.Equal(t, "New == NewFunc priority", pr1, pr2)
+		}
+		for maxP.Len() > 0 {
+			_, pr1, _ := maxP.Pop()
+			_, pr2, _ := revP.Pop()
+			proptest.Equal(t, "NewMax == Reverse priority", pr1, pr2)
+		}
+	})
+
+	proptest.Check(t, "PriorityMap/Stateful_pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
+		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
+		p := NewFunc[*int, *int](cmpPtr)
+		keys := make(map[int]*int)
+		vals := make(map[int]int)
+		keyGen := rapid.IntRange(0, 20)
+		prGen := rapid.IntRange(-40, 40)
+
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertPriorityMapInvariants(t, p)
+				proptest.Equal(t, "Len", p.Len(), len(vals))
+			},
+			"Set": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
+				pr := prGen.Draw(t, "pr")
+				kp, ok := keys[k]
+				if !ok {
+					kv := k
+					kp = &kv
+					keys[k] = kp
+				}
+				p.Set(kp, &pr)
+				vals[k] = pr
+			},
+			"Delete": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
+				if kp, ok := keys[k]; ok {
+					p.Delete(kp)
+					delete(keys, k)
+					delete(vals, k)
+				}
+			},
+			"Pop": func(t *rapid.T) {
+				kp, prp, ok := p.Pop()
+				if len(vals) == 0 {
+					proptest.False(t, "Pop empty", ok)
+					return
+				}
+				proptest.True(t, "Pop ok", ok)
+				proptest.Equal(t, "Pop val", *prp, vals[*kp])
+				delete(keys, *kp)
+				delete(vals, *kp)
+			},
+			"Clear_retains_capacity": func(t *rapid.T) {
+				capBefore := cap(p.entries)
+				p.Clear()
+				clear(keys)
+				clear(vals)
+				proptest.Equal(t, "Clear retains cap", cap(p.entries), capBefore)
+			},
+		})
+	})
+
+	proptest.Check(t, "PriorityMap/Float64_NaN_deterministic_ordering", func(t *rapid.T) {
+		special := rapid.SampledFrom([]float64{
+			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
+		})
+		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
+		p := New[int, float64]()
+		for i, x := range xs {
+			p.Set(i, x)
+		}
+
+		var drained []float64
+		for p.Len() > 0 {
+			_, pr, _ := p.Pop()
+			drained = append(drained, pr)
+		}
+		proptest.True(t, "drained sorted under cmp.Compare", slices.IsSortedFunc(drained, cmp.Compare[float64]))
+		proptest.Equal(t, "drained count", len(drained), len(xs))
+	})
+
+	proptest.Check(t, "PriorityMap/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		p := New[int, int]()
+		p.Set(1, 10)
+		p.Set(2, 20)
+		proptest.Panics(t, "panic during SetAll", func() {
+			p.SetAll(func(yield func(int, int) bool) {
+				for k, pr := range p.All() {
+					if !yield(k, pr) {
+						return
+					}
+					panic("boom")
+				}
+			})
+		})
+		assertPriorityMapInvariants(t, p)
 	})
 }
 
 func TestPriorityMap_Complexity(t *testing.T) {
-	const n = 2048
-	p := New[int, int](WithCapacity(n))
+	const n = 50_000
+	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
+	p := NewFunc[int](cmpFn, WithCapacity(n+16))
 	for i := range n {
-		p.Set(i, i)
+		p.Set(i, i*2)
 	}
+	logN := int64(math.Log2(float64(n + 1)))
 
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = p.Get(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Get allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = p.Has(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Has allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _, _ = p.Peek()
-	}); allocs != 0 {
-		t.Fatalf("Peek allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range p.All() {
-			break
-		}
-	}); allocs != 0 {
-		t.Fatalf("All early break allocated %.2f allocs/op, want 0", allocs)
-	}
+	*calls = 0
+	p.Set(-1, -10)
+	proptest.AssertMaxCalls(t, "Set_Insert_WorstCaseSiftUp", *calls, logN+1)
+
+	*calls = 0
+	p.Set(-1, n*10)
+	proptest.AssertMaxCalls(t, "Set_Update_WorstCaseSiftDown", *calls, 2*logN+2)
+
+	*calls = 0
+	_, _, _ = p.Pop()
+	proptest.AssertMaxCalls(t, "Pop_WorstCaseSiftDown", *calls, 2*logN+2)
+
+	*calls = 0
+	p.Delete(n / 2)
+	proptest.AssertMaxCalls(t, "Delete_MidKey", *calls, 2*logN+2)
+
+	var sinkK, sinkP int
+	var sinkOK bool
+	proptest.AssertZeroAllocs(t, "Get", func() { sinkP, sinkOK = p.Get(n / 4) })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkOK = p.Has(n / 4) })
+	proptest.AssertZeroAllocs(t, "Peek", func() { sinkK, sinkP, sinkOK = p.Peek() })
 	i := 0
-	if allocs := testing.AllocsPerRun(200, func() {
-		p.Set(i%n, (i*17)%n)
+	proptest.AssertZeroAllocs(t, "Set_Update", func() {
+		p.Set(i%1000, (i*17)%1000)
 		i++
-	}); allocs != 0 {
-		t.Fatalf("Set update allocated %.2f allocs/op, want 0", allocs)
-	}
+	})
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
+		sum := 0
+		for k, pr := range p.All() {
+			sum += k + pr
+		}
+		sinkK = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() {
+		sum := 0
+		for k := range p.Keys() {
+			sum += k
+		}
+		sinkK = sum
+	})
+	proptest.AssertMaxAllocs(t, "GeometricGrowth_10k", 120, func() {
+		g := New[int, int]()
+		for j := range 10_000 {
+			g.Set(j, j)
+		}
+	})
+	_, _, _ = sinkK, sinkP, sinkOK
 }
 
 func TestPriorityMap_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	proptest.AssertBigO(t, "PriorityMap.PushPop", proptest.BigOLogN, []int{1024, 4096, 16384, 65536}, func(n int) func(iters int) {
+	var sinkK, sinkP int
+	var sinkOK bool
+	proptest.AssertBigO(t, "PushPop", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
 		p := New[int, int](WithCapacity(n))
 		for i := range n {
 			p.Set(i, i)
@@ -143,4 +297,41 @@ func TestPriorityMap_EmpiricalComplexity(t *testing.T) {
 			}
 		}
 	})
+
+	proptest.AssertBigO(t, "SetUpdate", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		p := New[int, int](WithCapacity(n))
+		for i := range n {
+			p.Set(i, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				p.Set(i%n, (i*31)%n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Get", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		p := New[int, int](WithCapacity(n))
+		for i := range n {
+			p.Set(i, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkP, sinkOK = p.Get(i % n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Peek", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		p := New[int, int](WithCapacity(n))
+		for i := range n {
+			p.Set(i, i)
+		}
+		return func(iters int) {
+			for range iters {
+				sinkK, sinkP, sinkOK = p.Peek()
+			}
+		}
+	})
+	_, _, _ = sinkK, sinkP, sinkOK
 }

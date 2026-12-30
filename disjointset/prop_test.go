@@ -33,16 +33,17 @@ func TestDisjointSet_Properties(t *testing.T) {
 
 	proptest.Check(t, "DisjointSet/Equivalence_relation_model", func(t *rapid.T) {
 		d := New[int]()
-		// Model maps each element to a component ID.
 		model := make(map[int]int)
 		nextComp := 1
+		elemGen := rapid.IntRange(0, 25)
 
-		steps := rapid.IntRange(0, 120).Draw(t, "steps")
-		for range steps {
-			op := rapid.IntRange(0, 4).Draw(t, "op")
-			switch op {
-			case 0: // Add
-				x := rapid.IntRange(0, 25).Draw(t, "x")
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertDisjointSetInvariants(t, d)
+				proptest.Equal(t, "Len matches", d.Len(), len(model))
+			},
+			"Add": func(t *rapid.T) {
+				x := elemGen.Draw(t, "x")
 				_, existed := model[x]
 				added := d.Add(x)
 				proptest.Equal(t, "Add return", added, !existed)
@@ -50,9 +51,10 @@ func TestDisjointSet_Properties(t *testing.T) {
 					model[x] = nextComp
 					nextComp++
 				}
-			case 1, 2: // Union
-				a := rapid.IntRange(0, 25).Draw(t, "a")
-				b := rapid.IntRange(0, 25).Draw(t, "b")
+			},
+			"Union": func(t *rapid.T) {
+				a := elemGen.Draw(t, "a")
+				b := elemGen.Draw(t, "b")
 				if _, ok := model[a]; !ok {
 					model[a] = nextComp
 					nextComp++
@@ -71,12 +73,17 @@ func TestDisjointSet_Properties(t *testing.T) {
 						}
 					}
 				}
-			case 3: // Connected & Find & SetSize
-				a := rapid.IntRange(0, 25).Draw(t, "a")
-				b := rapid.IntRange(0, 25).Draw(t, "b")
+			},
+			"Connected_Find_SetSize": func(t *rapid.T) {
+				a := elemGen.Draw(t, "a")
+				b := elemGen.Draw(t, "b")
 				ca, okA := model[a]
 				cb, okB := model[b]
+				// Reflexivity and symmetry.
+				proptest.Equal(t, "reflexive Connected", d.Connected(a, a), okA)
+				proptest.Equal(t, "symmetric Connected", d.Connected(a, b), d.Connected(b, a))
 				proptest.Equal(t, "Connected matches", d.Connected(a, b), okA && okB && ca == cb)
+
 				ra, fOkA := d.Find(a)
 				proptest.Equal(t, "Find ok matches", fOkA, okA)
 				if fOkA {
@@ -93,15 +100,59 @@ func TestDisjointSet_Properties(t *testing.T) {
 					}
 					proptest.Equal(t, "SetSize value matches", sz, want)
 				}
-			case 4: // Clear (rare)
-				if rapid.IntRange(0, 14).Draw(t, "clearChance") == 0 {
-					d.Clear()
-					clear(model)
+			},
+			"AddAll_Self": func(t *rapid.T) {
+				d.AddAll(d.All())
+				assertDisjointSetInvariants(t, d)
+				proptest.Equal(t, "Len unchanged after self AddAll", d.Len(), len(model))
+			},
+			"Clear": func(_ *rapid.T) {
+				d.Clear()
+				clear(model)
+			},
+		})
+	})
+
+	proptest.Check(t, "DisjointSet/Stateful_pointer_GC_zeroing_on_Clear", func(t *rapid.T) {
+		d := New[*int]()
+		var ptrs []*int
+		t.Repeat(map[string]func(*rapid.T){
+			"Add": func(t *rapid.T) {
+				v := rapid.Int().Draw(t, "v")
+				p := &v
+				ptrs = append(ptrs, p)
+				d.Add(p)
+			},
+			"Union": func(t *rapid.T) {
+				if len(ptrs) < 2 {
+					return
 				}
-			}
-			proptest.Equal(t, "Len matches", d.Len(), len(model))
-			assertDisjointSetInvariants(t, d)
-		}
+				i := rapid.IntRange(0, len(ptrs)-1).Draw(t, "i")
+				j := rapid.IntRange(0, len(ptrs)-1).Draw(t, "j")
+				d.Union(ptrs[i], ptrs[j])
+			},
+			"Clear": func(t *rapid.T) {
+				d.Clear()
+				ptrs = nil
+				full := d.elems[:cap(d.elems)]
+				for i, p := range full {
+					proptest.True(t, "cleared elem slot is nil", p == nil)
+					_ = i
+				}
+			},
+		})
+	})
+
+	proptest.Check(t, "DisjointSet/ZeroValue_usable", func(t *rapid.T) {
+		var d DisjointSet[int]
+		proptest.Equal(t, "zero Len", d.Len(), 0)
+		proptest.Equal(t, "zero SetCount", d.SetCount(), 0)
+		proptest.Equal(t, "zero String", d.String(), "[]")
+		a := rapid.IntRange(-20, 20).Draw(t, "a")
+		b := rapid.IntRange(-20, 20).Draw(t, "b")
+		proptest.Equal(t, "Union distinct", d.Union(a, b), a != b)
+		proptest.True(t, "Connected after Union", d.Connected(a, b))
+		assertDisjointSetInvariants(t, &d)
 	})
 }
 
@@ -112,47 +163,56 @@ func TestDisjointSet_Complexity(t *testing.T) {
 		d.Union(i, i+1)
 	}
 
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = d.Find(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Find allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = d.Connected(0, n-1)
-	}); allocs != 0 {
-		t.Fatalf("Connected allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = d.Has(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Has allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = d.SetSize(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("SetSize allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range d.All() {
-			break
+	var sinkInt int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Find", func() { sinkInt, sinkBool = d.Find(n / 2) })
+	proptest.AssertZeroAllocs(t, "Connected", func() { sinkBool = d.Connected(0, n-1) })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = d.Has(n / 2) })
+	proptest.AssertZeroAllocs(t, "SetSize", func() { sinkInt, sinkBool = d.SetSize(n / 2) })
+	proptest.AssertZeroAllocs(t, "Union_AlreadyConnected", func() { sinkBool = d.Union(0, n-1) })
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
+		sum := 0
+		for v := range d.All() {
+			sum += v
 		}
-	}); allocs != 0 {
-		t.Fatalf("All early break allocated %.2f allocs/op, want 0", allocs)
-	}
+		sinkInt = sum
+	})
+	proptest.AssertMaxAllocs(t, "Growth_10k", 160, func() {
+		g := New[int]()
+		for i := range 10_000 {
+			g.Add(i)
+		}
+	})
+	_, _ = sinkInt, sinkBool
 }
 
 func TestDisjointSet_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	proptest.AssertBigO(t, "DisjointSet.Connected", proptest.BigO1, []int{1024, 4096, 16384, 65536}, func(n int) func(iters int) {
+	var sinkInt int
+	var sinkBool bool
+	proptest.AssertBigO(t, "Connected", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		d := New[int](WithCapacity(n))
 		for i := range n - 1 {
 			d.Union(i, i+1)
 		}
 		return func(iters int) {
 			for i := range iters {
-				_ = d.Connected(i%n, (i*31)%n)
+				sinkBool = d.Connected(i%n, (i*31)%n)
 			}
 		}
 	})
+
+	proptest.AssertBigO(t, "Find", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		d := New[int](WithCapacity(n))
+		for i := range n - 1 {
+			d.Union(i, i+1)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkInt, sinkBool = d.Find(i % n)
+			}
+		}
+	})
+	_, _ = sinkInt, sinkBool
 }

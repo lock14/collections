@@ -1,6 +1,7 @@
 package multiset
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -26,24 +27,41 @@ func TestMultiSet_Properties(t *testing.T) {
 		s := New[int]()
 		model := make(map[int]int)
 		total := 0
+		elemGen := rapid.IntRange(0, 15)
 
-		steps := rapid.IntRange(0, 120).Draw(t, "steps")
-		for range steps {
-			op := rapid.IntRange(0, 5).Draw(t, "op")
-			elem := rapid.IntRange(0, 15).Draw(t, "elem")
-			switch op {
-			case 0:
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertMultiSetInvariants(t, s)
+				proptest.Equal(t, "Len matches", s.Len(), total)
+				seen := make(map[int]int)
+				for e := range s.All() {
+					seen[e]++
+				}
+				proptest.Equal(t, "All distinct count matches", len(seen), len(model))
+				for k, v := range model {
+					proptest.Equal(t, "All frequency matches", seen[k], v)
+				}
+			},
+			"Add": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
 				s.Add(elem)
 				model[elem]++
 				total++
-			case 1:
+				proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
+				proptest.True(t, "Has true", s.Has(elem))
+			},
+			"AddN": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
 				n := rapid.IntRange(0, 5).Draw(t, "n")
 				s.AddN(elem, n)
 				if n > 0 {
 					model[elem] += n
 					total += n
 				}
-			case 2:
+				proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
+			},
+			"Delete": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
 				s.Delete(elem)
 				if c := model[elem]; c > 0 {
 					if c == 1 {
@@ -53,7 +71,11 @@ func TestMultiSet_Properties(t *testing.T) {
 					}
 					total--
 				}
-			case 3:
+				proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
+				proptest.Equal(t, "Has matches", s.Has(elem), model[elem] > 0)
+			},
+			"DeleteN": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
 				n := rapid.IntRange(0, 5).Draw(t, "n")
 				s.DeleteN(elem, n)
 				if c := model[elem]; c > 0 && n > 0 {
@@ -65,7 +87,17 @@ func TestMultiSet_Properties(t *testing.T) {
 						total -= n
 					}
 				}
-			case 4:
+				proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
+			},
+			"DeleteAll": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
+				s.DeleteAll(elem)
+				total -= model[elem]
+				delete(model, elem)
+				proptest.False(t, "Has false after DeleteAll", s.Has(elem))
+			},
+			"SetCount": func(t *rapid.T) {
+				elem := elemGen.Draw(t, "elem")
 				n := rapid.IntRange(0, 5).Draw(t, "n")
 				s.SetCount(elem, n)
 				old := model[elem]
@@ -75,22 +107,65 @@ func TestMultiSet_Properties(t *testing.T) {
 					model[elem] = n
 				}
 				total += n - old
-			case 5:
-				if rapid.IntRange(0, 10).Draw(t, "clearChance") == 0 {
-					s.Clear()
-					clear(model)
-					total = 0
-				} else {
-					s.DeleteAll(elem)
-					total -= model[elem]
-					delete(model, elem)
+				proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
+			},
+			"AddAll_Self": func(t *rapid.T) {
+				s.AddAll(s.All())
+				for k, v := range model {
+					model[k] = v * 2
 				}
-			}
-			proptest.Equal(t, "Len matches", s.Len(), total)
-			proptest.Equal(t, "Count matches", s.Count(elem), model[elem])
-			proptest.Equal(t, "Has matches", s.Has(elem), model[elem] > 0)
-			assertMultiSetInvariants(t, s)
+				total *= 2
+			},
+			"Clear": func(_ *rapid.T) {
+				s.Clear()
+				clear(model)
+				total = 0
+			},
+		})
+	})
+
+	proptest.Check(t, "MultiSet/SelfAddAll_doubles_multiplicities", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-10, 10), 0, 25).Draw(t, "xs")
+		s := New[int]()
+		s.AddAll(slices.Values(xs))
+		before := make(map[int]int)
+		for k, c := range s.Counts() {
+			before[k] = c
 		}
+		s.AddAll(s.All())
+		assertMultiSetInvariants(t, s)
+		proptest.Equal(t, "Len doubled", s.Len(), len(xs)*2)
+		for k, c := range before {
+			proptest.Equal(t, "count doubled", s.Count(k), c*2)
+		}
+	})
+
+	proptest.Check(t, "MultiSet/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		s := New[int]()
+		s.AddN(1, 2)
+		s.Add(2)
+		proptest.Panics(t, "panic during AddAll", func() {
+			s.AddAll(func(yield func(int) bool) {
+				for e := range s.All() {
+					if !yield(e) {
+						return
+					}
+					panic("boom")
+				}
+			})
+		})
+		assertMultiSetInvariants(t, s)
+	})
+
+	proptest.Check(t, "MultiSet/ZeroValue_usable", func(t *rapid.T) {
+		var s MultiSet[int]
+		proptest.Equal(t, "zero Len", s.Len(), 0)
+		proptest.Equal(t, "zero String", s.String(), "[]")
+		x := rapid.IntRange(-20, 20).Draw(t, "x")
+		n := rapid.IntRange(1, 5).Draw(t, "n")
+		s.AddN(x, n)
+		proptest.Equal(t, "Count after AddN", s.Count(x), n)
+		assertMultiSetInvariants(t, &s)
 	})
 }
 
@@ -101,44 +176,61 @@ func TestMultiSet_Complexity(t *testing.T) {
 		s.AddN(i, 3)
 	}
 
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = s.Count(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Count allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = s.Has(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Has allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range s.All() {
-			break
+	var sinkInt int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Count", func() { sinkInt = s.Count(n / 2) })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(n / 2) })
+	proptest.AssertZeroAllocs(t, "Len", func() { sinkInt = s.Len() })
+	proptest.AssertZeroAllocs(t, "UniqueLen", func() { sinkInt = s.UniqueLen() })
+	proptest.AssertZeroAllocs(t, "Add_Delete_Existing", func() {
+		s.Add(n / 2)
+		s.Delete(n / 2)
+	})
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
+		sum := 0
+		for e := range s.All() {
+			sum += e
 		}
-	}); allocs != 0 {
-		t.Fatalf("All early break allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range s.Counts() {
-			break
+		sinkInt = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Counts_FullScan", func() {
+		sum := 0
+		for e, c := range s.Counts() {
+			sum += e + c
 		}
-	}); allocs != 0 {
-		t.Fatalf("Counts early break allocated %.2f allocs/op, want 0", allocs)
-	}
+		sinkInt = sum
+	})
+	_, _ = sinkInt, sinkBool
 }
 
 func TestMultiSet_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	proptest.AssertBigO(t, "MultiSet.Count", proptest.BigO1, []int{1024, 4096, 16384, 65536}, func(n int) func(iters int) {
+	var sinkInt int
+	proptest.AssertBigO(t, "Count", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		s := New[int](WithCapacity(n))
 		for i := range n {
 			s.Add(i)
 		}
 		return func(iters int) {
 			for i := range iters {
-				_ = s.Count(i % n)
+				sinkInt = s.Count(i % n)
 			}
 		}
 	})
+
+	proptest.AssertBigO(t, "AddDelete", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := i % n
+				s.Add(k)
+				s.Delete(k)
+			}
+		}
+	})
+	_ = sinkInt
 }

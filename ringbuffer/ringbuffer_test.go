@@ -204,3 +204,82 @@ func TestRingBuffer_BoundsAndEarlyBreak(t *testing.T) {
 		})
 	}
 }
+
+func TestRingBuffer_SelfIterationAndGCZeroing(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name string
+		fn   func(*RingBuffer[int])
+		want []int
+	}{
+		{
+			name: "PushAll All partial",
+			fn: func(rb *RingBuffer[int]) {
+				rb.Push(1)
+				rb.Push(2)
+				rb.PushAll(rb.All())
+			},
+			want: []int{2, 1, 2},
+		},
+		{
+			name: "PushAll All full wrapped",
+			fn: func(rb *RingBuffer[int]) {
+				rb.Push(1)
+				rb.Push(2)
+				rb.Push(3)
+				rb.Push(4)
+				rb.PushAll(rb.All())
+			},
+			want: []int{2, 3, 4},
+		},
+		{
+			name: "PushAll Backward full",
+			fn: func(rb *RingBuffer[int]) {
+				rb.Push(1)
+				rb.Push(2)
+				rb.Push(3)
+				rb.PushAll(rb.Backward())
+			},
+			want: []int{3, 2, 1},
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			rb := New[int](3)
+			tc.fn(rb)
+			if got := slices.Collect(rb.All()); !slices.Equal(got, tc.want) {
+				t.Fatalf("got %v, want %v", got, tc.want)
+			}
+		})
+	}
+
+	// Verify pointer zeroing on PopFront, PopBack, and Clear.
+	p1, p2, p3 := new(int), new(int), new(int)
+	rp := New[*int](3)
+	rp.Push(p1)
+	rp.Push(p2)
+	rp.Push(p3)
+	_, _ = rp.PopFront()
+	_, _ = rp.PopBack()
+	if rp.data[0] != nil || rp.data[2] != nil {
+		t.Fatalf("popped pointer slots were not zeroed")
+	}
+	rp.Clear()
+	for i, p := range rp.data {
+		if p != nil {
+			t.Fatalf("slot %d not zeroed after Clear", i)
+		}
+	}
+
+	// Zero-value PushAll with non-empty sequence panics.
+	var z RingBuffer[int]
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatalf("expected panic for non-empty PushAll on zero value")
+		}
+	}()
+	z.PushAll(slices.Values([]int{1}))
+}

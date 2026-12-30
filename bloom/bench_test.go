@@ -2,12 +2,17 @@ package bloom_test
 
 import (
 	"fmt"
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/bloom"
 )
 
-var sinkBool bool
+var (
+	sinkBool   bool
+	sinkInt    int
+	sinkFilter *bloom.Filter[int]
+)
 
 func BenchmarkFilter_Add(b *testing.B) {
 	f := bloom.New[int](10000, 0.01)
@@ -17,15 +22,31 @@ func BenchmarkFilter_Add(b *testing.B) {
 	}
 }
 
-func BenchmarkFilter_Has_Hit(b *testing.B) {
-	const n = 10000
-	f := bloom.New[int](n, 0.01)
-	for i := range n {
-		f.Add(i)
+func BenchmarkFilter_AddAll(b *testing.B) {
+	batch := make([]int, 128)
+	for i := range batch {
+		batch[i] = i
 	}
+	f := bloom.New[int](10000, 0.01)
+	seq := slices.Values(batch)
 	b.ReportAllocs()
-	for i := 0; b.Loop(); i++ {
-		sinkBool = f.Has(i % n)
+	for b.Loop() {
+		f.AddAll(seq)
+	}
+}
+
+func BenchmarkFilter_Has_Hit(b *testing.B) {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			f := bloom.New[int](size, 0.01)
+			for i := range size {
+				f.Add(i)
+			}
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				sinkBool = f.Has(i % size)
+			}
+		})
 	}
 }
 
@@ -87,5 +108,38 @@ func BenchmarkFilter_Union(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		a.Union(other)
+	}
+}
+
+func BenchmarkFilter_Clone(b *testing.B) {
+	f := bloom.New[int](10000, 0.01)
+	for i := range 1000 {
+		f.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkFilter = f.Clone()
+	}
+}
+
+func BenchmarkFilter_SetBits(b *testing.B) {
+	f := bloom.New[int](10000, 0.01)
+	for i := range 1000 {
+		f.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = f.SetBits()
+	}
+}
+
+func BenchmarkFilter_EstimatedCount(b *testing.B) {
+	f := bloom.New[int](10000, 0.01)
+	for i := range 1000 {
+		f.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = f.EstimatedCount()
 	}
 }

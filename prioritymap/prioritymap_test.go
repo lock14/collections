@@ -266,3 +266,29 @@ func TestPriorityMap_SetAllAndIterators(t *testing.T) {
 		t.Fatalf("after Clear: Len=%d String=%q", p.Len(), p.String())
 	}
 }
+
+func TestPriorityMap_PointerGCZeroing(t *testing.T) {
+	t.Parallel()
+
+	p := NewFunc[*int, *int](func(a, b *int) int { return *a - *b })
+	k1, k2, k3 := new(int), new(int), new(int)
+	v1, v2, v3 := 3, 1, 2
+	p.Set(k1, &v1)
+	p.Set(k2, &v2)
+	p.Set(k3, &v3)
+
+	_, _, _ = p.Pop()
+	if full := p.entries[:cap(p.entries)]; full[2].key != nil || full[2].priority != nil {
+		t.Fatalf("tail slot not zeroed after Pop")
+	}
+	p.Delete(k1)
+	if full := p.entries[:cap(p.entries)]; full[1].key != nil || full[1].priority != nil {
+		t.Fatalf("tail slot not zeroed after Delete")
+	}
+	p.Clear()
+	for i, e := range p.entries[:cap(p.entries)] {
+		if e.key != nil || e.priority != nil {
+			t.Fatalf("slot %d not zeroed after Clear", i)
+		}
+	}
+}
