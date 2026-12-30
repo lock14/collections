@@ -265,4 +265,5 @@ Follow these steps when preparing a pull request or cutting a release:
    deep `rapid` soak (`-rapid.checks=2000 -rapid.steps=120` on `rapid` packages), full `RUN_EMPIRICAL_COMPLEXITY=1`, a
    fuzz smoke run across all `Fuzz*` targets, and `GOARCH=386` plus `wasip1/wasm` build checks. Then record a
    `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`, and push an annotated
-   `vMAJOR.MINOR.PATCH` tag to trigger automated verification, GitHub Release publishing, and Go module proxy indexing.
+   `vMAJOR.MINOR.PATCH` tag to trigger automated verification, immutable GitHub Release publishing with an attested SPDX
+   SBOM and SHA-256 checksums, and Go module proxy indexing.
