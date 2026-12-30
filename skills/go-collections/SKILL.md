@@ -33,6 +33,7 @@ go doc github.com/lock14/collections/<pkg>
 | Bounded LRU cache or encounter-ordered set | `linkedhashset` | `New`, `NewLRU` |
 | Bidirectional 1-to-1 key-value lookup | `bimap` | `New` |
 | Fixed-capacity overwriting ring buffer | `ringbuffer` | `New` |
+| Large text editing and line and column indexing | `rope` | `New` |
 | Priority queue or binary heap | `heap` | `New`, `NewMax`, `NewFunc` |
 | Indexed priority queue (update or delete by key) | `prioritymap` | `New`, `NewMax`, `NewFunc` |
 | Union-find or connected components | `disjointset` | `New` |
