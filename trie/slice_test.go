@@ -567,6 +567,28 @@ func TestSliceTrie_ZeroValue(t *testing.T) {
 	for range prefixesAfterReset {
 		t.Fatalf("expected empty PrefixesOf after reset")
 	}
+
+	// Prefix iterators created on an empty SliceMap evaluate lazily at range
+	// time rather than snapshotting emptiness at construction time.
+	var lazy SliceMap[byte, int]
+	entriesIt := lazy.EntriesWithPrefix([]byte("ap"))
+	keysIt := lazy.KeysWithPrefix([]byte("ap"))
+	valsIt := lazy.ValuesWithPrefix([]byte("ap"))
+	prefIt := lazy.PrefixesOf([]byte("apple"))
+	lazy.Set([]byte("app"), 7)
+	if len(slices.Collect(keysIt)) != 1 || len(slices.Collect(valsIt)) != 1 {
+		t.Fatalf("expected lazy prefix iterators to observe post-create Set")
+	}
+	entriesCount, prefCount := 0, 0
+	for range entriesIt {
+		entriesCount++
+	}
+	for range prefIt {
+		prefCount++
+	}
+	if entriesCount != 1 || prefCount != 1 {
+		t.Fatalf("lazy entries=%d prefixes=%d, want 1, 1", entriesCount, prefCount)
+	}
 	m.Set([]byte("a"), 1)
 	if v, ok := m.Get([]byte("a")); !ok || v != 1 {
 		t.Fatalf("Get(a) after Set = (%d, %v), want (1, true)", v, ok)

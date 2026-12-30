@@ -24,7 +24,8 @@
 //   - Get, Set, Delete, Has, Add, HasPrefix: O(m)
 //   - SetAll, AddAll: O(M) where M is the total length of input keys
 //   - HasAll, DeleteAll: O(M) for input set keys of total length M
-//   - RetainAll: O(s + L) when Len <= other.Len(), or O(M) otherwise
+//   - RetainAll: O(s + L + n * C) when n <= other.Len() (where n is Len() and
+//     C is other.Has cost), or O(M) otherwise
 //   - LongestPrefixOf, ShortestPrefixOf: O(m)
 //   - PrefixesOf: O(m) for string tries; O(m + L) for slice tries
 //   - Values, ValuesWithPrefix, DeletePrefix: O(m + s)

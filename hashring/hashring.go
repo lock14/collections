@@ -26,7 +26,8 @@
 // with [DefaultReplicas] replicas per unit weight.
 //
 // [New] panics if replicas <= 0 or an option is nil. [Ring.AddWeighted] panics
-// if weight <= 0. [Ring.Delete] is a silent no-op when absent. [Ring.Get],
+// if weight <= 0 or if the resulting replica count overflows int or uint32.
+// [Ring.Delete] is a silent no-op when absent. [Ring.Get],
 // [Ring.GetBytes], and [Ring.Weight] return (zero, false) when empty or
 // absent.
 //

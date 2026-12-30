@@ -46,7 +46,7 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | Stringer for collections | `Set`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` |
-| Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `interval[...]` / `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
+| Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types without required parameters usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `hll`, `countmin`) read empty and panic on mutation |
