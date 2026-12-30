@@ -135,10 +135,12 @@ Write unit tests using the table-driven pattern:
 
 ### Property-based and complexity testing
 
-Write property-based, stateful model, and complexity tests in `prop_test.go` (`package <pkg>`) with three entry
-points: `Test<Type>_Properties` (`t.Parallel()`, never sharing a `*rapid.Generator` across parallel subtests),
+Write property-based, stateful model, algebraic-law, and complexity tests in `prop_test.go` (`package <pkg>`) with three
+entry points: `Test<Type>_Properties` (`t.Parallel()`, never sharing a `*rapid.Generator` across parallel subtests),
 sequential `Test<Type>_Complexity` (`testing.AllocsPerRun` and deterministic step ceilings), and
-`Test<Type>_EmpiricalComplexity` (`proptest.SkipUnlessEmpirical` multi-scale `AssertBigO` curve fits).
+`Test<Type>_EmpiricalComplexity` (`proptest.SkipUnlessEmpirical` multi-scale `AssertBigO` curve fits). Reuse the
+declarative algebraic-law suites in `internal/proptest` (`Monoid`, `CommutativeMonoid`, `JoinSemilattice`,
+`DistributiveLattice`, and `MonoidHomomorphism`) on merge, union, intersection, concatenation, and serialization paths.
 
 ```bash
 # Run extended checks and deeper state-machine trajectories on a package

@@ -78,6 +78,49 @@ func TestRope_Properties(t *testing.T) {
 			},
 		})
 	})
+
+	ropeGen := rapid.Custom(func(t *rapid.T) *Rope {
+		return New(rapid.StringMatching(`[a-z\n]{0,40}`).Draw(t, "text"))
+	})
+	ropeConcat := func(a, b *Rope) *Rope {
+		out := a.Clone()
+		out.Insert(out.Len(), b.String())
+		return out
+	}
+	ropeEq := func(a, b *Rope) bool {
+		return a.String() == b.String()
+	}
+	proptest.Monoid(t, "RopeConcat", proptest.AlgebraSpec[*Rope]{
+		Gen:      ropeGen,
+		Identity: func() *Rope { return New("") },
+		Combine:  ropeConcat,
+		Equal:    ropeEq,
+		CheckInternal: func(t *rapid.T, r *Rope) {
+			checkAVL(t, r.root)
+		},
+	})
+	proptest.MonoidHomomorphism(
+		t,
+		"Rope_String",
+		ropeGen,
+		func() *Rope { return New("") },
+		ropeConcat,
+		func() string { return "" },
+		func(a, b string) string { return a + b },
+		func(r *Rope) string { return r.String() },
+		func(a, b string) bool { return a == b },
+	)
+	proptest.MonoidHomomorphism(
+		t,
+		"Rope_Len",
+		ropeGen,
+		func() *Rope { return New("") },
+		ropeConcat,
+		func() int { return 0 },
+		func(a, b int) int { return a + b },
+		func(r *Rope) int { return r.Len() },
+		func(a, b int) bool { return a == b },
+	)
 }
 
 func TestRope_Complexity(t *testing.T) {

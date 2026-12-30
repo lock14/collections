@@ -26,6 +26,32 @@ func TestHashSet_Properties(t *testing.T) {
 		s.Delete(x)
 		proptest.False(t, "Has(x) after Delete", s.Has(x))
 	})
+
+	hsGen := rapid.Custom(func(t *rapid.T) *HashSet[int] {
+		s := New[int]()
+		for _, x := range rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs") {
+			s.Add(x)
+		}
+		return s
+	})
+	proptest.DistributiveLattice(t, "HashSet", proptest.AlgebraSpec[*HashSet[int]]{
+		Gen:      hsGen,
+		Identity: func() *HashSet[int] { return New[int]() },
+		Combine: func(a, b *HashSet[int]) *HashSet[int] {
+			out := New[int]()
+			out.AddAll(a.All())
+			out.AddAll(b.All())
+			return out
+		},
+		Equal: func(a, b *HashSet[int]) bool {
+			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		},
+	}, func(a, b *HashSet[int]) *HashSet[int] {
+		out := New[int]()
+		out.AddAll(a.All())
+		out.RetainAll(b)
+		return out
+	})
 }
 
 func TestHashSet_Complexity(t *testing.T) {

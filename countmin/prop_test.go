@@ -35,6 +35,48 @@ func TestSketch_Properties(t *testing.T) {
 		proptest.True(t, "table roundtrip", slices.Equal(decoded.table, s.table))
 		proptest.Equal(t, "total roundtrip", decoded.Total(), s.Total())
 	})
+
+	cmGen := rapid.Custom(func(t *rapid.T) *Sketch {
+		s := NewWithParams(64, 3)
+		n := rapid.IntRange(0, 20).Draw(t, "n")
+		for range n {
+			k := rapid.StringMatching(`[a-z]{1,4}`).Draw(t, "k")
+			c := uint64(rapid.IntRange(1, 20).Draw(t, "c"))
+			s.AddString(k, c)
+		}
+		return s
+	})
+	cmUnion := func(a, b *Sketch) *Sketch {
+		out := a.Clone()
+		out.Union(b)
+		return out
+	}
+	cmEq := func(a, b *Sketch) bool {
+		return a.Compatible(b) && a.Total() == b.Total() && slices.Equal(a.table, b.table)
+	}
+	proptest.CommutativeMonoid(t, "CountMin", proptest.AlgebraSpec[*Sketch]{
+		Gen:      cmGen,
+		Identity: func() *Sketch { return NewWithParams(64, 3) },
+		Combine:  cmUnion,
+		Equal:    cmEq,
+	})
+	proptest.MonoidHomomorphism(
+		t,
+		"CountMin_Serialization",
+		cmGen,
+		func() *Sketch { return NewWithParams(64, 3) },
+		cmUnion,
+		func() *Sketch { return NewWithParams(64, 3) },
+		cmUnion,
+		func(s *Sketch) *Sketch {
+			dec, err := FromBytes(s.ToBytes())
+			if err != nil {
+				panic(err)
+			}
+			return dec
+		},
+		cmEq,
+	)
 }
 
 func TestSketch_Complexity(t *testing.T) {

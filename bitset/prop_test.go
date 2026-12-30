@@ -77,6 +77,31 @@ func TestBitSet_Properties(t *testing.T) {
 		proptest.Equal(t, "Union commutative String", ab.String(), ba.String())
 		proptest.True(t, "Clone independent", ab.Len() >= a.Len())
 	})
+
+	bsGen := rapid.Custom(func(t *rapid.T) *BitSet {
+		s := New()
+		for _, x := range rapid.SliceOfN(rapid.IntRange(0, 200), 0, 20).Draw(t, "elems") {
+			s.Add(x)
+		}
+		return s
+	})
+	proptest.DistributiveLattice(t, "BitSet", proptest.AlgebraSpec[*BitSet]{
+		Gen:      bsGen,
+		Identity: func() *BitSet { return &BitSet{} },
+		Combine: func(a, b *BitSet) *BitSet {
+			out := a.Clone()
+			out.Union(b)
+			return out
+		},
+		Equal: func(a, b *BitSet) bool {
+			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		},
+		CheckInternal: assertBitSetInvariants,
+	}, func(a, b *BitSet) *BitSet {
+		out := a.Clone()
+		out.RetainAll(b)
+		return out
+	})
 }
 
 func TestBitSet_Complexity(t *testing.T) {
