@@ -19,8 +19,7 @@
 // # Construction and behavior
 //
 // Construct a set with [New] and optional non-generic [Option] values such as
-// [WithCapacity] (default [DefaultCapacity]). The zero value is fully usable
-// without initialization.
+// [WithCapacity]. The zero value is fully usable without initialization.
 //
 // [DisjointSet.Union] inserts absent endpoints automatically and returns true
 // only when two distinct sets are merged. [DisjointSet.Find] and
@@ -40,11 +39,6 @@ import (
 )
 
 var _ fmt.Stringer = (*DisjointSet[int])(nil)
-
-const (
-	// DefaultCapacity is the default initial capacity for a DisjointSet.
-	DefaultCapacity = 10
-)
 
 // config holds configuration for a DisjointSet.
 type config struct {
@@ -76,7 +70,7 @@ type DisjointSet[T comparable] struct {
 // New creates a new DisjointSet configured by opts. It panics if capacity is
 // negative or an option is nil.
 func New[T comparable](opts ...Option) *DisjointSet[T] {
-	cfg := &config{capacity: DefaultCapacity}
+	cfg := &config{}
 	for _, opt := range opts {
 		if opt == nil {
 			panic("disjointset: option cannot be nil")

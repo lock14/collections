@@ -23,6 +23,7 @@
 //   - Flip: O(Capacity/64)
 //   - DeleteAll, RetainAll, HasAll: O(w) for *BitSet; O(m) or O(w + n) for
 //     other Set implementations of size m
+//   - Union, Intersects, Clone: O(w)
 //
 // # Construction and behavior
 //
@@ -259,6 +260,46 @@ func (s *BitSet) RetainAll(other collections.Set[int]) {
 		if !other.Has(v) {
 			s.ClearBit(v)
 		}
+	}
+}
+
+// Union adds every element present in other to s using word-level bitwise OR.
+// It is a no-op if other is nil, equal to s, or empty.
+func (s *BitSet) Union(other *BitSet) {
+	if other == nil || other == s || other.maxWordInUse == 0 {
+		return
+	}
+	s.ensureSize(other.maxWordInUse - 1)
+	for i := range other.maxWordInUse {
+		s.bits[i] |= other.bits[i]
+	}
+	s.invalidateSizeFrom(max(s.maxWordInUse, other.maxWordInUse) - 1)
+}
+
+// Intersects reports whether s and other share at least one element using
+// word-level bitwise AND without allocating.
+func (s *BitSet) Intersects(other *BitSet) bool {
+	if other == nil {
+		return false
+	}
+	limit := min(s.maxWordInUse, other.maxWordInUse)
+	for i := range limit {
+		if s.bits[i]&other.bits[i] != 0 {
+			return true
+		}
+	}
+	return false
+}
+
+// Clone returns an independent copy of s containing only its active words.
+func (s *BitSet) Clone() *BitSet {
+	if s.maxWordInUse == 0 {
+		return &BitSet{}
+	}
+	return &BitSet{
+		bits:         slices.Clone(s.bits[:s.maxWordInUse]),
+		maxWordInUse: s.maxWordInUse,
+		size:         s.size,
 	}
 }
 

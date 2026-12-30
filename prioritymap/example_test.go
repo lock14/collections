@@ -215,6 +215,19 @@ func ExamplePriorityMap_Keys() {
 	// beta
 }
 
+func ExamplePriorityMap_Values() {
+	p := prioritymap.New[string, int]()
+	p.Set("alpha", 2)
+	p.Set("beta", 1)
+
+	for pr := range p.Values() {
+		fmt.Println(pr)
+	}
+	// Unordered output:
+	// 1
+	// 2
+}
+
 func ExamplePriorityMap_String() {
 	p := prioritymap.New[string, int]()
 	p.Set("a", 1)

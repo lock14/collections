@@ -17,7 +17,7 @@
 // # Construction and behavior
 //
 // Construct a multiset with [New] and optional non-generic [Option] values
-// such as [WithCapacity] (default [DefaultCapacity]). The zero value is fully
+// such as [WithCapacity]. The zero value is fully usable without
 // usable without initialization.
 //
 // [MultiSet.AddN], [MultiSet.DeleteN], and [MultiSet.SetCount] panic if n is
@@ -39,11 +39,6 @@ import (
 )
 
 var _ fmt.Stringer = (*MultiSet[int])(nil)
-
-const (
-	// DefaultCapacity is the default initial capacity for a MultiSet.
-	DefaultCapacity = 10
-)
 
 // config holds configuration for a MultiSet.
 type config struct {
@@ -73,7 +68,7 @@ type MultiSet[T comparable] struct {
 // New creates a new MultiSet configured by opts. It panics if capacity is
 // negative or an option is nil.
 func New[T comparable](opts ...Option) *MultiSet[T] {
-	cfg := &config{capacity: DefaultCapacity}
+	cfg := &config{}
 	for _, opt := range opts {
 		if opt == nil {
 			panic("multiset: option cannot be nil")

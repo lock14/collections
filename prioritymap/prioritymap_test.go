@@ -98,6 +98,9 @@ func TestPriorityMap_ZeroValue(t *testing.T) {
 	for range p.Keys() {
 		t.Fatalf("Keys() yielded on zero value")
 	}
+	for range p.Values() {
+		t.Fatalf("Values() yielded on zero value")
+	}
 	p.SetAll(func(func(string, int) bool) {})
 
 	defer func() {

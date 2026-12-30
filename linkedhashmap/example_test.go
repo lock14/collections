@@ -313,3 +313,24 @@ func ExampleLinkedHashMap_String() {
 	// Output:
 	// map[a:1]
 }
+
+func ExampleLinkedHashMap_Peek() {
+	m := linkedhashmap.NewLRU[string, int](2)
+	m.Set("a", 1)
+	m.Set("b", 2)
+	v, ok := m.Peek("a")
+	first, _, _ := m.First()
+	fmt.Println(v, ok, first)
+	// Output:
+	// 1 true a
+}
+
+func ExampleLinkedHashMap_SetEvict() {
+	m := linkedhashmap.NewLRU[string, int](2)
+	m.Set("a", 1)
+	m.Set("b", 2)
+	ek, ev, evicted := m.SetEvict("c", 3)
+	fmt.Println(ek, ev, evicted)
+	// Output:
+	// a 1 true
+}

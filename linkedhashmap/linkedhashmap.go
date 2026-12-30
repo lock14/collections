@@ -9,7 +9,7 @@
 //
 // # Complexity
 //
-//   - Get, Set, SetFirst, SetLast, Delete, Has: average O(1)
+//   - Get, Peek, Set, SetEvict, SetFirst, SetLast, Delete, Has: average O(1)
 //   - SetAll: average O(k) for k input entries
 //   - First, Last, PopFirst, PopLast, Len, Clear: O(1)
 //   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
@@ -156,6 +156,17 @@ func NewLRU[K comparable, V any](maxElements int, opts ...Option) *LinkedHashMap
 // order is enabled, the entry moves to the back. If key is new and the map is
 // at maxElements, the front entry is evicted and its node is reused in place.
 func (m *LinkedHashMap[K, V]) Set(key K, value V) {
+	_, _, _ = m.SetEvict(key, value)
+}
+
+// SetEvict associates value with key in the map, returning the evicted eldest
+// key-value pair and true if inserting a new key caused eviction at
+// maxElements. If key already existed or no entry was evicted, it returns
+// (zero, zero, false). The evicted node is reused in place for zero-allocation
+// steady-state LRU operation.
+func (m *LinkedHashMap[K, V]) SetEvict(key K, value V) (K, V, bool) {
+	var zeroK K
+	var zeroV V
 	m.ensureInit()
 	if n, ok := m.hashtable[key]; ok {
 		n.value = value
@@ -163,11 +174,19 @@ func (m *LinkedHashMap[K, V]) Set(key K, value V) {
 			unlink(n)
 			insertBefore(m.list, n)
 		}
-		return
+		return zeroK, zeroV, false
 	}
-	var n *node[K, V]
+	var (
+		n        *node[K, V]
+		evictedK K
+		evictedV V
+		evicted  bool
+	)
 	if len(m.hashtable) >= m.maxElements {
 		n = m.list.next
+		evictedK = n.key
+		evictedV = n.value
+		evicted = true
 		unlink(n)
 		delete(m.hashtable, n.key)
 		n.key = key
@@ -180,6 +199,7 @@ func (m *LinkedHashMap[K, V]) Set(key K, value V) {
 	}
 	m.hashtable[key] = n
 	insertBefore(m.list, n)
+	return evictedK, evictedV, evicted
 }
 
 // SetAll copies all key-value pairs from seq into the map, overwriting values
@@ -303,6 +323,17 @@ func (m *LinkedHashMap[K, V]) Get(key K) (V, bool) {
 	if m.accessOrder {
 		unlink(n)
 		insertBefore(m.list, n)
+	}
+	return n.value, true
+}
+
+// Peek returns the value associated with key and reports whether it was found
+// without updating access order.
+func (m *LinkedHashMap[K, V]) Peek(key K) (V, bool) {
+	n, ok := m.hashtable[key]
+	if !ok {
+		var zero V
+		return zero, false
 	}
 	return n.value, true
 }

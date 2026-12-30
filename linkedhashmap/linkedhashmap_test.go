@@ -62,6 +62,9 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				if _, ok := m.Get("a"); ok || m.Has("a") {
 					t.Fatal("expected absent")
 				}
+				if _, ok := m.Peek("a"); ok {
+					t.Fatal("expected Peek false")
+				}
 				if _, _, ok := m.First(); ok {
 					t.Fatal("expected First false")
 				}
@@ -177,6 +180,37 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				m.Clear()
 				if m.Len() != 0 || m.String() != "map[]" {
 					t.Fatalf("Clear failed: len=%d", m.Len())
+				}
+			},
+		},
+		{
+			name: "peek_and_set_evict",
+			check: func(t *testing.T) {
+				m := NewLRU[string, int](2, WithCapacity(2))
+				if _, _, evicted := m.SetEvict("a", 1); evicted {
+					t.Fatal("unexpected eviction on first insert")
+				}
+				if _, _, evicted := m.SetEvict("b", 2); evicted {
+					t.Fatal("unexpected eviction on second insert")
+				}
+				// Peek must not promote "a".
+				if v, ok := m.Peek("a"); !ok || v != 1 {
+					t.Fatalf("Peek(a) = (%d, %v), want (1, true)", v, ok)
+				}
+				if _, ok := m.Peek("missing"); ok {
+					t.Fatal("expected Peek(missing) false")
+				}
+				// Updating existing key must not evict.
+				if _, _, evicted := m.SetEvict("a", 10); evicted {
+					t.Fatal("unexpected eviction updating existing key")
+				}
+				// Inserting new key evicts "b" (oldest after "a" update).
+				ek, ev, evicted := m.SetEvict("c", 3)
+				if !evicted || ek != "b" || ev != 2 {
+					t.Fatalf("SetEvict(c) = (%q, %d, %v), want (b, 2, true)", ek, ev, evicted)
+				}
+				if v, ok := m.Peek("a"); !ok || v != 10 {
+					t.Fatalf("Peek(a) = (%d, %v), want (10, true)", v, ok)
 				}
 			},
 		},

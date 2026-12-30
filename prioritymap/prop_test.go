@@ -220,6 +220,28 @@ func TestPriorityMap_Properties(t *testing.T) {
 		})
 		assertPriorityMapInvariants(t, p)
 	})
+
+	proptest.Check(t, "PriorityMap/Values_contract_and_self_SetAll", func(t *rapid.T) {
+		p := New[int, int]()
+		p.Set(1, 10)
+		p.Set(2, 20)
+		p.Set(3, 30)
+		count := 0
+		for range p.Values() {
+			count++
+			break
+		}
+		proptest.Equal(t, "Values early break", count, 1)
+		p.SetAll(func(yield func(int, int) bool) {
+			for pr := range p.Values() {
+				if !yield(pr, pr) {
+					return
+				}
+			}
+		})
+		assertPriorityMapInvariants(t, p)
+		proptest.Equal(t, "Len after Values SetAll", p.Len(), 6)
+	})
 }
 
 func TestPriorityMap_Complexity(t *testing.T) {
@@ -270,6 +292,13 @@ func TestPriorityMap_Complexity(t *testing.T) {
 			sum += k
 		}
 		sinkK = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() {
+		sum := 0
+		for pr := range p.Values() {
+			sum += pr
+		}
+		sinkP = sum
 	})
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_10k", 120, func() {
 		g := New[int, int]()

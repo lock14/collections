@@ -135,3 +135,19 @@ func BenchmarkPriorityMap_All(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkPriorityMap_Values(b *testing.B) {
+	const n = 1024
+	p := prioritymap.New[int, int](prioritymap.WithCapacity(n))
+	for i := range n {
+		p.Set(i, i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for pr := range p.Values() {
+			sum += pr
+		}
+		sinkInt = sum
+	}
+}

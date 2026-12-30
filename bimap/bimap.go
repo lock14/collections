@@ -14,8 +14,7 @@
 // # Construction and behavior
 //
 // Construct a map with [New] and optional non-generic [Option] values such as
-// [WithCapacity] (default [DefaultCapacity]). The zero value is fully usable
-// without initialization.
+// [WithCapacity]. The zero value is fully usable without initialization.
 //
 // [BiMap.Set] enforces the 1-to-1 bijection atomically: if either key or value
 // already belongs to an existing pair, the displaced opposite entry is removed
@@ -40,11 +39,6 @@ import (
 var (
 	_ collections.Map[int, string] = (*BiMap[int, string])(nil)
 	_ fmt.Stringer                 = (*BiMap[int, string])(nil)
-)
-
-const (
-	// DefaultCapacity is the default initial capacity for a BiMap.
-	DefaultCapacity = 10
 )
 
 // config holds configuration for a BiMap.
@@ -80,7 +74,7 @@ type BiMap[K, V comparable] struct {
 // New creates a new BiMap configured by opts. It panics if capacity is
 // negative or an option is nil.
 func New[K, V comparable](opts ...Option) *BiMap[K, V] {
-	cfg := &config{capacity: DefaultCapacity}
+	cfg := &config{}
 	for _, opt := range opts {
 		if opt == nil {
 			panic("bimap: option cannot be nil")

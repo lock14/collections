@@ -120,6 +120,25 @@ func TestLinkedHashSet_Operations(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "add_evict",
+			check: func(t *testing.T) {
+				s := NewLRU[string](2, WithCapacity(2))
+				if _, evicted := s.AddEvict("a"); evicted {
+					t.Fatal("unexpected eviction on first insert")
+				}
+				if _, evicted := s.AddEvict("b"); evicted {
+					t.Fatal("unexpected eviction on second insert")
+				}
+				if _, evicted := s.AddEvict("a"); evicted {
+					t.Fatal("unexpected eviction on re-insert")
+				}
+				ev, evicted := s.AddEvict("c")
+				if !evicted || ev != "b" {
+					t.Fatalf("AddEvict(c) = (%q, %v), want (b, true)", ev, evicted)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
