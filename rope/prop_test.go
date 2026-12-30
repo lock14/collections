@@ -79,6 +79,70 @@ func TestRope_Properties(t *testing.T) {
 		})
 	})
 
+	proptest.Check(t, "MultiLeaf_model_equivalence_and_index_operations", func(t *rapid.T) {
+		seed := strings.Repeat("alpha\nbeta\ngamma\n", 120) // > 2 KiB, multi-leaf
+		r := New(seed)
+		model := seed
+
+		checkIndex := func(t *rapid.T) {
+			checkAVL(t, r.root)
+			proptest.Equal(t, "Len", r.Len(), len(model))
+			proptest.Equal(t, "String", r.String(), model)
+			proptest.Equal(t, "Chunks concat", strings.Join(slices.Collect(r.Chunks()), ""), model)
+
+			lines := strings.Split(model, "\n")
+			proptest.Equal(t, "LineCount", r.LineCount(), len(lines))
+			lineIdx := rapid.IntRange(0, len(lines)-1).Draw(t, "lineIdx")
+			proptest.Equal(t, "Line", r.Line(lineIdx), lines[lineIdx])
+
+			wantStart := 0
+			for i := range lineIdx {
+				wantStart += len(lines[i]) + 1
+			}
+			proptest.Equal(t, "LineStart", r.LineStart(lineIdx), wantStart)
+
+			if len(model) > 0 {
+				off := rapid.IntRange(0, len(model)-1).Draw(t, "byteOff")
+				proptest.Equal(t, "ByteAt", r.ByteAt(off), model[off])
+			}
+			a := rapid.IntRange(0, len(model)).Draw(t, "sliceA")
+			b := rapid.IntRange(a, len(model)).Draw(t, "sliceB")
+			proptest.Equal(t, "Slice", r.Slice(a, b), model[a:b])
+
+			pos := rapid.IntRange(0, len(model)).Draw(t, "pos")
+			wantLine := strings.Count(model[:pos], "\n")
+			wantCol := pos - (strings.LastIndexByte(model[:pos], '\n') + 1)
+			gotLine, gotCol := r.OffsetToLineCol(pos)
+			proptest.Equal(t, "OffsetToLineCol line", gotLine, wantLine)
+			proptest.Equal(t, "OffsetToLineCol col", gotCol, wantCol)
+			proptest.Equal(t, "LineColToOffset roundtrip", r.LineColToOffset(gotLine, gotCol), pos)
+		}
+
+		checkIndex(t)
+		for range 8 {
+			op := rapid.IntRange(0, 2).Draw(t, "op")
+			switch op {
+			case 0:
+				off := rapid.IntRange(0, len(model)).Draw(t, "insOff")
+				chunk := strings.Repeat(rapid.StringMatching(`[a-z\n]{1,12}`).Draw(t, "chunk"), 40)
+				r.Insert(off, chunk)
+				model = model[:off] + chunk + model[off:]
+			case 1:
+				a := rapid.IntRange(0, len(model)).Draw(t, "delA")
+				b := rapid.IntRange(a, len(model)).Draw(t, "delB")
+				r.Delete(a, b)
+				model = model[:a] + model[b:]
+			case 2:
+				a := rapid.IntRange(0, len(model)).Draw(t, "repA")
+				b := rapid.IntRange(a, len(model)).Draw(t, "repB")
+				chunk := rapid.StringMatching(`[0-9\n]{0,300}`).Draw(t, "repChunk")
+				r.Replace(a, b, chunk)
+				model = model[:a] + chunk + model[b:]
+			}
+			checkIndex(t)
+		}
+	})
+
 	ropeGen := rapid.Custom(func(t *rapid.T) *Rope {
 		return New(rapid.StringMatching(`[a-z\n]{0,40}`).Draw(t, "text"))
 	})
@@ -167,4 +231,130 @@ func TestRope_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 	_, _ = sinkB, sinkI
+}
+
+func checkAVLTest(t testing.TB, n *node) {
+	t.Helper()
+	if n == nil {
+		return
+	}
+	if n.leaf != "" {
+		if n.left != nil || n.right != nil {
+			t.Fatal("leaf node has children")
+		}
+		if n.byteLen != len(n.leaf) || n.newlines != strings.Count(n.leaf, "\n") || n.height != 1 {
+			t.Fatal("invalid leaf metadata")
+		}
+		return
+	}
+	if n.left == nil || n.right == nil {
+		t.Fatal("branch node missing child")
+	}
+	checkAVLTest(t, n.left)
+	checkAVLTest(t, n.right)
+	bal := n.left.height - n.right.height
+	if bal < -1 || bal > 1 {
+		t.Fatalf("AVL balance out of range: %d", bal)
+	}
+	if n.byteLen != n.left.byteLen+n.right.byteLen ||
+		n.newlines != n.left.newlines+n.right.newlines ||
+		n.height != max(n.left.height, n.right.height)+1 {
+		t.Fatal("invalid branch metadata")
+	}
+}
+
+func FuzzRopeEdits(f *testing.F) {
+	f.Add([]byte{0, 0, 5, 'a', '\n', 'b', 'c', 1, 0, 2, 2, 1, 3, 'x'})
+	f.Add([]byte{3, 0, 10, 'z', '\n', 0, 1, 4, 'k', '\n', 'm', 'n'})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 256 {
+			script = script[:256]
+		}
+		r := New("")
+		model := ""
+		ops := 0
+		for i := 0; i < len(script) && ops < 64; ops++ {
+			op := script[i] % 5
+			i++
+			switch op {
+			case 0: // insert small
+				if i+2 > len(script) {
+					return
+				}
+				off := int(script[i]) % (len(model) + 1)
+				n := int(script[i+1]) % 24
+				i += 2
+				var sb strings.Builder
+				for j := range n {
+					b := script[(i+j)%len(script)]
+					if b%5 == 0 {
+						sb.WriteByte('\n')
+					} else {
+						sb.WriteByte('a' + (b % 26))
+					}
+				}
+				s := sb.String()
+				r.Insert(off, s)
+				model = model[:off] + s + model[off:]
+			case 1: // insert repeated multi-leaf chunk
+				if i+1 > len(script) {
+					return
+				}
+				off := int(script[i]) % (len(model) + 1)
+				i++
+				if len(model) > 4096 {
+					continue
+				}
+				chunk := strings.Repeat("xy\nz", 48)
+				r.Insert(off, chunk)
+				model = model[:off] + chunk + model[off:]
+			case 2: // delete
+				if i+2 > len(script) || len(model) == 0 {
+					return
+				}
+				a := int(script[i]) % (len(model) + 1)
+				b := a + int(script[i+1])%(len(model)-a+1)
+				i += 2
+				r.Delete(a, b)
+				model = model[:a] + model[b:]
+			case 3: // replace
+				if i+2 > len(script) {
+					return
+				}
+				a := int(script[i]) % (len(model) + 1)
+				b := a + int(script[i+1])%(len(model)-a+1)
+				i += 2
+				rep := "R\n"
+				r.Replace(a, b, rep)
+				model = model[:a] + rep + model[b:]
+			case 4: // clear
+				r.Clear()
+				model = ""
+			}
+			checkAVLTest(t, r.root)
+			if r.Len() != len(model) || r.String() != model {
+				t.Fatalf("rope mismatch: len=%d model=%d", r.Len(), len(model))
+			}
+		}
+		lines := strings.Split(model, "\n")
+		if r.LineCount() != len(lines) {
+			t.Fatalf("LineCount=%d want %d", r.LineCount(), len(lines))
+		}
+		if len(model) > 0 {
+			mid := len(model) / 2
+			if r.ByteAt(mid) != model[mid] {
+				t.Fatal("ByteAt mismatch")
+			}
+			if r.Slice(0, mid) != model[:mid] {
+				t.Fatal("Slice mismatch")
+			}
+			line, col := r.OffsetToLineCol(mid)
+			if r.LineColToOffset(line, col) != mid {
+				t.Fatal("OffsetToLineCol roundtrip mismatch")
+			}
+			if r.Line(line) != lines[line] {
+				t.Fatal("Line mismatch")
+			}
+		}
+	})
 }

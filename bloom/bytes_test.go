@@ -21,7 +21,6 @@ func TestBytesFilter_ConstructorsAndPanics(t *testing.T) {
 		{name: "NewBytesWithParams zero bits", fn: func() { _ = NewBytesWithParams(0, 3) }, wantPanic: true},
 		{name: "NewBytesWithParams overflow bits", fn: func() { _ = NewBytesWithParams(math.MaxInt, 3) }, wantPanic: true},
 		{name: "NewBytesWithParams zero hashes", fn: func() { _ = NewBytesWithParams(64, 0) }, wantPanic: true},
-		{name: "NewBytesWithParams overflow hashes", fn: func() { _ = NewBytesWithParams(64, math.MaxUint32+1) }, wantPanic: true},
 		{name: "zero Add panics", fn: func() { var f BytesFilter; f.Add([]byte("x")) }, wantPanic: true},
 		{name: "zero AddString panics", fn: func() { var f BytesFilter; f.AddString("x") }, wantPanic: true},
 		{
@@ -49,6 +48,19 @@ func TestBytesFilter_ConstructorsAndPanics(t *testing.T) {
 				}
 			}()
 			tc.fn()
+		})
+	}
+
+	maxU32 := uint64(math.MaxUint32)
+	if uint64(math.MaxInt) > maxU32 {
+		t.Run("NewBytesWithParams overflow hashes", func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatal("expected panic, got nil")
+				}
+			}()
+			_ = NewBytesWithParams(64, int(maxU32+1))
 		})
 	}
 }

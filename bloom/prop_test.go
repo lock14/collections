@@ -320,3 +320,32 @@ func TestFilter_EmpiricalComplexity(t *testing.T) {
 	})
 	_ = sinkBool
 }
+
+func FuzzFromBytes(f *testing.F) {
+	empty := NewBytes(64, 0.01)
+	pop := NewBytes(128, 0.01)
+	pop.AddString("alpha")
+	pop.Add([]byte("beta"))
+	f.Add(empty.ToBytes())
+	f.Add(pop.ToBytes())
+	f.Add([]byte{})
+	f.Add([]byte("BLMF"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		dec, err := FromBytes(data)
+		if err != nil {
+			return
+		}
+		if dec.BitLen() <= 0 || dec.HashCount() <= 0 || dec.SetBits() > dec.BitLen() {
+			t.Fatalf("invalid decoded dimensions: bits=%d hashes=%d set=%d",
+				dec.BitLen(), dec.HashCount(), dec.SetBits())
+		}
+		if !dec.Compatible(dec) {
+			t.Fatal("decoded filter not self-compatible")
+		}
+		if !slices.Equal(dec.ToBytes(), data) {
+			t.Fatal("ToBytes roundtrip mismatch")
+		}
+		_ = dec.Has([]byte("probe"))
+		_ = dec.HasString("probe")
+	})
+}

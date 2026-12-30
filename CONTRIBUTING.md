@@ -153,6 +153,10 @@ go test -race -shuffle=on -count=1 -run '_Properties' ./treemap \
 go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 ```
 
+Packages with binary decoders or complex invariants (`bloom`, `hll`, `countmin`, `bitset`, `rope`, `ahocorasick`,
+`trie`, and `intervaltree`) also define native Go `Fuzz*` targets inside `prop_test.go`. Run them with
+`go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`.
+
 ### Benchmarking and performance regression verification
 
 Follow these rules when adding or modifying benchmarks:

@@ -866,3 +866,175 @@ func TestTrie_EmpiricalComplexity(t *testing.T) {
 	})
 	_, _ = sink, sinkBool
 }
+
+func fuzzKey(b []byte) string {
+	out := make([]byte, len(b))
+	for i, c := range b {
+		out[i] = 'a' + (c % 4)
+	}
+	return string(out)
+}
+
+func FuzzStringMap(f *testing.F) {
+	f.Add([]byte{0, 2, 0, 1, 7, 0, 3, 0, 1, 2, 9, 2, 1, 0, 3, 3, 0, 1, 2})
+	f.Add([]byte{0, 0, 5, 2, 0, 0, 1, 0, 1, 1, 1, 2})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 256 {
+			script = script[:256]
+		}
+		m := NewMap[int]()
+		model := make(map[string]int)
+		ops := 0
+		for i := 0; i < len(script) && ops < 64; ops++ {
+			op := script[i] % 5
+			i++
+			if i >= len(script) {
+				break
+			}
+			kLen := int(script[i]) % 6
+			i++
+			if i+kLen > len(script) {
+				break
+			}
+			k := fuzzKey(script[i : i+kLen])
+			i += kLen
+			switch op {
+			case 0: // Set
+				v := i
+				m.Set(k, v)
+				model[k] = v
+			case 1: // Delete
+				m.Delete(k)
+				delete(model, k)
+			case 2: // DeletePrefix
+				m.DeletePrefix(k)
+				for mk := range model {
+					if strings.HasPrefix(mk, k) {
+						delete(model, mk)
+					}
+				}
+			case 3: // Prefix queries
+				wantHasPrefix := false
+				wantPrefKeys := 0
+				for mk := range model {
+					if strings.HasPrefix(mk, k) {
+						wantHasPrefix = true
+						wantPrefKeys++
+					}
+				}
+				if m.HasPrefix(k) != wantHasPrefix {
+					t.Fatalf("HasPrefix(%q) mismatch", k)
+				}
+				if got := len(slices.Collect(m.KeysWithPrefix(k))); got != wantPrefKeys {
+					t.Fatalf("KeysWithPrefix(%q) len=%d want %d", k, got, wantPrefKeys)
+				}
+			case 4: // Longest/Shortest/PrefixesOf
+				var wantL, wantS string
+				hasL, hasS := false, false
+				wantCount := 0
+				for mk := range model {
+					if strings.HasPrefix(k, mk) {
+						wantCount++
+						if !hasL || len(mk) > len(wantL) {
+							wantL, hasL = mk, true
+						}
+						if !hasS || len(mk) < len(wantS) {
+							wantS, hasS = mk, true
+						}
+					}
+				}
+				gl, gv, okL := m.LongestPrefixOf(k)
+				if okL != hasL || (okL && (gl != wantL || gv != model[wantL])) {
+					t.Fatalf("LongestPrefixOf(%q) mismatch", k)
+				}
+				gs, sv, okS := m.ShortestPrefixOf(k)
+				if okS != hasS || (okS && (gs != wantS || sv != model[wantS])) {
+					t.Fatalf("ShortestPrefixOf(%q) mismatch", k)
+				}
+				pCount := 0
+				for pk, pv := range m.PrefixesOf(k) {
+					if !strings.HasPrefix(k, pk) || model[pk] != pv {
+						t.Fatalf("PrefixesOf(%q) invalid pair %q:%d", k, pk, pv)
+					}
+					pCount++
+				}
+				if pCount != wantCount {
+					t.Fatalf("PrefixesOf(%q) count=%d want %d", k, pCount, wantCount)
+				}
+			}
+			if m.Len() != len(model) {
+				t.Fatalf("Len=%d want %d", m.Len(), len(model))
+			}
+			got, ok := m.Get(k)
+			want, wantOK := model[k]
+			if ok != wantOK || got != want {
+				t.Fatalf("Get(%q) = (%d,%v), want (%d,%v)", k, got, ok, want, wantOK)
+			}
+		}
+	})
+}
+
+func FuzzSliceMap(f *testing.F) {
+	f.Add([]byte{0, 2, 0, 1, 0, 3, 0, 1, 2, 2, 1, 0, 3, 3, 0, 1, 2})
+	f.Add([]byte{0, 0, 2, 0, 1, 1, 1, 2})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 256 {
+			script = script[:256]
+		}
+		m := NewSliceMap[byte, int]()
+		model := make(map[string]int)
+		ops := 0
+		for i := 0; i < len(script) && ops < 64; ops++ {
+			op := script[i] % 4
+			i++
+			if i >= len(script) {
+				break
+			}
+			kLen := int(script[i]) % 6
+			i++
+			if i+kLen > len(script) {
+				break
+			}
+			kb := make([]byte, kLen)
+			for j := range kLen {
+				kb[j] = script[i+j] % 4
+			}
+			i += kLen
+			ks := string(kb)
+			switch op {
+			case 0:
+				m.Set(kb, ops)
+				model[ks] = ops
+			case 1:
+				m.Delete(kb)
+				delete(model, ks)
+			case 2:
+				m.DeletePrefix(kb)
+				for mk := range model {
+					if strings.HasPrefix(mk, ks) {
+						delete(model, mk)
+					}
+				}
+			case 3:
+				wantHas := false
+				for mk := range model {
+					if strings.HasPrefix(mk, ks) {
+						wantHas = true
+						break
+					}
+				}
+				if m.HasPrefix(kb) != wantHas {
+					t.Fatalf("HasPrefix mismatch")
+				}
+			}
+			if m.Len() != len(model) {
+				t.Fatalf("Len=%d want %d", m.Len(), len(model))
+			}
+			got, ok := m.Get(kb)
+			want, wantOK := model[ks]
+			if ok != wantOK || got != want {
+				t.Fatalf("Get mismatch: got=(%d,%v) want=(%d,%v)", got, ok, want, wantOK)
+			}
+		}
+	})
+}

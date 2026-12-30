@@ -107,3 +107,33 @@ func TestSketch_EmpiricalComplexity(t *testing.T) {
 	})
 	_ = sinkU
 }
+
+func FuzzFromBytes(f *testing.F) {
+	pop := NewWithParams(32, 3)
+	pop.AddString("alpha", 5)
+	pop.AddString("beta", 12)
+	f.Add(NewWithParams(32, 3).ToBytes())
+	f.Add(pop.ToBytes())
+	f.Add([]byte{})
+	f.Add([]byte("CMS1"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		dec, err := FromBytes(data)
+		if err != nil {
+			return
+		}
+		if !slices.Equal(dec.ToBytes(), data) {
+			t.Fatal("ToBytes roundtrip mismatch")
+		}
+		if !dec.Compatible(dec) {
+			t.Fatal("decoded sketch not self-compatible")
+		}
+		if est := dec.Estimate([]byte("probe")); est > dec.Total() {
+			t.Fatalf("Estimate=%d exceeds Total=%d", est, dec.Total())
+		}
+		for _, v := range dec.table {
+			if v > dec.Total() {
+				t.Fatalf("cell=%d exceeds Total=%d", v, dec.Total())
+			}
+		}
+	})
+}
