@@ -172,3 +172,171 @@ func ExampleFilter_String() {
 	// Output:
 	// bloom[bits=64 hashes=3]
 }
+
+func ExampleNewBytes() {
+	// Cross-process prefilter workflow: producer serializes, consumer loads.
+	producer := bloom.NewBytes(1000, 0.01)
+	producer.AddString("object/sha256:aaa")
+	producer.Add([]byte("object/sha256:bbb"))
+	wire := producer.ToBytes()
+
+	consumer, err := bloom.FromBytes(wire)
+	if err != nil {
+		panic(err)
+	}
+	fmt.Println(consumer.Has([]byte("object/sha256:aaa")), consumer.HasString("object/sha256:ccc"))
+	// Output:
+	// true false
+}
+
+func ExampleNewBytesWithParams() {
+	f := bloom.NewBytesWithParams(256, 4)
+	fmt.Println(f.BitLen(), f.HashCount())
+	// Output:
+	// 256 4
+}
+
+func ExampleFromBytes() {
+	src := bloom.NewBytesWithParams(128, 3)
+	src.AddString("alpha")
+	dst, err := bloom.FromBytes(src.ToBytes())
+	fmt.Println(err == nil, dst.HasString("alpha"))
+	// Output:
+	// true true
+}
+
+func ExampleBytesFilter_ToBytes() {
+	f := bloom.NewBytesWithParams(64, 3)
+	f.AddString("key")
+	fmt.Println(len(f.ToBytes()))
+	// Output:
+	// 32
+}
+
+func ExampleBytesFilter_Add() {
+	f := bloom.NewBytes(100, 0.01)
+	f.Add([]byte("entry"))
+	fmt.Println(f.Has([]byte("entry")))
+	// Output:
+	// true
+}
+
+func ExampleBytesFilter_AddString() {
+	f := bloom.NewBytes(100, 0.01)
+	f.AddString("entry")
+	fmt.Println(f.HasString("entry"))
+	// Output:
+	// true
+}
+
+func ExampleBytesFilter_AddAll() {
+	f := bloom.NewBytes(100, 0.01)
+	f.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b")}))
+	fmt.Println(f.HasString("a"), f.HasString("b"))
+	// Output:
+	// true true
+}
+
+func ExampleBytesFilter_Has() {
+	f := bloom.NewBytes(100, 0.01)
+	f.Add([]byte("present"))
+	fmt.Println(f.Has([]byte("present")), f.Has([]byte("absent")))
+	// Output:
+	// true false
+}
+
+func ExampleBytesFilter_HasString() {
+	f := bloom.NewBytes(100, 0.01)
+	f.AddString("present")
+	fmt.Println(f.HasString("present"), f.HasString("absent"))
+	// Output:
+	// true false
+}
+
+func ExampleBytesFilter_Union() {
+	a := bloom.NewBytes(100, 0.01)
+	b := bloom.NewBytes(100, 0.01)
+	a.AddString("left")
+	b.AddString("right")
+	a.Union(b)
+	fmt.Println(a.HasString("left"), a.HasString("right"))
+	// Output:
+	// true true
+}
+
+func ExampleBytesFilter_Clear() {
+	f := bloom.NewBytes(100, 0.01)
+	f.AddString("alpha")
+	f.Clear()
+	fmt.Println(f.SetBits(), f.HasString("alpha"))
+	// Output:
+	// 0 false
+}
+
+func ExampleBytesFilter_BitLen() {
+	f := bloom.NewBytesWithParams(128, 3)
+	fmt.Println(f.BitLen())
+	// Output:
+	// 128
+}
+
+func ExampleBytesFilter_HashCount() {
+	f := bloom.NewBytesWithParams(128, 5)
+	fmt.Println(f.HashCount())
+	// Output:
+	// 5
+}
+
+func ExampleBytesFilter_SetBits() {
+	f := bloom.NewBytesWithParams(128, 3)
+	f.AddString("item")
+	fmt.Println(f.SetBits() > 0)
+	// Output:
+	// true
+}
+
+func ExampleBytesFilter_EstimatedCount() {
+	f := bloom.NewBytes(1000, 0.01)
+	for i := range 100 {
+		f.AddString(fmt.Sprintf("k-%d", i))
+	}
+	fmt.Println(f.EstimatedCount() > 80)
+	// Output:
+	// true
+}
+
+func ExampleBytesFilter_EstimatedFalsePositiveRate() {
+	f := bloom.NewBytes(1000, 0.01)
+	fmt.Println(f.EstimatedFalsePositiveRate() == 0)
+	f.AddString("k")
+	fmt.Println(f.EstimatedFalsePositiveRate() > 0)
+	// Output:
+	// true
+	// true
+}
+
+func ExampleBytesFilter_Compatible() {
+	a := bloom.NewBytesWithParams(128, 3)
+	b := bloom.NewBytesWithParams(128, 3)
+	c := bloom.NewBytesWithParams(256, 3)
+	fmt.Println(a.Compatible(b), a.Compatible(c))
+	// Output:
+	// true false
+}
+
+func ExampleBytesFilter_Clone() {
+	a := bloom.NewBytes(100, 0.01)
+	a.AddString("orig")
+	b := a.Clone()
+	b.AddString("copy")
+	fmt.Println(a.HasString("orig"), b.HasString("copy"))
+	// Output:
+	// true true
+}
+
+func ExampleBytesFilter_String() {
+	f := bloom.NewBytesWithParams(64, 3)
+	fmt.Println(f.String())
+	// Output:
+	// bloom[bits=64 hashes=3]
+}

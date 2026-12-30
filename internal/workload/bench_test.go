@@ -658,3 +658,25 @@ func BenchmarkWorkload_IntervalTree_ScheduleOverlaps(b *testing.B) {
 		}
 	}
 }
+
+func BenchmarkWorkload_Bloom_BytesFilter_Serialization(b *testing.B) {
+	const count = 20000
+	keys := make([]string, count)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("object/%06d/meta.json", i)
+	}
+	f := bloom.NewBytes(count, 0.01)
+	for _, k := range keys {
+		f.AddString(k)
+	}
+	raw := f.ToBytes()
+	b.ReportAllocs()
+	for b.Loop() {
+		decoded, err := bloom.FromBytes(raw)
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchSinkBool = decoded.HasString(keys[0])
+		benchSinkInt = len(decoded.ToBytes())
+	}
+}

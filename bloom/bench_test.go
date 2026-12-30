@@ -143,3 +143,80 @@ func BenchmarkFilter_EstimatedCount(b *testing.B) {
 		sinkInt = f.EstimatedCount()
 	}
 }
+
+func BenchmarkBytesFilter_Add(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	key := []byte("artifact/sha256:0123456789abcdef")
+	b.ReportAllocs()
+	for b.Loop() {
+		f.Add(key)
+	}
+}
+
+func BenchmarkBytesFilter_Has(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	key := []byte("artifact/sha256:0123456789abcdef")
+	f.Add(key)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = f.Has(key)
+	}
+}
+
+func BenchmarkBytesFilter_HasString(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	const key = "artifact/sha256:0123456789abcdef"
+	f.AddString(key)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = f.HasString(key)
+	}
+}
+
+func BenchmarkBytesFilter_AddString(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	const key = "artifact/sha256:0123456789abcdef"
+	b.ReportAllocs()
+	for b.Loop() {
+		f.AddString(key)
+	}
+}
+
+func BenchmarkBytesFilter_ToBytes(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	for i := range 1000 {
+		f.AddString(fmt.Sprintf("item-%d", i))
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = len(f.ToBytes())
+	}
+}
+
+func BenchmarkBytesFilter_FromBytes(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	for i := range 1000 {
+		f.AddString(fmt.Sprintf("item-%d", i))
+	}
+	raw := f.ToBytes()
+	b.ReportAllocs()
+	for b.Loop() {
+		decoded, err := bloom.FromBytes(raw)
+		if err != nil {
+			b.Fatal(err)
+		}
+		sinkInt = decoded.BitLen()
+	}
+}
+
+func BenchmarkBytesFilter_Union(b *testing.B) {
+	a := bloom.NewBytes(10000, 0.01)
+	other := bloom.NewBytes(10000, 0.01)
+	for i := range 1000 {
+		other.AddString(fmt.Sprintf("item-%d", i))
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		a.Union(other)
+	}
+}

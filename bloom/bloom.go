@@ -22,8 +22,12 @@
 //
 // Construct a filter with [New] from an expected item count and target false
 // positive rate in (0, 1), or with [NewWithParams] for explicit bit and hash
-// counts. Each filter generates independent random hash seeds; derive
+// counts. Each [Filter] generates independent random hash seeds; derive
 // compatible filters for [Filter.Union] using [Filter.Clone].
+//
+// For deterministic, cross-process serializable filters over []byte and string
+// keys, use [BytesFilter] ([NewBytes], [NewBytesWithParams], [FromBytes], and
+// [BytesFilter.ToBytes]).
 //
 // Zero-value reads (Has, BitLen, HashCount, SetBits, EstimatedCount,
 // EstimatedFalsePositiveRate, Compatible, Clone, Clear, String) behave safely
@@ -63,6 +67,11 @@ type Filter[T comparable] struct {
 // (0, 1). It panics if expectedItems <= 0, falsePositiveRate is NaN or outside
 // (0, 1), or the computed bit count overflows int.
 func New[T comparable](expectedItems int, falsePositiveRate float64) *Filter[T] {
+	numBits, numHashes := optimalParams(expectedItems, falsePositiveRate)
+	return NewWithParams[T](numBits, numHashes)
+}
+
+func optimalParams(expectedItems int, falsePositiveRate float64) (int, int) {
 	if expectedItems <= 0 {
 		panic("bloom: expectedItems must be positive")
 	}
@@ -77,7 +86,7 @@ func New[T comparable](expectedItems int, falsePositiveRate float64) *Filter[T] 
 	if k < 1 {
 		k = 1
 	}
-	return NewWithParams[T](int(mFloat), k)
+	return int(mFloat), k
 }
 
 // NewWithParams creates a Filter with exactly numBits bits and numHashes hash

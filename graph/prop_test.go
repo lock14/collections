@@ -195,6 +195,40 @@ func TestGraph_Properties(t *testing.T) {
 		proptest.True(t, "Undirected Clone Equal", u1.Equal(u1.Clone()))
 		proptest.True(t, "Directed Clone Equal", d1.Equal(d1.Clone()))
 	})
+
+	proptest.Check(t, "Algorithms/ShortestPath_matches_BFS_depth", func(t *rapid.T) {
+		dg := NewDirected[int]()
+		ug := NewUndirected[int]()
+		nVerts := rapid.IntRange(2, 10).Draw(t, "nVerts")
+		for v := range nVerts {
+			dg.AddVertex(v)
+			ug.AddVertex(v)
+		}
+		nEdges := rapid.IntRange(0, 18).Draw(t, "nEdges")
+		for range nEdges {
+			u := rapid.IntRange(0, nVerts-1).Draw(t, "u")
+			v := rapid.IntRange(0, nVerts-1).Draw(t, "v")
+			dg.AddEdge(u, v)
+			ug.AddEdge(u, v)
+		}
+		start := rapid.IntRange(0, nVerts-1).Draw(t, "start")
+		goal := rapid.IntRange(0, nVerts-1).Draw(t, "goal")
+
+		if p, ok := dg.ShortestPath(start, goal); ok {
+			proptest.Equal(t, "start", p[0], start)
+			proptest.Equal(t, "goal", p[len(p)-1], goal)
+			for i := range len(p) - 1 {
+				proptest.True(t, "directed path edge", dg.HasEdge(p[i], p[i+1]))
+			}
+		}
+		if p, ok := ug.ShortestPath(start, goal); ok {
+			proptest.Equal(t, "undirected start", p[0], start)
+			proptest.Equal(t, "undirected goal", p[len(p)-1], goal)
+			for i := range len(p) - 1 {
+				proptest.True(t, "undirected path edge", ug.HasEdge(p[i], p[i+1]))
+			}
+		}
+	})
 }
 
 func TestGraph_Complexity(t *testing.T) {

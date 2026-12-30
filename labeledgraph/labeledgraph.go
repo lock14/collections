@@ -13,7 +13,10 @@
 //     Degree, InDegree, OutDegree: average O(1)
 //   - VertexCount, EdgeCount, Clear: O(1)
 //   - DeleteVertex, Neighbors, Successors, Predecessors: O(deg(v))
-//   - Vertices, Edges, Clone, Equal: O(V + E)
+//   - Vertices, Edges, Clone, Equal, TopologicalSort, FindCycle,
+//     StronglyConnectedComponents, ConnectedComponents, Reachable,
+//     Ancestors: O(V + E)
+//   - ShortestPathDirected, ShortestPathUndirected: O((V + E) log V)
 //
 // # Construction and behavior
 //
