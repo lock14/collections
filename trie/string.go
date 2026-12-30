@@ -21,14 +21,20 @@ var (
 	_ fmt.Stringer                   = (*StringSet)(nil)
 )
 
+type stringEdge[V any] struct {
+	b     byte
+	child *stringNode[V]
+}
+
 type stringNode[V any] struct {
-	children map[byte]*stringNode[V]
+	prefix   string
+	children []stringEdge[V] // strictly sorted ascending by b
 	value    V
 	hasValue bool
 }
 
-// StringMap is a prefix-tree map for string keys. Do not use a zero-value
-// StringMap directly; construct one with NewMap.
+// StringMap is a compressed radix-tree map for string keys. Do not use a
+// zero-value StringMap directly; construct one with NewMap.
 type StringMap[V any] struct {
 	root     *stringNode[V]
 	size     int
@@ -41,19 +47,13 @@ type stringEntry[V any] struct {
 	val V
 }
 
-type stringPathStep[V any] struct {
-	parent *stringNode[V]
-	b      byte
-}
-
 type stringIterFrame[V any] struct {
 	node  *stringNode[V]
-	b     byte
 	depth int
 }
 
-// StringSet is a prefix-tree set for string elements. Do not use a zero-value
-// StringSet directly; construct one with NewSet.
+// StringSet is a compressed radix-tree set for string elements. Do not use a
+// zero-value StringSet directly; construct one with NewSet.
 type StringSet struct {
 	m *StringMap[struct{}]
 }
@@ -73,17 +73,42 @@ func newStringSet() *StringSet {
 // Put associates the specified value with the specified key in the map.
 func (m *StringMap[V]) Put(key string, value V) {
 	node := m.root
-	for i := 0; i < len(key); i++ {
-		if node.children == nil {
-			node.children = make(map[byte]*stringNode[V])
-		}
-		b := key[i]
-		next, ok := node.children[b]
+	rem := key
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.children, rem[0])
 		if !ok {
-			next = &stringNode[V]{}
-			node.children[b] = next
+			leaf := &stringNode[V]{prefix: rem, value: value, hasValue: true}
+			node.children = slices.Insert(node.children, idx, stringEdge[V]{b: rem[0], child: leaf})
+			m.size++
+			return
 		}
-		node = next
+		child := node.children[idx].child
+		cpl := commonStringPrefix(child.prefix, rem)
+		if cpl == len(child.prefix) {
+			node = child
+			rem = rem[cpl:]
+			continue
+		}
+		// Partial edge match: split child at cpl.
+		split := &stringNode[V]{prefix: child.prefix[:cpl]}
+		child.prefix = child.prefix[cpl:]
+		e1 := stringEdge[V]{b: child.prefix[0], child: child}
+		if cpl == len(rem) {
+			split.hasValue = true
+			split.value = value
+			split.children = []stringEdge[V]{e1}
+		} else {
+			leaf := &stringNode[V]{prefix: rem[cpl:], value: value, hasValue: true}
+			e2 := stringEdge[V]{b: leaf.prefix[0], child: leaf}
+			if e1.b < e2.b {
+				split.children = []stringEdge[V]{e1, e2}
+			} else {
+				split.children = []stringEdge[V]{e2, e1}
+			}
+		}
+		node.children[idx].child = split
+		m.size++
+		return
 	}
 	if !node.hasValue {
 		m.size++
@@ -117,20 +142,23 @@ func (m *StringMap[V]) PutAll(seq iter.Seq2[string, V]) {
 
 // Remove removes the mapping for the specified key from the map if present.
 func (m *StringMap[V]) Remove(key string) {
-	var pathBuf [64]stringPathStep[V]
-	path := pathBuf[:0]
+	var parent, grandparent *stringNode[V]
+	pIdx, gpIdx := -1, -1
 	node := m.root
-	for i := 0; i < len(key); i++ {
-		if node.children == nil {
-			return
-		}
-		b := key[i]
-		next, ok := node.children[b]
+	rem := key
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.children, rem[0])
 		if !ok {
 			return
 		}
-		path = append(path, stringPathStep[V]{parent: node, b: b})
-		node = next
+		child := node.children[idx].child
+		if len(rem) < len(child.prefix) || rem[:len(child.prefix)] != child.prefix {
+			return
+		}
+		grandparent, gpIdx = parent, pIdx
+		parent, pIdx = node, idx
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 	if !node.hasValue {
 		return
@@ -139,13 +167,23 @@ func (m *StringMap[V]) Remove(key string) {
 	var zero V
 	node.value = zero
 	m.size--
-	for i := len(path) - 1; i >= 0; i-- {
-		step := path[i]
-		child := step.parent.children[step.b]
-		if child.hasValue || len(child.children) > 0 {
-			break
+
+	if node == m.root {
+		return
+	}
+	if len(node.children) == 1 {
+		only := node.children[0].child
+		only.prefix = node.prefix + only.prefix
+		parent.children[pIdx].child = only
+		return
+	}
+	if len(node.children) == 0 {
+		parent.children = slices.Delete(parent.children, pIdx, pIdx+1)
+		if parent != m.root && !parent.hasValue && len(parent.children) == 1 {
+			only := parent.children[0].child
+			only.prefix = parent.prefix + only.prefix
+			grandparent.children[gpIdx].child = only
 		}
-		delete(step.parent.children, step.b)
 	}
 }
 
@@ -156,38 +194,35 @@ func (m *StringMap[V]) RemovePrefix(prefix string) {
 		m.Clear()
 		return
 	}
-	var pathBuf [64]stringPathStep[V]
-	path := pathBuf[:0]
+	var parent *stringNode[V]
+	pIdx := -1
 	node := m.root
-	for i := 0; i < len(prefix)-1; i++ {
-		if node.children == nil {
-			return
-		}
-		b := prefix[i]
-		next, ok := node.children[b]
+	rem := prefix
+	for {
+		idx, ok := findStringChild(node.children, rem[0])
 		if !ok {
 			return
 		}
-		path = append(path, stringPathStep[V]{parent: node, b: b})
-		node = next
-	}
-	if node.children == nil {
-		return
-	}
-	lastByte := prefix[len(prefix)-1]
-	target, ok := node.children[lastByte]
-	if !ok {
-		return
-	}
-	m.size -= countStringValues(target)
-	delete(node.children, lastByte)
-	for i := len(path) - 1; i >= 0; i-- {
-		step := path[i]
-		child := step.parent.children[step.b]
-		if child.hasValue || len(child.children) > 0 {
-			break
+		child := node.children[idx].child
+		if len(rem) <= len(child.prefix) {
+			if child.prefix[:len(rem)] != rem {
+				return
+			}
+			m.size -= countStringValues(child)
+			node.children = slices.Delete(node.children, idx, idx+1)
+			if node != m.root && !node.hasValue && len(node.children) == 1 {
+				only := node.children[0].child
+				only.prefix = node.prefix + only.prefix
+				parent.children[pIdx].child = only
+			}
+			return
 		}
-		delete(step.parent.children, step.b)
+		if rem[:len(child.prefix)] != child.prefix {
+			return
+		}
+		parent, pIdx = node, idx
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 }
 
@@ -200,7 +235,7 @@ func (m *StringMap[V]) Clear() {
 // Get returns the value associated with the specified key, and a boolean
 // indicating whether it was found.
 func (m *StringMap[V]) Get(key string) (V, bool) {
-	node := m.getNode(key)
+	node := m.findExact(key)
 	if node != nil && node.hasValue {
 		return node.value, true
 	}
@@ -210,7 +245,7 @@ func (m *StringMap[V]) Get(key string) (V, bool) {
 
 // ContainsKey returns true if the map contains a mapping for the specified key.
 func (m *StringMap[V]) ContainsKey(key string) bool {
-	node := m.getNode(key)
+	node := m.findExact(key)
 	return node != nil && node.hasValue
 }
 
@@ -230,7 +265,8 @@ func (m *StringMap[V]) HasPrefix(prefix string) bool {
 	if prefix == "" {
 		return m.size > 0
 	}
-	return m.getNode(prefix) != nil
+	node, _ := m.findPrefix(prefix)
+	return node != nil
 }
 
 // LongestPrefixOf returns the longest key in the map that is a prefix of the
@@ -247,17 +283,20 @@ func (m *StringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 		found = true
 	}
 
-	for i := 0; i < len(query); i++ {
-		if node.children == nil {
-			break
-		}
-		next, ok := node.children[query[i]]
+	pos := 0
+	for pos < len(query) {
+		idx, ok := findStringChild(node.children, query[pos])
 		if !ok {
 			break
 		}
-		node = next
+		child := node.children[idx].child
+		if len(query)-pos < len(child.prefix) || query[pos:pos+len(child.prefix)] != child.prefix {
+			break
+		}
+		pos += len(child.prefix)
+		node = child
 		if node.hasValue {
-			longestKey = query[:i+1]
+			longestKey = query[:pos]
 			longestVal = node.value
 			found = true
 		}
@@ -272,17 +311,20 @@ func (m *StringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	if node.hasValue {
 		return "", node.value, true
 	}
-	for i := 0; i < len(query); i++ {
-		if node.children == nil {
-			break
-		}
-		next, ok := node.children[query[i]]
+	pos := 0
+	for pos < len(query) {
+		idx, ok := findStringChild(node.children, query[pos])
 		if !ok {
 			break
 		}
-		node = next
+		child := node.children[idx].child
+		if len(query)-pos < len(child.prefix) || query[pos:pos+len(child.prefix)] != child.prefix {
+			break
+		}
+		pos += len(child.prefix)
+		node = child
 		if node.hasValue {
-			return query[:i+1], node.value, true
+			return query[:pos], node.value, true
 		}
 	}
 	var zero V
@@ -299,7 +341,7 @@ func (m *StringMap[V]) All() iter.Seq2[string, V] {
 		if m.inBulk {
 			m.selfIter = true
 		}
-		m.iterate(m.root, "", yield)
+		m.iterate(m.root, "", "", yield)
 	}
 }
 
@@ -332,14 +374,14 @@ func (m *StringMap[V]) Values() iter.Seq[V] {
 // start with the given prefix.
 func (m *StringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
-		node := m.getNode(prefix)
+		node, extra := m.findPrefix(prefix)
 		if node == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		m.iterate(node, prefix, yield)
+		m.iterate(node, prefix, extra, yield)
 	}
 }
 
@@ -359,7 +401,7 @@ func (m *StringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
 // the given prefix.
 func (m *StringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 	return func(yield func(V) bool) {
-		node := m.getNode(prefix)
+		node, _ := m.findPrefix(prefix)
 		if node == nil {
 			return
 		}
@@ -383,17 +425,20 @@ func (m *StringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 				return
 			}
 		}
-		for i := 0; i < len(query); i++ {
-			if node.children == nil {
-				break
-			}
-			next, ok := node.children[query[i]]
+		pos := 0
+		for pos < len(query) {
+			idx, ok := findStringChild(node.children, query[pos])
 			if !ok {
 				break
 			}
-			node = next
+			child := node.children[idx].child
+			if len(query)-pos < len(child.prefix) || query[pos:pos+len(child.prefix)] != child.prefix {
+				break
+			}
+			pos += len(child.prefix)
+			node = child
 			if node.hasValue {
-				if !yield(query[:i+1], node.value) {
+				if !yield(query[:pos], node.value) {
 					return
 				}
 			}
@@ -586,19 +631,71 @@ func (m *StringMap[V]) restoreBulk(prevBulk, prevSelf bool) {
 	m.selfIter = prevSelf
 }
 
-func (m *StringMap[V]) getNode(prefix string) *stringNode[V] {
+func (m *StringMap[V]) findExact(key string) *stringNode[V] {
 	node := m.root
-	for i := 0; i < len(prefix); i++ {
-		if node.children == nil {
-			return nil
-		}
-		next, ok := node.children[prefix[i]]
+	rem := key
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.children, rem[0])
 		if !ok {
 			return nil
 		}
-		node = next
+		child := node.children[idx].child
+		if len(rem) < len(child.prefix) || rem[:len(child.prefix)] != child.prefix {
+			return nil
+		}
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 	return node
+}
+
+func (m *StringMap[V]) findPrefix(prefix string) (*stringNode[V], string) {
+	node := m.root
+	rem := prefix
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.children, rem[0])
+		if !ok {
+			return nil, ""
+		}
+		child := node.children[idx].child
+		if len(rem) <= len(child.prefix) {
+			if child.prefix[:len(rem)] != rem {
+				return nil, ""
+			}
+			return child, child.prefix[len(rem):]
+		}
+		if rem[:len(child.prefix)] != child.prefix {
+			return nil, ""
+		}
+		node = child
+		rem = rem[len(child.prefix):]
+	}
+	return node, ""
+}
+
+func findStringChild[V any](edges []stringEdge[V], b byte) (int, bool) {
+	lo, hi := 0, len(edges)
+	for lo < hi {
+		mid := lo + (hi-lo)/2
+		if edges[mid].b < b {
+			lo = mid + 1
+		} else {
+			hi = mid
+		}
+	}
+	if lo < len(edges) && edges[lo].b == b {
+		return lo, true
+	}
+	return lo, false
+}
+
+func commonStringPrefix(a, b string) int {
+	limit := min(len(a), len(b))
+	i := 0
+	for i < limit && a[i] == b[i] {
+		i++
+	}
+	return i
 }
 
 func countStringValues[V any](start *stringNode[V]) int {
@@ -611,53 +708,43 @@ func countStringValues[V any](start *stringNode[V]) int {
 		if node.hasValue {
 			count++
 		}
-		for _, child := range node.children {
-			stack = append(stack, child)
+		for _, e := range node.children {
+			stack = append(stack, e.child)
 		}
 	}
 	return count
 }
 
-func (m *StringMap[V]) iterate(start *stringNode[V], prefix string, yield func(string, V) bool) {
+func (m *StringMap[V]) iterate(start *stringNode[V], prefix, extra string, yield func(string, V) bool) {
+	baseLen := len(prefix) + len(extra)
 	var stackBuf [64]stringIterFrame[V]
-	stack := append(stackBuf[:0], stringIterFrame[V]{node: start, depth: len(prefix)})
+	stack := append(stackBuf[:0], stringIterFrame[V]{node: start, depth: baseLen})
 	var bufArr [64]byte
 	var buf []byte
-	if len(prefix) <= len(bufArr) {
+	if baseLen <= len(bufArr) {
 		buf = append(bufArr[:0], prefix...)
+		buf = append(buf, extra...)
 	} else {
-		buf = []byte(prefix)
+		buf = make([]byte, 0, baseLen+16)
+		buf = append(buf, prefix...)
+		buf = append(buf, extra...)
 	}
-	var keys [256]byte
 
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if f.depth > len(prefix) {
-			buf = append(buf[:f.depth-1], f.b)
-		}
 		node := f.node
+		if f.depth > baseLen {
+			buf = append(buf[:f.depth-len(node.prefix)], node.prefix...)
+		}
 		if node.hasValue {
 			if !yield(string(buf), node.value) {
 				return
 			}
 		}
-		n := len(node.children)
-		if n == 1 {
-			for b, next := range node.children {
-				stack = append(stack, stringIterFrame[V]{node: next, b: b, depth: f.depth + 1})
-			}
-		} else if n > 1 {
-			i := 0
-			for b := range node.children {
-				keys[i] = b
-				i++
-			}
-			slices.Sort(keys[:n])
-			for j := n - 1; j >= 0; j-- {
-				b := keys[j]
-				stack = append(stack, stringIterFrame[V]{node: node.children[b], b: b, depth: f.depth + 1})
-			}
+		for j := len(node.children) - 1; j >= 0; j-- {
+			child := node.children[j].child
+			stack = append(stack, stringIterFrame[V]{node: child, depth: f.depth + len(child.prefix)})
 		}
 	}
 }
@@ -665,7 +752,6 @@ func (m *StringMap[V]) iterate(start *stringNode[V], prefix string, yield func(s
 func (m *StringMap[V]) iterateValues(start *stringNode[V], yield func(V) bool) {
 	var stackBuf [64]*stringNode[V]
 	stack := append(stackBuf[:0], start)
-	var keys [256]byte
 
 	for len(stack) > 0 {
 		node := stack[len(stack)-1]
@@ -675,21 +761,8 @@ func (m *StringMap[V]) iterateValues(start *stringNode[V], yield func(V) bool) {
 				return
 			}
 		}
-		n := len(node.children)
-		if n == 1 {
-			for _, next := range node.children {
-				stack = append(stack, next)
-			}
-		} else if n > 1 {
-			i := 0
-			for b := range node.children {
-				keys[i] = b
-				i++
-			}
-			slices.Sort(keys[:n])
-			for j := n - 1; j >= 0; j-- {
-				stack = append(stack, node.children[keys[j]])
-			}
+		for j := len(node.children) - 1; j >= 0; j-- {
+			stack = append(stack, node.children[j].child)
 		}
 	}
 }

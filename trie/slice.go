@@ -21,14 +21,23 @@ var (
 	_ fmt.Stringer                  = (*SliceSet[int])(nil)
 )
 
+const sliceSmallLimit = 8
+
+type sliceEdge[E comparable, V any] struct {
+	elem  E
+	child *sliceNode[E, V]
+}
+
 type sliceNode[E comparable, V any] struct {
-	children map[E]*sliceNode[E, V]
+	prefix   []E
+	edges    []sliceEdge[E, V]
+	edgeMap  map[E]*sliceNode[E, V]
 	value    V
 	hasValue bool
 }
 
-// SliceMap is a prefix-tree map for comparable slice keys. Do not use a
-// zero-value SliceMap directly; construct one with NewSliceMap.
+// SliceMap is a compressed radix-tree map for comparable slice keys. Do not
+// use a zero-value SliceMap directly; construct one with NewSliceMap.
 type SliceMap[E comparable, V any] struct {
 	root     *sliceNode[E, V]
 	size     int
@@ -41,19 +50,13 @@ type sliceEntry[E comparable, V any] struct {
 	val V
 }
 
-type slicePathStep[E comparable, V any] struct {
-	parent *sliceNode[E, V]
-	elem   E
-}
-
 type sliceIterFrame[E comparable, V any] struct {
 	node  *sliceNode[E, V]
-	elem  E
 	depth int
 }
 
-// SliceSet is a prefix-tree set for comparable slice elements. Do not use a
-// zero-value SliceSet directly; construct one with NewSliceSet.
+// SliceSet is a compressed radix-tree set for comparable slice elements. Do
+// not use a zero-value SliceSet directly; construct one with NewSliceSet.
 type SliceSet[E comparable] struct {
 	m *SliceMap[E, struct{}]
 }
@@ -73,17 +76,35 @@ func newSliceSet[E comparable]() *SliceSet[E] {
 // Put associates the specified value with the specified key in the map.
 func (m *SliceMap[E, V]) Put(key []E, value V) {
 	node := m.root
-	for i := 0; i < len(key); i++ {
-		if node.children == nil {
-			node.children = make(map[E]*sliceNode[E, V])
+	rem := key
+	for len(rem) > 0 {
+		child := node.findChild(rem[0])
+		if child == nil {
+			leaf := &sliceNode[E, V]{prefix: slices.Clone(rem), value: value, hasValue: true}
+			node.addChild(rem[0], leaf)
+			m.size++
+			return
 		}
-		elem := key[i]
-		next, ok := node.children[elem]
-		if !ok {
-			next = &sliceNode[E, V]{}
-			node.children[elem] = next
+		cpl := commonSlicePrefix(child.prefix, rem)
+		if cpl == len(child.prefix) {
+			node = child
+			rem = rem[cpl:]
+			continue
 		}
-		node = next
+		// Partial edge match: split child at cpl.
+		split := &sliceNode[E, V]{prefix: slices.Clone(child.prefix[:cpl])}
+		child.prefix = slices.Clone(child.prefix[cpl:])
+		split.addChild(child.prefix[0], child)
+		if cpl == len(rem) {
+			split.hasValue = true
+			split.value = value
+		} else {
+			leaf := &sliceNode[E, V]{prefix: slices.Clone(rem[cpl:]), value: value, hasValue: true}
+			split.addChild(leaf.prefix[0], leaf)
+		}
+		node.replaceChild(rem[0], split)
+		m.size++
+		return
 	}
 	if !node.hasValue {
 		m.size++
@@ -117,20 +138,20 @@ func (m *SliceMap[E, V]) PutAll(seq iter.Seq2[[]E, V]) {
 
 // Remove removes the mapping for the specified key from the map if present.
 func (m *SliceMap[E, V]) Remove(key []E) {
-	var pathBuf [64]slicePathStep[E, V]
-	path := pathBuf[:0]
+	var parent, grandparent *sliceNode[E, V]
+	var parentElem, gpElem E
 	node := m.root
-	for i := 0; i < len(key); i++ {
-		if node.children == nil {
+	rem := key
+	for len(rem) > 0 {
+		elem := rem[0]
+		child := node.findChild(elem)
+		if child == nil || len(rem) < len(child.prefix) || !slices.Equal(rem[:len(child.prefix)], child.prefix) {
 			return
 		}
-		elem := key[i]
-		next, ok := node.children[elem]
-		if !ok {
-			return
-		}
-		path = append(path, slicePathStep[E, V]{parent: node, elem: elem})
-		node = next
+		grandparent, gpElem = parent, parentElem
+		parent, parentElem = node, elem
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 	if !node.hasValue {
 		return
@@ -139,13 +160,29 @@ func (m *SliceMap[E, V]) Remove(key []E) {
 	var zero V
 	node.value = zero
 	m.size--
-	for i := len(path) - 1; i >= 0; i-- {
-		step := path[i]
-		child := step.parent.children[step.elem]
-		if child.hasValue || len(child.children) > 0 {
-			break
+
+	if node == m.root {
+		return
+	}
+	if node.childCount() == 1 {
+		only := node.soleChild()
+		merged := make([]E, len(node.prefix)+len(only.prefix))
+		copy(merged, node.prefix)
+		copy(merged[len(node.prefix):], only.prefix)
+		only.prefix = merged
+		parent.replaceChild(parentElem, only)
+		return
+	}
+	if node.childCount() == 0 {
+		parent.deleteChild(parentElem)
+		if parent != m.root && !parent.hasValue && parent.childCount() == 1 {
+			only := parent.soleChild()
+			merged := make([]E, len(parent.prefix)+len(only.prefix))
+			copy(merged, parent.prefix)
+			copy(merged[len(parent.prefix):], only.prefix)
+			only.prefix = merged
+			grandparent.replaceChild(gpElem, only)
 		}
-		delete(step.parent.children, step.elem)
 	}
 }
 
@@ -156,38 +193,38 @@ func (m *SliceMap[E, V]) RemovePrefix(prefix []E) {
 		m.Clear()
 		return
 	}
-	var pathBuf [64]slicePathStep[E, V]
-	path := pathBuf[:0]
+	var parent *sliceNode[E, V]
+	var parentElem E
 	node := m.root
-	for i := 0; i < len(prefix)-1; i++ {
-		if node.children == nil {
+	rem := prefix
+	for {
+		elem := rem[0]
+		child := node.findChild(elem)
+		if child == nil {
 			return
 		}
-		elem := prefix[i]
-		next, ok := node.children[elem]
-		if !ok {
+		if len(rem) <= len(child.prefix) {
+			if !slices.Equal(child.prefix[:len(rem)], rem) {
+				return
+			}
+			m.size -= countSliceValues(child)
+			node.deleteChild(elem)
+			if node != m.root && !node.hasValue && node.childCount() == 1 {
+				only := node.soleChild()
+				merged := make([]E, len(node.prefix)+len(only.prefix))
+				copy(merged, node.prefix)
+				copy(merged[len(node.prefix):], only.prefix)
+				only.prefix = merged
+				parent.replaceChild(parentElem, only)
+			}
 			return
 		}
-		path = append(path, slicePathStep[E, V]{parent: node, elem: elem})
-		node = next
-	}
-	if node.children == nil {
-		return
-	}
-	lastElem := prefix[len(prefix)-1]
-	target, ok := node.children[lastElem]
-	if !ok {
-		return
-	}
-	m.size -= countSliceValues(target)
-	delete(node.children, lastElem)
-	for i := len(path) - 1; i >= 0; i-- {
-		step := path[i]
-		child := step.parent.children[step.elem]
-		if child.hasValue || len(child.children) > 0 {
-			break
+		if !slices.Equal(rem[:len(child.prefix)], child.prefix) {
+			return
 		}
-		delete(step.parent.children, step.elem)
+		parent, parentElem = node, elem
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 }
 
@@ -200,7 +237,7 @@ func (m *SliceMap[E, V]) Clear() {
 // Get returns the value associated with the specified key, and a boolean
 // indicating whether it was found.
 func (m *SliceMap[E, V]) Get(key []E) (V, bool) {
-	node := m.getNode(key)
+	node := m.findExact(key)
 	if node != nil && node.hasValue {
 		return node.value, true
 	}
@@ -210,7 +247,7 @@ func (m *SliceMap[E, V]) Get(key []E) (V, bool) {
 
 // ContainsKey returns true if the map contains a mapping for the specified key.
 func (m *SliceMap[E, V]) ContainsKey(key []E) bool {
-	node := m.getNode(key)
+	node := m.findExact(key)
 	return node != nil && node.hasValue
 }
 
@@ -230,7 +267,8 @@ func (m *SliceMap[E, V]) HasPrefix(prefix []E) bool {
 	if len(prefix) == 0 {
 		return m.size > 0
 	}
-	return m.getNode(prefix) != nil
+	node, _ := m.findPrefix(prefix)
+	return node != nil
 }
 
 // LongestPrefixOf returns the longest key in the map that is a prefix of the
@@ -245,17 +283,16 @@ func (m *SliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
 		longestVal = node.value
 	}
 
-	for i := 0; i < len(query); i++ {
-		if node.children == nil {
+	pos := 0
+	for pos < len(query) {
+		child := node.findChild(query[pos])
+		if child == nil || len(query)-pos < len(child.prefix) || !slices.Equal(query[pos:pos+len(child.prefix)], child.prefix) {
 			break
 		}
-		next, ok := node.children[query[i]]
-		if !ok {
-			break
-		}
-		node = next
+		pos += len(child.prefix)
+		node = child
 		if node.hasValue {
-			longestLen = i + 1
+			longestLen = pos
 			longestVal = node.value
 		}
 	}
@@ -276,18 +313,17 @@ func (m *SliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool) {
 	if node.hasValue {
 		return []E{}, node.value, true
 	}
-	for i := 0; i < len(query); i++ {
-		if node.children == nil {
+	pos := 0
+	for pos < len(query) {
+		child := node.findChild(query[pos])
+		if child == nil || len(query)-pos < len(child.prefix) || !slices.Equal(query[pos:pos+len(child.prefix)], child.prefix) {
 			break
 		}
-		next, ok := node.children[query[i]]
-		if !ok {
-			break
-		}
-		node = next
+		pos += len(child.prefix)
+		node = child
 		if node.hasValue {
-			keyCopy := make([]E, i+1)
-			copy(keyCopy, query[:i+1])
+			keyCopy := make([]E, pos)
+			copy(keyCopy, query[:pos])
 			return keyCopy, node.value, true
 		}
 	}
@@ -304,7 +340,7 @@ func (m *SliceMap[E, V]) All() iter.Seq2[[]E, V] {
 		if m.inBulk {
 			m.selfIter = true
 		}
-		m.iterate(m.root, nil, yield)
+		m.iterate(m.root, nil, nil, yield)
 	}
 }
 
@@ -338,14 +374,14 @@ func (m *SliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func([]E, V) bool) {
-		node := m.getNode(prefixSnap)
+		node, extra := m.findPrefix(prefixSnap)
 		if node == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		m.iterate(node, prefixSnap, yield)
+		m.iterate(node, prefixSnap, extra, yield)
 	}
 }
 
@@ -368,7 +404,7 @@ func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func(V) bool) {
-		node := m.getNode(prefixSnap)
+		node, _ := m.findPrefix(prefixSnap)
 		if node == nil {
 			return
 		}
@@ -394,18 +430,17 @@ func (m *SliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 				return
 			}
 		}
-		for i := 0; i < len(querySnap); i++ {
-			if node.children == nil {
+		pos := 0
+		for pos < len(querySnap) {
+			child := node.findChild(querySnap[pos])
+			if child == nil || len(querySnap)-pos < len(child.prefix) || !slices.Equal(querySnap[pos:pos+len(child.prefix)], child.prefix) {
 				break
 			}
-			next, ok := node.children[querySnap[i]]
-			if !ok {
-				break
-			}
-			node = next
+			pos += len(child.prefix)
+			node = child
 			if node.hasValue {
-				keyCopy := make([]E, i+1)
-				copy(keyCopy, querySnap[:i+1])
+				keyCopy := make([]E, pos)
+				copy(keyCopy, querySnap[:pos])
 				if !yield(keyCopy, node.value) {
 					return
 				}
@@ -592,24 +627,130 @@ func (s *SliceSet[E]) String() string {
 	return sb.String()
 }
 
+func (n *sliceNode[E, V]) childCount() int {
+	if n.edgeMap != nil {
+		return len(n.edgeMap)
+	}
+	return len(n.edges)
+}
+
+func (n *sliceNode[E, V]) findChild(elem E) *sliceNode[E, V] {
+	if n.edgeMap != nil {
+		return n.edgeMap[elem]
+	}
+	for _, e := range n.edges {
+		if e.elem == elem {
+			return e.child
+		}
+	}
+	return nil
+}
+
+func (n *sliceNode[E, V]) addChild(elem E, child *sliceNode[E, V]) {
+	if n.edgeMap != nil {
+		n.edgeMap[elem] = child
+		return
+	}
+	if len(n.edges) < sliceSmallLimit {
+		n.edges = append(n.edges, sliceEdge[E, V]{elem: elem, child: child})
+		return
+	}
+	m := make(map[E]*sliceNode[E, V], len(n.edges)+1)
+	for _, e := range n.edges {
+		m[e.elem] = e.child
+	}
+	m[elem] = child
+	n.edges = nil
+	n.edgeMap = m
+}
+
+func (n *sliceNode[E, V]) replaceChild(elem E, child *sliceNode[E, V]) {
+	if n.edgeMap != nil {
+		n.edgeMap[elem] = child
+		return
+	}
+	for i := range n.edges {
+		if n.edges[i].elem == elem {
+			n.edges[i].child = child
+			return
+		}
+	}
+}
+
+func (n *sliceNode[E, V]) deleteChild(elem E) {
+	if n.edgeMap != nil {
+		delete(n.edgeMap, elem)
+		return
+	}
+	for i := range n.edges {
+		if n.edges[i].elem == elem {
+			last := len(n.edges) - 1
+			n.edges[i] = n.edges[last]
+			n.edges[last] = sliceEdge[E, V]{}
+			n.edges = n.edges[:last]
+			return
+		}
+	}
+}
+
+func (n *sliceNode[E, V]) soleChild() *sliceNode[E, V] {
+	if n.edgeMap != nil {
+		for _, child := range n.edgeMap {
+			return child
+		}
+	}
+	return n.edges[0].child
+}
+
 func (m *SliceMap[E, V]) restoreBulk(prevBulk, prevSelf bool) {
 	m.inBulk = prevBulk
 	m.selfIter = prevSelf
 }
 
-func (m *SliceMap[E, V]) getNode(prefix []E) *sliceNode[E, V] {
+func (m *SliceMap[E, V]) findExact(key []E) *sliceNode[E, V] {
 	node := m.root
-	for i := 0; i < len(prefix); i++ {
-		if node.children == nil {
+	rem := key
+	for len(rem) > 0 {
+		child := node.findChild(rem[0])
+		if child == nil || len(rem) < len(child.prefix) || !slices.Equal(rem[:len(child.prefix)], child.prefix) {
 			return nil
 		}
-		next, ok := node.children[prefix[i]]
-		if !ok {
-			return nil
-		}
-		node = next
+		node = child
+		rem = rem[len(child.prefix):]
 	}
 	return node
+}
+
+func (m *SliceMap[E, V]) findPrefix(prefix []E) (*sliceNode[E, V], []E) {
+	node := m.root
+	rem := prefix
+	for len(rem) > 0 {
+		child := node.findChild(rem[0])
+		if child == nil {
+			return nil, nil
+		}
+		if len(rem) <= len(child.prefix) {
+			if !slices.Equal(child.prefix[:len(rem)], rem) {
+				return nil, nil
+			}
+			return child, child.prefix[len(rem):]
+		}
+		if !slices.Equal(rem[:len(child.prefix)], child.prefix) {
+			return nil, nil
+		}
+		node = child
+		rem = rem[len(child.prefix):]
+	}
+	return node, nil
+}
+
+func commonSlicePrefix[E comparable](a, b []E) int {
+	limit := min(len(a), len(b))
+	i := 0
+	for i < limit && a[i] == b[i] {
+		i++
+	}
+	return i
 }
 
 func countSliceValues[E comparable, V any](start *sliceNode[E, V]) int {
@@ -622,26 +763,34 @@ func countSliceValues[E comparable, V any](start *sliceNode[E, V]) int {
 		if node.hasValue {
 			count++
 		}
-		for _, child := range node.children {
-			stack = append(stack, child)
+		if node.edgeMap != nil {
+			for _, child := range node.edgeMap {
+				stack = append(stack, child)
+			}
+		} else {
+			for _, e := range node.edges {
+				stack = append(stack, e.child)
+			}
 		}
 	}
 	return count
 }
 
-func (m *SliceMap[E, V]) iterate(start *sliceNode[E, V], prefix []E, yield func([]E, V) bool) {
+func (m *SliceMap[E, V]) iterate(start *sliceNode[E, V], prefix, extra []E, yield func([]E, V) bool) {
+	baseLen := len(prefix) + len(extra)
 	var stackBuf [64]sliceIterFrame[E, V]
-	stack := append(stackBuf[:0], sliceIterFrame[E, V]{node: start, depth: len(prefix)})
-	buf := make([]E, len(prefix), len(prefix)+8)
-	copy(buf, prefix)
+	stack := append(stackBuf[:0], sliceIterFrame[E, V]{node: start, depth: baseLen})
+	buf := make([]E, 0, baseLen+8)
+	buf = append(buf, prefix...)
+	buf = append(buf, extra...)
 
 	for len(stack) > 0 {
 		f := stack[len(stack)-1]
 		stack = stack[:len(stack)-1]
-		if f.depth > len(prefix) {
-			buf = append(buf[:f.depth-1], f.elem)
-		}
 		node := f.node
+		if f.depth > baseLen {
+			buf = append(buf[:f.depth-len(node.prefix)], node.prefix...)
+		}
 		if node.hasValue {
 			keyCopy := make([]E, len(buf))
 			copy(keyCopy, buf)
@@ -649,8 +798,14 @@ func (m *SliceMap[E, V]) iterate(start *sliceNode[E, V], prefix []E, yield func(
 				return
 			}
 		}
-		for k, next := range node.children {
-			stack = append(stack, sliceIterFrame[E, V]{node: next, elem: k, depth: f.depth + 1})
+		if node.edgeMap != nil {
+			for _, child := range node.edgeMap {
+				stack = append(stack, sliceIterFrame[E, V]{node: child, depth: f.depth + len(child.prefix)})
+			}
+		} else {
+			for _, e := range node.edges {
+				stack = append(stack, sliceIterFrame[E, V]{node: e.child, depth: f.depth + len(e.child.prefix)})
+			}
 		}
 	}
 }
@@ -667,8 +822,14 @@ func (m *SliceMap[E, V]) iterateValues(start *sliceNode[E, V], yield func(V) boo
 				return
 			}
 		}
-		for _, next := range node.children {
-			stack = append(stack, next)
+		if node.edgeMap != nil {
+			for _, child := range node.edgeMap {
+				stack = append(stack, child)
+			}
+		} else {
+			for _, e := range node.edges {
+				stack = append(stack, e.child)
+			}
 		}
 	}
 }

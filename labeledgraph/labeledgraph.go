@@ -155,6 +155,10 @@ func (g *LabeledGraph[V, L]) AddEdge(u, v V, label L) {
 		eu = g.newEdges()
 		g.nodes[u] = eu
 	}
+	if eu.out == nil {
+		eu.out = make(map[V]L)
+		g.nodes[u] = eu
+	}
 	ev, ok := g.nodes[v]
 	if !ok {
 		ev = g.newEdges()
@@ -165,8 +169,16 @@ func (g *LabeledGraph[V, L]) AddEdge(u, v V, label L) {
 	}
 	eu.out[v] = label
 	if g.isDirected {
+		if ev.in == nil {
+			ev.in = make(map[V]struct{})
+			g.nodes[v] = ev
+		}
 		ev.in[u] = struct{}{}
 	} else {
+		if ev.out == nil {
+			ev.out = make(map[V]L)
+			g.nodes[v] = ev
+		}
 		ev.out[u] = label
 	}
 }
@@ -710,15 +722,5 @@ func (g *LabeledGraph[V, L]) String() string {
 func (g *LabeledGraph[V, L]) newEdges() edges[V, L] {
 	id := g.nextID
 	g.nextID++
-	if g.isDirected {
-		return edges[V, L]{
-			out: make(map[V]L),
-			in:  make(map[V]struct{}),
-			id:  id,
-		}
-	}
-	return edges[V, L]{
-		out: make(map[V]L),
-		id:  id,
-	}
+	return edges[V, L]{id: id}
 }

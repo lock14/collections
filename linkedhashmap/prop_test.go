@@ -13,30 +13,31 @@ type kvEntry struct {
 	k, v int
 }
 
-func assertLinkedHashMapInvariants[K comparable, V any](t *rapid.T, m *LinkedHashMap[K, V]) {
+func assertLinkedHashMapInvariants[K comparable, V comparable](t *rapid.T, m *LinkedHashMap[K, V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	proptest.True(t, "sentinel non-nil", m.list != nil)
+	proptest.True(t, "arena sentinel exists", len(m.entries) >= 1)
 	proptest.True(t, "len(hashtable) <= maxElements", len(m.hashtable) <= m.maxElements)
-	proptest.True(t, "sentinel.next.prev == sentinel", m.list.next.prev == m.list)
-	proptest.True(t, "sentinel.prev.next == sentinel", m.list.prev.next == m.list)
+	sentinel := m.entries[0]
+	proptest.Equal(t, "sentinel.next.prev == 0", m.entries[sentinel.next].prev, 0)
+	proptest.Equal(t, "sentinel.prev.next == 0", m.entries[sentinel.prev].next, 0)
 
 	if len(m.hashtable) == 0 {
-		proptest.True(t, "empty sentinel.next == sentinel", m.list.next == m.list)
-		proptest.True(t, "empty sentinel.prev == sentinel", m.list.prev == m.list)
-		return
+		proptest.Equal(t, "empty sentinel.next == 0", sentinel.next, 0)
+		proptest.Equal(t, "empty sentinel.prev == 0", sentinel.prev, 0)
 	}
 
-	seen := make(map[K]*node[K, V], len(m.hashtable))
+	seen := make(map[K]int, len(m.hashtable))
 	fwd := 0
-	for cur := m.list.next; cur != m.list; cur = cur.next {
-		proptest.True(t, "cur.next.prev == cur", cur.next.prev == cur)
-		proptest.True(t, "cur.prev.next == cur", cur.prev.next == cur)
-		mapped, ok := m.hashtable[cur.key]
-		proptest.True(t, "ring node in hashtable", ok && mapped == cur)
-		_, dup := seen[cur.key]
+	for cur := sentinel.next; cur != 0; cur = m.entries[cur].next {
+		e := m.entries[cur]
+		proptest.Equal(t, "cur.next.prev == cur", m.entries[e.next].prev, cur)
+		proptest.Equal(t, "cur.prev.next == cur", m.entries[e.prev].next, cur)
+		mapped, ok := m.hashtable[e.key]
+		proptest.True(t, "ring slot in hashtable", ok && mapped == cur)
+		_, dup := seen[e.key]
 		proptest.False(t, "ring key unique", dup)
-		seen[cur.key] = cur
+		seen[e.key] = cur
 		fwd++
 		if fwd > len(m.hashtable) {
 			t.Fatalf("forward ring walk exceeded size %d", len(m.hashtable))
@@ -45,13 +46,30 @@ func assertLinkedHashMapInvariants[K comparable, V any](t *rapid.T, m *LinkedHas
 	proptest.Equal(t, "forward walk == len(hashtable)", fwd, len(m.hashtable))
 
 	bwd := 0
-	for cur := m.list.prev; cur != m.list; cur = cur.prev {
+	for cur := sentinel.prev; cur != 0; cur = m.entries[cur].prev {
 		bwd++
 		if bwd > len(m.hashtable) {
 			t.Fatalf("backward ring walk exceeded size %d", len(m.hashtable))
 		}
 	}
 	proptest.Equal(t, "backward walk == len(hashtable)", bwd, len(m.hashtable))
+
+	// Free list holds every inactive slot with zeroed key/value for GC safety.
+	var zeroK K
+	var zeroV V
+	wantFree := len(m.entries) - 1 - len(m.hashtable)
+	freed := 0
+	for cur := m.freeHead; cur != 0; cur = m.entries[cur].next {
+		e := m.entries[cur]
+		proptest.Equal(t, "freed slot prev == -1", e.prev, -1)
+		proptest.Equal(t, "freed slot key zeroed", e.key, zeroK)
+		proptest.Equal(t, "freed slot val zeroed", e.value, zeroV)
+		freed++
+		if freed > wantFree {
+			t.Fatalf("free list exceeded expected count %d", wantFree)
+		}
+	}
+	proptest.Equal(t, "free list count matches arena", freed, wantFree)
 }
 
 func TestLinkedHashMap_Properties(t *testing.T) {
@@ -111,14 +129,16 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"Put_and_verify_evicted_unlink": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, *int]
+				evicted := false
+				evictedKey := 0
 				if bounded && len(order) == limit && findIdx(k) < 0 {
-					evictedNode = m.list.next
+					evicted = true
+					evictedKey = m.entries[m.entries[0].next].key
 				}
 				m.Put(k, &v)
-				if evictedNode != nil {
-					proptest.True(t, "evicted prev nil", evictedNode.prev == nil)
-					proptest.True(t, "evicted next nil", evictedNode.next == nil)
+				if evicted {
+					proptest.False(t, "evicted key absent", m.ContainsKey(evictedKey))
+					proptest.True(t, "bounded arena size", len(m.entries) <= limit+1)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					if accessOrder {
@@ -136,14 +156,16 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"PutFirst": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, *int]
+				evicted := false
+				evictedKey := 0
 				if bounded && len(order) == limit && findIdx(k) < 0 {
-					evictedNode = m.list.prev
+					evicted = true
+					evictedKey = m.entries[m.entries[0].prev].key
 				}
 				m.PutFirst(k, &v)
-				if evictedNode != nil {
-					proptest.True(t, "PutFirst evicted prev nil", evictedNode.prev == nil)
-					proptest.True(t, "PutFirst evicted next nil", evictedNode.next == nil)
+				if evicted {
+					proptest.False(t, "PutFirst evicted key absent", m.ContainsKey(evictedKey))
+					proptest.True(t, "bounded arena size", len(m.entries) <= limit+1)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
@@ -199,33 +221,36 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 					proptest.Panics(t, "PollFirst on empty", func() { m.PollFirst() })
 					return
 				}
-				victim := m.list.next
+				victim := m.entries[0].next
 				want := order[0]
 				order = order[1:]
 				gotK, gotV := m.PollFirst()
 				proptest.Equal(t, "PollFirst key", gotK, want.k)
 				proptest.Equal(t, "PollFirst val", *gotV, want.v)
-				proptest.True(t, "PollFirst unlinked", victim.prev == nil && victim.next == nil)
+				proptest.Equal(t, "PollFirst freed", m.entries[victim].prev, -1)
+				proptest.True(t, "PollFirst val zeroed", m.entries[victim].value == nil)
 			},
 			"PollLast": func(t *rapid.T) {
 				if len(order) == 0 {
 					proptest.Panics(t, "PollLast on empty", func() { m.PollLast() })
 					return
 				}
-				victim := m.list.prev
+				victim := m.entries[0].prev
 				want := order[len(order)-1]
 				order = order[:len(order)-1]
 				gotK, gotV := m.PollLast()
 				proptest.Equal(t, "PollLast key", gotK, want.k)
 				proptest.Equal(t, "PollLast val", *gotV, want.v)
-				proptest.True(t, "PollLast unlinked", victim.prev == nil && victim.next == nil)
+				proptest.Equal(t, "PollLast freed", m.entries[victim].prev, -1)
+				proptest.True(t, "PollLast val zeroed", m.entries[victim].value == nil)
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				victim := m.hashtable[k]
+				victim, existed := m.hashtable[k]
 				m.Remove(k)
-				if victim != nil {
-					proptest.True(t, "Remove unlinked", victim.prev == nil && victim.next == nil)
+				if existed {
+					proptest.Equal(t, "Remove freed", m.entries[victim].prev, -1)
+					proptest.True(t, "Remove val zeroed", m.entries[victim].value == nil)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
