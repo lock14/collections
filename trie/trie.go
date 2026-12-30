@@ -1,5 +1,5 @@
-// Package trie provides prefix-tree map and set implementations for string and
-// slice keys.
+// Package trie provides compressed radix-tree (Patricia trie) map and set
+// implementations for string and slice keys.
 //
 // Read-only [Map] and [Set] extend [collections.Map] and [collections.Set] with
 // prefix queries (HasPrefix, KeysWithPrefix, ValuesWithPrefix,

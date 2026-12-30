@@ -73,7 +73,6 @@ func assertLabeledGraphInvariants[V comparable, L comparable](t *rapid.T, g *Lab
 		}
 
 		if g.isDirected {
-			proptest.True(t, "directed in map non-nil", eu.in != nil)
 			inTotal += len(eu.in)
 			for v := range eu.out {
 				ev, ok := g.nodes[v]

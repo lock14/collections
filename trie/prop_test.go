@@ -57,21 +57,27 @@ func assertStringMapInvariants[V comparable](t *rapid.T, m *StringMap[V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
 	proptest.True(t, "root non-nil", m.root != nil)
+	proptest.Equal(t, "root prefix empty", m.root.prefix, "")
 	var zero V
 	count := 0
 	var walk func(n *stringNode[V], isRoot bool)
 	walk = func(n *stringNode[V], isRoot bool) {
 		if !isRoot {
-			proptest.True(t, "strict pruning: no dead non-root node", n.hasValue || len(n.children) > 0)
+			proptest.True(t, "non-root prefix non-empty", len(n.prefix) > 0)
+			proptest.True(t, "compressed radix: terminal or branching >= 2", n.hasValue || len(n.children) >= 2)
 		}
 		if n.hasValue {
 			count++
 		} else {
 			proptest.Equal(t, "non-terminal node value zeroed", n.value, zero)
 		}
-		for _, child := range n.children {
-			proptest.True(t, "child non-nil", child != nil)
-			walk(child, false)
+		for i, e := range n.children {
+			if i > 0 {
+				proptest.True(t, "edges strictly sorted", n.children[i-1].b < e.b)
+			}
+			proptest.True(t, "child non-nil", e.child != nil)
+			proptest.True(t, "edge byte matches child prefix[0]", len(e.child.prefix) > 0 && e.child.prefix[0] == e.b)
+			walk(e.child, false)
 		}
 	}
 	walk(m.root, true)
@@ -82,21 +88,34 @@ func assertSliceMapInvariants[E comparable, V comparable](t *rapid.T, m *SliceMa
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
 	proptest.True(t, "root non-nil", m.root != nil)
+	proptest.Equal(t, "root prefix empty", len(m.root.prefix), 0)
 	var zero V
 	count := 0
 	var walk func(n *sliceNode[E, V], isRoot bool)
 	walk = func(n *sliceNode[E, V], isRoot bool) {
+		proptest.False(t, "edges and edgeMap mutually exclusive", n.edges != nil && n.edgeMap != nil)
+		cc := n.childCount()
 		if !isRoot {
-			proptest.True(t, "strict pruning: no dead non-root node", n.hasValue || len(n.children) > 0)
+			proptest.True(t, "non-root prefix non-empty", len(n.prefix) > 0)
+			proptest.True(t, "compressed radix: terminal or branching >= 2", n.hasValue || cc >= 2)
 		}
 		if n.hasValue {
 			count++
 		} else {
 			proptest.Equal(t, "non-terminal node value zeroed", n.value, zero)
 		}
-		for _, child := range n.children {
-			proptest.True(t, "child non-nil", child != nil)
-			walk(child, false)
+		if n.edgeMap != nil {
+			for elem, child := range n.edgeMap {
+				proptest.True(t, "child non-nil", child != nil)
+				proptest.True(t, "edge elem matches child prefix[0]", len(child.prefix) > 0 && child.prefix[0] == elem)
+				walk(child, false)
+			}
+		} else {
+			for _, e := range n.edges {
+				proptest.True(t, "child non-nil", e.child != nil)
+				proptest.True(t, "edge elem matches child prefix[0]", len(e.child.prefix) > 0 && e.child.prefix[0] == e.elem)
+				walk(e.child, false)
+			}
 		}
 	}
 	walk(m.root, true)
@@ -706,13 +725,19 @@ func checkTrieIsomorphisms(t *testing.T) {
 func countStringPathHops[V any](root *stringNode[V], key string) int64 {
 	var hops int64
 	cur := root
-	for i := 0; i < len(key); i++ {
+	pos := 0
+	for pos < len(key) {
 		hops++
-		next, ok := cur.children[key[i]]
+		idx, ok := findStringChild(cur.children, key[pos])
 		if !ok {
 			break
 		}
-		cur = next
+		child := cur.children[idx].child
+		if len(key)-pos < len(child.prefix) || key[pos:pos+len(child.prefix)] != child.prefix {
+			break
+		}
+		pos += len(child.prefix)
+		cur = child
 	}
 	return hops
 }
@@ -778,8 +803,8 @@ func TestTrie_Complexity(t *testing.T) {
 	target := "svc/v1/item/00000007"
 	hopsSmall := countStringPathHops(small.root, target)
 	hopsLarge := countStringPathHops(large.root, target)
-	if hopsSmall != int64(len(target)) || hopsLarge != int64(len(target)) {
-		t.Fatalf("hops mismatch: small=%d large=%d want=%d", hopsSmall, hopsLarge, len(target))
+	if hopsSmall > int64(len(target)) || hopsLarge > int64(len(target)) {
+		t.Fatalf("hops exceeded key len: small=%d large=%d len=%d", hopsSmall, hopsLarge, len(target))
 	}
 }
 

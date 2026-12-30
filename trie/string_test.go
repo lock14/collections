@@ -584,6 +584,20 @@ func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("flags leaked after StringMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 	}
 
+	// Exercise RemovePrefix mismatch mid-edge and parent re-compression.
+	rp := NewMap[int]()
+	rp.Put("aa/bb", 1)
+	rp.Put("aa/cc", 2)
+	rp.Put("zz", 3)
+	rp.RemovePrefix("aa/bx") // mid-edge mismatch
+	if rp.Size() != 3 {
+		t.Fatalf("mid-edge mismatch modified size: %d", rp.Size())
+	}
+	rp.RemovePrefix("aa/b") // deletes aa/bb and compresses aa/ -> aa/cc
+	if rp.Size() != 2 || !rp.ContainsKey("aa/cc") || rp.ContainsKey("aa/bb") {
+		t.Fatalf("unexpected state after RemovePrefix compression: %s", rp.String())
+	}
+
 	// Transformed self-AddAll and panic recovery on StringSet.
 	s := NewSet()
 	s.AddAll(slices.Values([]string{"a", "b"}))

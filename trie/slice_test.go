@@ -575,6 +575,72 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("flags leaked after SliceMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 	}
 
+	// Exercise SliceMap radix promotion to edgeMap (>8 children), iteration,
+	// Remove, RemovePrefix, and re-compression on both edges and edgeMap.
+	em := NewSliceMap[int, int]()
+	for i := 0; i < 12; i++ {
+		em.Put([]int{1, 2, i, 9}, i)
+	}
+	em.Put([]int{99}, 99)
+	if em.Size() != 13 {
+		t.Fatalf("expected size 13, got %d", em.Size())
+	}
+	// Iterate over edgeMap node in All() before shrinking.
+	seenEM := 0
+	for range em.All() {
+		seenEM++
+	}
+	if seenEM != 13 {
+		t.Fatalf("expected 13 entries from All(), got %d", seenEM)
+	}
+	// Remove a single leaf under edgeMap (exercises deleteChild on edgeMap).
+	em.Remove([]int{1, 2, 0, 9})
+	// RemovePrefix under edgeMap and mid-edge mismatch.
+	em.RemovePrefix([]int{1, 2, 1, 8})
+	em.RemovePrefix([]int{1, 2, 1})
+	// Remove remaining until compression triggers on edgeMap node.
+	for i := 2; i < 11; i++ {
+		em.Remove([]int{1, 2, i, 9})
+	}
+	// Only [1, 2, 11, 9] remains under the former edgeMap node -> compressed.
+	if em.Size() != 2 || !em.ContainsKey([]int{1, 2, 11, 9}) {
+		t.Fatalf("expected compressed edgeMap branch, size=%d", em.Size())
+	}
+	// Exercise countSliceValues on an edgeMap node via RemovePrefix.
+	emCount := NewSliceMap[int, int]()
+	for i := 0; i < 10; i++ {
+		emCount.Put([]int{7, 8, i}, i)
+	}
+	emCount.RemovePrefix([]int{7, 8})
+	if !emCount.Empty() {
+		t.Fatalf("expected empty after RemovePrefix on edgeMap, size=%d", emCount.Size())
+	}
+	// RemovePrefix compression on a non-root node with inline edges.
+	sm2 := NewSliceMap[int, int]()
+	sm2.Put([]int{1, 2, 3, 4}, 1)
+	sm2.Put([]int{1, 2, 5, 6}, 2)
+	sm2.Put([]int{9}, 3)
+	sm2.RemovePrefix([]int{1, 2, 3, 9}) // mid-edge mismatch
+	sm2.RemovePrefix([]int{1, 2, 3})
+	if sm2.Size() != 2 || !sm2.ContainsKey([]int{1, 2, 5, 6}) {
+		t.Fatalf("expected inline edge compression, size=%d", sm2.Size())
+	}
+
+	// Verify soleChild/RemovePrefix when edgeMap has exactly 1 child left.
+	sm3 := NewSliceMap[int, int]()
+	sm3.Put([]int{1, 2}, 0)
+	for i := 0; i < 10; i++ {
+		sm3.Put([]int{1, 2, i}, i)
+	}
+	for i := 0; i < 9; i++ {
+		sm3.Remove([]int{1, 2, i})
+	}
+	// Node [1, 2] has edgeMap with 1 child (9) and hasValue=true.
+	sm3.Remove([]int{1, 2})
+	if sm3.Size() != 1 || !sm3.ContainsKey([]int{1, 2, 9}) {
+		t.Fatalf("expected edgeMap soleChild compression, size=%d", sm3.Size())
+	}
+
 	// Transformed self-AddAll and panic recovery on SliceSet.
 	s := NewSliceSet[byte]()
 	s.AddAll(slices.Values([][]byte{{'a'}, {'b'}}))
