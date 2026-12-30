@@ -76,7 +76,7 @@ func New(epsilon, delta float64) *Sketch {
 	maxDim := float64(min(uint64(math.MaxUint32), uint64(math.MaxInt)))
 	if math.IsInf(wFloat, 0) || math.IsInf(dFloat, 0) ||
 		wFloat > maxDim || dFloat > maxDim {
-		panic("countmin: required dimensions overflow uint32")
+		panic("countmin: required dimensions overflow")
 	}
 	w := int(wFloat)
 	d := int(dFloat)

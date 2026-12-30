@@ -91,7 +91,8 @@ func optimalParams(expectedItems int, falsePositiveRate float64) (int, int) {
 }
 
 // NewWithParams creates a Filter with exactly numBits bits and numHashes hash
-// probes per item. It panics if numBits <= 0 or numHashes <= 0.
+// probes per item. It panics if numBits <= 0, numBits overflows int word
+// alignment, or numHashes <= 0.
 func NewWithParams[T comparable](numBits, numHashes int) *Filter[T] {
 	if numBits <= 0 {
 		panic("bloom: numBits must be positive")

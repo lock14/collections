@@ -387,11 +387,7 @@ func (m *SliceMap[E, V]) Values() iter.Seq[V] {
 // EntriesWithPrefix returns an iterator over all key-value pairs whose keys
 // start with the given prefix.
 func (m *SliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
-	if m.size == 0 {
-		return func(func([]E, V) bool) {}
-	}
-	prefixSnap := make([]E, len(prefix))
-	copy(prefixSnap, prefix)
+	prefixSnap := slices.Clone(prefix)
 	return func(yield func([]E, V) bool) {
 		node, extra := m.findPrefix(prefixSnap)
 		if node == nil {
@@ -420,11 +416,7 @@ func (m *SliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 // ValuesWithPrefix returns an iterator over all values whose keys start with
 // the given prefix.
 func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
-	if m.size == 0 {
-		return func(func(V) bool) {}
-	}
-	prefixSnap := make([]E, len(prefix))
-	copy(prefixSnap, prefix)
+	prefixSnap := slices.Clone(prefix)
 	return func(yield func(V) bool) {
 		node, _ := m.findPrefix(prefixSnap)
 		if node == nil {
@@ -440,11 +432,7 @@ func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 // PrefixesOf returns an iterator over all key-value pairs in the map whose
 // keys are a prefix of the given query.
 func (m *SliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
-	if m.size == 0 {
-		return func(func([]E, V) bool) {}
-	}
-	querySnap := make([]E, len(query))
-	copy(querySnap, query)
+	querySnap := slices.Clone(query)
 	return func(yield func([]E, V) bool) {
 		node := m.root
 		if node == nil {
