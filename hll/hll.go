@@ -215,6 +215,9 @@ func (h *Sketch) Count() uint64 {
 	if est <= 2.5*mf && zeros > 0 {
 		est = mf * math.Log(mf/float64(zeros))
 	}
+	if est >= math.Ldexp(1, 64) {
+		return math.MaxUint64
+	}
 	return uint64(math.Round(est))
 }
 

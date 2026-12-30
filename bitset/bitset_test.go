@@ -279,6 +279,16 @@ func TestBitSet_Operations(t *testing.T) {
 				if a.Intersects(nil) {
 					t.Fatal("expected Intersects(nil) false")
 				}
+				var typedNil *BitSet
+				if !a.HasAll(typedNil) {
+					t.Fatal("expected HasAll(typedNil) true")
+				}
+				a.DeleteAll(typedNil)
+				emptyCopy := a.Clone()
+				emptyCopy.RetainAll(typedNil)
+				if emptyCopy.Len() != 0 {
+					t.Fatalf("RetainAll(typedNil) len = %d, want 0", emptyCopy.Len())
+				}
 				if !a.Intersects(b) || !b.Intersects(a) {
 					t.Fatal("expected Intersects true on 65")
 				}

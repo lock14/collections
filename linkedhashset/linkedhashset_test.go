@@ -149,3 +149,32 @@ func TestLinkedHashSet_Operations(t *testing.T) {
 		})
 	}
 }
+
+func TestLinkedHashSet_MidIterationClear(t *testing.T) {
+	t.Parallel()
+
+	s := New[string]()
+	s.Add("a")
+	s.Add("b")
+	s.Add("c")
+	seen := 0
+	for range s.All() {
+		seen++
+		s.Clear()
+	}
+	if seen != 3 || s.Len() != 0 {
+		t.Fatalf("All mid-iter Clear: seen=%d len=%d", seen, s.Len())
+	}
+
+	s.Add("a")
+	s.Add("b")
+	s.Add("c")
+	seen = 0
+	for range s.Backward() {
+		seen++
+		s.Clear()
+	}
+	if seen != 3 || s.Len() != 0 {
+		t.Fatalf("Backward mid-iter Clear: seen=%d len=%d", seen, s.Len())
+	}
+}

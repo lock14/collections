@@ -131,8 +131,8 @@ func NewSliceSet[E comparable]() *SliceSet[E] {
 	return newSliceSet[E]()
 }
 
-func setHasAll[K any](s Set[K], self any, other collections.Set[K]) bool {
-	if other == self {
+func setHasAll[K any](s Set[K], other collections.Set[K]) bool {
+	if other == s {
 		return true
 	}
 	for item := range other.All() {
@@ -143,11 +143,11 @@ func setHasAll[K any](s Set[K], self any, other collections.Set[K]) bool {
 	return true
 }
 
-func setDeleteAll[K any](s Set[K], self any, other collections.Set[K]) {
+func setDeleteAll[K any](s Set[K], other collections.Set[K]) {
 	if s.Len() == 0 {
 		return
 	}
-	if other == self {
+	if other == s {
 		s.Clear()
 		return
 	}

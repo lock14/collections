@@ -1,6 +1,7 @@
 package hll
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -105,6 +106,23 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 	}
 	if !decoded.Compatible(h) || decoded.Count() != h.Count() {
 		t.Fatal("roundtrip mismatch")
+	}
+
+	// Regression: all registers at maxRank (61 for p=4) must saturate at
+	// math.MaxUint64.
+	maxWire := make([]byte, wireHeaderSize+16)
+	copy(maxWire[0:4], wireMagic)
+	maxWire[4] = wireVersion
+	maxWire[5] = 4
+	for i := range 16 {
+		maxWire[wireHeaderSize+i] = 61
+	}
+	maxSketch, err := FromBytes(maxWire)
+	if err != nil {
+		t.Fatalf("FromBytes maxRank failed: %v", err)
+	}
+	if got := maxSketch.Count(); got != math.MaxUint64 {
+		t.Fatalf("maxRank Count() = %d, want MaxUint64", got)
 	}
 
 	cases := []struct {

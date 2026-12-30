@@ -139,6 +139,22 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 			},
 		},
 		{name: "bad_len", mutate: func(b []byte) []byte { return append(slices.Clone(b), 0) }},
+		{
+			name: "cell_exceeds_total",
+			mutate: func(b []byte) []byte {
+				c := slices.Clone(b)
+				binary.LittleEndian.PutUint64(c[wireHeaderSize:wireHeaderSize+8], 999)
+				return c
+			},
+		},
+		{
+			name: "row_sum_mismatch",
+			mutate: func(b []byte) []byte {
+				c := slices.Clone(b)
+				binary.LittleEndian.PutUint64(c[16:24], 10)
+				return c
+			},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc

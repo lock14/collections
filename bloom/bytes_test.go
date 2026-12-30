@@ -19,7 +19,9 @@ func TestBytesFilter_ConstructorsAndPanics(t *testing.T) {
 		{name: "NewBytes non-positive", fn: func() { _ = NewBytes(0, 0.01) }, wantPanic: true},
 		{name: "NewBytes bad rate", fn: func() { _ = NewBytes(10, 1.0) }, wantPanic: true},
 		{name: "NewBytesWithParams zero bits", fn: func() { _ = NewBytesWithParams(0, 3) }, wantPanic: true},
+		{name: "NewBytesWithParams overflow bits", fn: func() { _ = NewBytesWithParams(math.MaxInt, 3) }, wantPanic: true},
 		{name: "NewBytesWithParams zero hashes", fn: func() { _ = NewBytesWithParams(64, 0) }, wantPanic: true},
+		{name: "NewBytesWithParams overflow hashes", fn: func() { _ = NewBytesWithParams(64, math.MaxUint32+1) }, wantPanic: true},
 		{name: "zero Add panics", fn: func() { var f BytesFilter; f.Add([]byte("x")) }, wantPanic: true},
 		{name: "zero AddString panics", fn: func() { var f BytesFilter; f.AddString("x") }, wantPanic: true},
 		{

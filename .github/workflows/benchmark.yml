@@ -53,6 +53,13 @@ jobs:
 
           PKGS=()
           for dir in $(echo "$GO_FILES" | xargs -n1 dirname | sort -u); do
+            # Trigger workload benchmarks when internal/dethash changes.
+            if [ "$dir" = "internal/dethash" ]; then
+              if [ -d "internal/workload" ]; then
+                PKGS+=("./internal/workload")
+              fi
+              continue
+            fi
             # Skip directories without benchmark files (such as root or internal/proptest)
             if [ "$dir" = "." ] || [ ! -f "$dir/bench_test.go" ]; then
               continue

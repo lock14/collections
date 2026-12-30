@@ -430,6 +430,25 @@ func SequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 		before := CollectSeq(s.All())
 		s.AddAll(s.Backward())
 		SliceEqual(t, "AddAll(Backward) keeps order", CollectSeq(s.All()), before)
+
+		// Mid-iteration Clear must terminate cleanly on All and Backward.
+		for _, tc := range []struct {
+			label string
+			fn    func() iter.Seq[T]
+		}{
+			{"All", s.All},
+			{"Backward", s.Backward},
+		} {
+			s.Clear()
+			s.AddAll(slices.Values(xs))
+			seen := 0
+			for range tc.fn() {
+				seen++
+				s.Clear()
+			}
+			Equal(t, tc.label+" mid-iter Clear Len", s.Len(), 0)
+			True(t, tc.label+" mid-iter Clear terminates", seen >= 1 && seen <= len(xs))
+		}
 	})
 
 	Check(t, "SequencedSet/Stateful_encounter_order_model", func(t *rapid.T) {
@@ -684,6 +703,13 @@ func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
 		AssertSeqEarlyBreak(t, "From early break", s.From(a), fromA, limit)
 		AssertSeqEarlyBreak(t, "To early break", s.To(a), toA, limit)
 		AssertSeqEarlyBreak(t, "Between early break", s.Between(a, b), betweenAB, limit)
+
+		s.AddAll(s.From(a))
+		SliceEqual(t, "AddAll(From)", CollectSeq(s.All()), sorted)
+		s.AddAll(s.To(a))
+		SliceEqual(t, "AddAll(To)", CollectSeq(s.All()), sorted)
+		s.AddAll(s.Between(a, b))
+		SliceEqual(t, "AddAll(Between)", CollectSeq(s.All()), sorted)
 	})
 
 	Check(t, "SortedSet/Stateful_sorted_model", func(t *rapid.T) {

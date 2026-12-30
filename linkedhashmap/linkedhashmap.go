@@ -376,13 +376,14 @@ func (m *LinkedHashMap[K, V]) Len() int {
 // All returns an iterator over all key-value pairs in encounter order.
 func (m *LinkedHashMap[K, V]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.next; cur != m.list; {
+		for cur := end.next; cur != end; {
 			next := cur.next
 			if !yield(cur.key, cur.value) {
 				return
@@ -395,13 +396,14 @@ func (m *LinkedHashMap[K, V]) All() iter.Seq2[K, V] {
 // Keys returns an iterator over all keys in encounter order.
 func (m *LinkedHashMap[K, V]) Keys() iter.Seq[K] {
 	return func(yield func(K) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.next; cur != m.list; {
+		for cur := end.next; cur != end; {
 			next := cur.next
 			if !yield(cur.key) {
 				return
@@ -414,13 +416,14 @@ func (m *LinkedHashMap[K, V]) Keys() iter.Seq[K] {
 // Values returns an iterator over all values in encounter order.
 func (m *LinkedHashMap[K, V]) Values() iter.Seq[V] {
 	return func(yield func(V) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.next; cur != m.list; {
+		for cur := end.next; cur != end; {
 			next := cur.next
 			if !yield(cur.value) {
 				return
@@ -434,13 +437,14 @@ func (m *LinkedHashMap[K, V]) Values() iter.Seq[V] {
 // order.
 func (m *LinkedHashMap[K, V]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.prev; cur != m.list; {
+		for cur := end.prev; cur != end; {
 			prev := cur.prev
 			if !yield(cur.key, cur.value) {
 				return
@@ -453,13 +457,14 @@ func (m *LinkedHashMap[K, V]) Backward() iter.Seq2[K, V] {
 // BackwardKeys returns an iterator over keys in reverse encounter order.
 func (m *LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K] {
 	return func(yield func(K) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.prev; cur != m.list; {
+		for cur := end.prev; cur != end; {
 			prev := cur.prev
 			if !yield(cur.key) {
 				return
@@ -472,13 +477,14 @@ func (m *LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K] {
 // BackwardValues returns an iterator over values in reverse encounter order.
 func (m *LinkedHashMap[K, V]) BackwardValues() iter.Seq[V] {
 	return func(yield func(V) bool) {
-		if m.list == nil {
+		end := m.list
+		if end == nil {
 			return
 		}
 		if m.inBulk {
 			m.selfIter = true
 		}
-		for cur := m.list.prev; cur != m.list; {
+		for cur := end.prev; cur != end; {
 			prev := cur.prev
 			if !yield(cur.value) {
 				return

@@ -35,6 +35,7 @@ package multiset
 import (
 	"fmt"
 	"iter"
+	"math"
 	"strings"
 )
 
@@ -85,6 +86,9 @@ func New[T comparable](opts ...Option) *MultiSet[T] {
 
 // Add increments the count of elem by 1.
 func (s *MultiSet[T]) Add(elem T) {
+	if s.total == math.MaxInt {
+		panic("multiset: count overflow")
+	}
 	if s.counts == nil {
 		s.counts = make(map[T]int)
 	}
@@ -92,7 +96,8 @@ func (s *MultiSet[T]) Add(elem T) {
 	s.total++
 }
 
-// AddN increments the count of elem by n. It panics if n < 0.
+// AddN increments the count of elem by n. It panics if n < 0 or if the
+// resulting element or total count overflows int.
 func (s *MultiSet[T]) AddN(elem T, n int) {
 	if n < 0 {
 		panic("multiset: count cannot be negative")
@@ -100,27 +105,30 @@ func (s *MultiSet[T]) AddN(elem T, n int) {
 	if n == 0 {
 		return
 	}
+	old := s.counts[elem]
+	if n > math.MaxInt-s.total {
+		panic("multiset: count overflow")
+	}
 	if s.counts == nil {
 		s.counts = make(map[T]int)
 	}
-	s.counts[elem] += n
+	s.counts[elem] = old + n
 	s.total += n
 }
 
 // AddAll adds every element yielded by seq. It is safe to pass s.All() to
 // AddAll.
 func (s *MultiSet[T]) AddAll(seq iter.Seq[T]) {
-	prevBulk := s.inBulk
+	prevBulk, prevSelf := s.inBulk, s.selfIter
 	s.inBulk = true
 	s.selfIter = false
-	defer func() {
-		s.inBulk = prevBulk
-		s.selfIter = false
-	}()
+	defer s.restoreBulk(prevBulk, prevSelf)
 
 	var snapshot []T
+	buffered := false
 	for elem := range seq {
-		if s.selfIter {
+		if buffered || s.selfIter {
+			buffered = true
 			if snapshot == nil {
 				snapshot = make([]T, 0, s.total)
 			}
@@ -132,6 +140,11 @@ func (s *MultiSet[T]) AddAll(seq iter.Seq[T]) {
 	for _, elem := range snapshot {
 		s.Add(elem)
 	}
+}
+
+func (s *MultiSet[T]) restoreBulk(prevBulk, prevSelf bool) {
+	s.inBulk = prevBulk
+	s.selfIter = prevSelf
 }
 
 // Delete decrements the count of elem by 1, removing it if its count reaches
@@ -183,7 +196,7 @@ func (s *MultiSet[T]) DeleteAll(elem T) {
 }
 
 // SetCount sets the multiplicity of elem to n. If n == 0, elem is removed. It
-// panics if n < 0.
+// panics if n < 0 or if the resulting total count overflows int.
 func (s *MultiSet[T]) SetCount(elem T, n int) {
 	if n < 0 {
 		panic("multiset: count cannot be negative")
@@ -195,6 +208,9 @@ func (s *MultiSet[T]) SetCount(elem T, n int) {
 			s.total -= old
 		}
 		return
+	}
+	if n > old && n-old > math.MaxInt-s.total {
+		panic("multiset: count overflow")
 	}
 	if s.counts == nil {
 		s.counts = make(map[T]int)

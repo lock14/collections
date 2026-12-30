@@ -191,6 +191,35 @@ func TestShortestPath(t *testing.T) {
 				ShortestPathDirected(g, "a", "b", w)
 			},
 		},
+		{
+			name: "int8_overflow",
+			fn: func() {
+				g := NewDirected[string, int8]()
+				g.AddEdge("a", "b", 100)
+				g.AddEdge("b", "c", 50)
+				g.AddEdge("a", "c", 120)
+				ShortestPathDirected(g, "a", "c", func(x int8) int8 { return x })
+			},
+		},
+		{
+			name: "uint8_overflow",
+			fn: func() {
+				g := NewDirected[string, uint8]()
+				g.AddEdge("a", "b", 200)
+				g.AddEdge("b", "c", 100)
+				g.AddEdge("a", "c", 250)
+				ShortestPathDirected(g, "a", "c", func(x uint8) uint8 { return x })
+			},
+		},
+		{
+			name: "int_overflow",
+			fn: func() {
+				g := NewDirected[string, int]()
+				g.AddEdge("a", "b", math.MaxInt)
+				g.AddEdge("b", "c", 1)
+				ShortestPathDirected(g, "a", "c", func(x int) int { return x })
+			},
+		},
 	}
 	for _, tc := range panics {
 		tc := tc

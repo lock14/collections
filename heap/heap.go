@@ -124,16 +124,12 @@ func (h *Heap[T]) Push(t T) {
 // comparator and sequence is non-empty.
 func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
 	if len(h.elements) == 0 {
+		defer h.heapify()
 		for t := range sequence {
 			if h.comparator == nil {
 				panic("heap: comparator is nil; construct with New, NewMax, or NewFunc")
 			}
 			h.elements = append(h.elements, t)
-		}
-		if len(h.elements) > 1 {
-			for i := (len(h.elements) >> 1) - 1; i >= 0; i-- {
-				h.siftDown(i)
-			}
 		}
 		return
 	}
@@ -279,4 +275,12 @@ func (h *Heap[T]) siftDown(cur int) {
 		cur = child
 	}
 	elements[cur] = item
+}
+
+func (h *Heap[T]) heapify() {
+	if len(h.elements) > 1 {
+		for i := (len(h.elements) >> 1) - 1; i >= 0; i-- {
+			h.siftDown(i)
+		}
+	}
 }

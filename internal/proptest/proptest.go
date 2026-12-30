@@ -241,10 +241,16 @@ func AssertSeq2Contract[K, V comparable](t *rapid.T, label string, seq iter.Seq2
 		Equal(t, label+" repeatable len", len(k2), len(k1))
 		m1 := make(map[K]V, len(k1))
 		for i := range k1 {
+			if _, dup := m1[k1[i]]; dup {
+				t.Fatalf("%s: duplicate key %v in first iteration", label, k1[i])
+			}
 			m1[k1[i]] = v1[i]
 		}
 		m2 := make(map[K]V, len(k2))
 		for i := range k2 {
+			if _, dup := m2[k2[i]]; dup {
+				t.Fatalf("%s: duplicate key %v in second iteration", label, k2[i])
+			}
 			m2[k2[i]] = v2[i]
 		}
 		True(t, label+" repeatable map", maps.Equal(m1, m2))

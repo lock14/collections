@@ -65,6 +65,11 @@ func TestConstructors(t *testing.T) {
 			run:       func(_ *testing.T) { NewWithParams[int](0, 3) },
 		},
 		{
+			name:      "new_with_params_overflow_bits",
+			wantPanic: "bloom: bit count overflows int",
+			run:       func(_ *testing.T) { NewWithParams[int](math.MaxInt, 3) },
+		},
+		{
 			name:      "new_with_params_zero_hashes",
 			wantPanic: "bloom: numHashes must be positive",
 			run:       func(_ *testing.T) { NewWithParams[int](64, 0) },

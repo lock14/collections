@@ -96,6 +96,7 @@ func TestBitSet_Properties(t *testing.T) {
 		Equal: func(a, b *BitSet) bool {
 			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
 		},
+		Clone:         (*BitSet).Clone,
 		CheckInternal: assertBitSetInvariants,
 	}, func(a, b *BitSet) *BitSet {
 		out := a.Clone()

@@ -197,6 +197,9 @@ func TestTree_Properties(t *testing.T) {
 			proptest.Equal(t, "same start", all[i].Start, start)
 			proptest.True(t, "strictly increasing end", all[i-1].End < all[i].End)
 		}
+		proptest.AssertSeqContract(t, "All", tr.All(), true)
+		proptest.AssertSeqContract(t, "Overlapping", tr.Overlapping(start, start+10), true)
+		proptest.AssertSeqContract(t, "Containing", tr.Containing(start+5), true)
 	})
 }
 

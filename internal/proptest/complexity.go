@@ -151,13 +151,7 @@ func AssertZeroAllocs(t *testing.T, name string, fn func()) {
 // iterators.
 func AssertZeroAllocsIter(t *testing.T, name string, fn func()) {
 	t.Helper()
-	t.Run(name, func(t *testing.T) {
-		t.Helper()
-		allocs := testing.AllocsPerRun(20, fn)
-		if allocs != 0 {
-			t.Fatalf("%s: got %.2f allocs/op, want 0", name, allocs)
-		}
-	})
+	AssertZeroAllocs(t, name, fn)
 }
 
 // AssertMaxAllocs verifies that fn performs at most maxAllocs heap allocations
@@ -297,6 +291,9 @@ func verifyComplexitySamples(
 	samples []ScaleSample,
 ) {
 	t.Helper()
+	if len(samples) == 0 {
+		t.Fatalf("%s: no complexity samples provided", name)
+	}
 	fit := FitBigO(samples)
 	first := samples[0]
 	second := samples[min(1, len(samples)-1)]
@@ -357,6 +354,16 @@ func verifyComplexitySamples(
 		if fit.BestClass == BigON2 || normRatio > 5.0 {
 			t.Fatalf(
 				"%s exceeded O(N log N): fit=%s, normalized ratio=%.2fx [%s]",
+				name, fit.BestClass, normRatio, pts.String(),
+			)
+		}
+	case BigON2:
+		baseNorm := max(second.NsPerOp/basisValue(BigON2, float64(second.N)), 0.02)
+		lastNorm := last.NsPerOp / basisValue(BigON2, float64(last.N))
+		normRatio := lastNorm / baseNorm
+		if normRatio > 5.0 {
+			t.Fatalf(
+				"%s exceeded O(N^2): fit=%s, normalized ratio=%.2fx [%s]",
 				name, fit.BestClass, normRatio, pts.String(),
 			)
 		}
