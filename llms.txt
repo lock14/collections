@@ -94,6 +94,7 @@ Domain subpackages define specialized interfaces and types:
   `WithCapacity`, `DefaultCapacity`).
 - `bloom`: Generic probabilistic `Filter[T]` using `maphash.Comparable` (`New`, `NewWithParams`).
 - `comparator`: Type-safe comparison primitives (`Comparator[T]`, `NaturalOrder`, `Reverse`).
+- `disjointset`: Union-find `DisjointSet[T]` with union by size and path halving (`New`, `Option`, `WithCapacity`).
 - `graph`: Unlabeled `Undirected[V]` and `Directed[V]` graphs (`NewUndirected`, `NewDirected`, `Option`, `WithCapacity`).
 - `hashmap`: Generic wrapper `HashMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Wrap`, `Option`,
   `WithCapacity`).
@@ -107,6 +108,7 @@ Domain subpackages define specialized interfaces and types:
 - `linkedhashset`: Sequenced `LinkedHashSet[T]` implementing `collections.SequencedSet[T]` (`New`, `NewLRU`, `Option`,
   `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedlist`: Doubly linked `LinkedList[T]` implementing `collections.List[T]` and `collections.Deque[T]` (`New`).
+- `prioritymap`: Indexed binary heap `PriorityMap[K, P]` (`New`, `NewMax`, `NewFunc`, `Option`, `WithCapacity`).
 - `treemap`: B-tree `TreeMap[K, V]` implementing `collections.SortedMap[K, V]` (`New`, `NewFunc`, `Option`,
   `WithDegree`, `DefaultDegree`).
 - `treeset`: B-tree `TreeSet[T]` implementing `collections.SortedSet[T]` (`New`, `NewFunc`, `Option`, `WithDegree`,
