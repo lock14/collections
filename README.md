@@ -5,7 +5,7 @@
 [![CI](https://img.shields.io/github/actions/workflow/status/lock14/collections/ci.yml?branch=main&label=CI)](https://github.com/lock14/collections/actions/workflows/ci.yml)
 [![Benchmarks](https://img.shields.io/github/actions/workflow/status/lock14/collections/benchmark.yml?branch=main&label=Benchmarks)](https://github.com/lock14/collections/actions/workflows/benchmark.yml)
 [![Security](https://img.shields.io/github/actions/workflow/status/lock14/collections/security.yml?branch=main&label=Security)](https://github.com/lock14/collections/actions/workflows/security.yml)
-[![OpenSSF Scorecard](https://api.scorecard.dev/projects/github.com/lock14/collections/badge)](https://scorecard.dev/viewer/?uri=github.com/lock14/collections)
+[![OpenSSF Scorecard](https://img.shields.io/ossf-scorecard/github.com/lock14/collections?label=OpenSSF%20Scorecard)](https://scorecard.dev/viewer/?uri=github.com/lock14/collections)
 [![Coverage](https://img.shields.io/codecov/c/github/lock14/collections)](https://codecov.io/gh/lock14/collections)
 [![Go Reference](https://pkg.go.dev/badge/github.com/lock14/collections.svg)](https://pkg.go.dev/github.com/lock14/collections)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
