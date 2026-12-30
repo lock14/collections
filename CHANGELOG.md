@@ -3,6 +3,68 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-30
+
+### Added
+
+- **Five new data-structure packages**:
+  - `ahocorasick`: Single-pass multi-pattern `Matcher` (`New`, `NewBytes`) with zero-allocation `Contains`,
+    `ContainsString`, `Count`, `CountString`, `FindAll`, and `FindAllString`.
+  - `hashring`: Deterministic weighted consistent-hashing `Ring` (`New`, `WithReplicas`, `DefaultReplicas`) with
+    zero-allocation `Get`, `GetBytes`, `Has`, `Weight`, and `Len`, plus `Add`, `AddWeighted`, `Delete`, `Clear`,
+    `GetN`, `GetNBytes`, and `Nodes`.
+  - `rope`: AVL-balanced `Rope` augmented with byte length and newline counts for text editing (`New`, `Insert`,
+    `Delete`, `Replace`, `Slice`, `Line`, `Lines`, `Chunks`, `ByteAt`, `LineStart`, `OffsetToLineCol`,
+    `LineColToOffset`, `Clone`, and `Clear`).
+  - `hll`: Mergeable, serializable HyperLogLog `Sketch` (`New`, `WithPrecision`, `FromBytes`, `ToBytes`) with
+    zero-allocation `Add`, `AddString`, `AddHash`, and `Count`, plus `AddAll`, `Union`, `Compatible`, `Precision`,
+    `Clone`, and `Clear`.
+  - `countmin`: Mergeable, serializable Count-Min `Sketch` (`New`, `NewWithParams`, `FromBytes`, `ToBytes`) with
+    saturating `uint64` counters, zero-allocation `Add`, `AddString`, `Estimate`, and `EstimateString`, plus `Total`,
+    `Width`, `Depth`, `Union`, `Compatible`, `Clone`, and `Clear`.
+- **Serializable Bloom filters and graph algorithms**:
+  - `bloom`: Added deterministic, serializable `BytesFilter` (`NewBytes`, `NewBytesWithParams`, `FromBytes`, `ToBytes`,
+    `Add`, `AddString`, `Has`, `HasString`, `Union`, `Clone`, and `Clear`) backed by pure-Go MurmurHash3-x64-128
+    (`internal/dethash`).
+  - `graph` and `labeledgraph`: Added `TopologicalSort`, `FindCycle`, `StronglyConnectedComponents`,
+    `ConnectedComponents`, `Reachable`, `Ancestors`, unweighted `ShortestPath`, and weighted Dijkstra
+    `ShortestPathDirected` and `ShortestPathUndirected`.
+- **Collection API additions**:
+  - `linkedhashmap` and `linkedhashset`: Added zero-allocation `Peek` and in-place evicting `SetEvict` and `AddEvict`.
+  - `prioritymap`: Added `Values() iter.Seq[P]` and compile-time `collections.Map[K, P]` compliance.
+  - `bitset`: Added word-level `Union`, zero-allocation `Intersects`, and `Clone`.
+- **Fuzzing, algebraic laws, and supply chain verification**:
+  - Added algebraic-law property suites (`Monoid`, `CommutativeMonoid`, `JoinSemilattice`, `DistributiveLattice`, and
+    `MonoidHomomorphism`) in `internal/proptest` and nine native Go `Fuzz*` targets across binary decoders and core
+    data structures.
+  - Added CI and release gates verifying zero external runtime dependencies, zero `unsafe` imports, and
+    cross-architecture (`386` and `wasip1/wasm`) compilation, OpenSSF Scorecard automation, and immutable GitHub
+    Releases with an attested SPDX SBOM and SHA-256 checksums.
+
+### Changed
+
+- **Lazy zero default capacity**: Removed eager `DefaultCapacity = 10` allocations from `bimap`, `disjointset`,
+  `multiset`, and `prioritymap` so plain `New()` calls avoid upfront bucket allocations.
+- **Benchmarks and documentation**: Migrated all remaining benchmark suites to Go 1.24 `b.Loop()`, expanded algorithm
+  and workload benchmarks, added `ExampleWithDegree` and concrete `trie` prefix examples, and synchronized
+  `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `llms.txt`, and `skills/go-collections/SKILL.md` across all 24 public
+  packages.
+
+### Removed
+
+- **Built-in wrappers and List interface**: Removed `hashmap`, `arraylist`, `linkedlist`, and `collections.List[T]`
+  so the module focuses on high-value data structures and eight flat root interfaces.
+
+### Fixed
+
+- **Overflow, deserialization, and iteration hardening**:
+  - Added overflow and dimension bounds guards in `hashring`, `labeledgraph` (Dijkstra path weights), `bloom`, `hll`,
+    `countmin` (including `FromBytes` row-sum validation), and `multiset`.
+  - Fixed mid-iteration `Clear` termination in `linkedhashmap`, preserved nested self-iteration flags in `ringbuffer`,
+    `prioritymap`, `bimap`, and `multiset`, deferred empty-heap `AddAll` `heapify` for panic safety, made
+    `trie.SliceMap` prefix iterators lazy when created empty, coalesced small `rope` leaves and cloned split
+    substrings, and fixed a 32-bit constant overflow in `bloom` tests.
+
 ## [0.2.2] - 2026-12-29
 
 ### Added
@@ -106,6 +168,7 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.3.0]: https://github.com/lock14/collections/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/lock14/collections/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/lock14/collections/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/lock14/collections/compare/v0.1.0...v0.2.0

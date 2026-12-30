@@ -6,6 +6,7 @@ Security updates apply to the following versions of `collections`:
 
 | Version | Supported |
 | :--- | :--- |
+| `0.3.x` | Yes |
 | `0.2.x` | Yes |
 | `0.1.x` | Yes |
 | `main` branch | Yes |
