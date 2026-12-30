@@ -29,7 +29,7 @@ func ExampleMap_httpRouter() {
 }
 
 func ExampleMap() {
-	// Populate a MutableMap and pass it to a helper accepting read-only Map.
+	// Populate a StringMap and pass it to a helper accepting the Map interface.
 	routes := trie.NewMap[string]()
 	routes.Set("/api/v1/users", "users-service")
 	routes.Set("/api/v1/orders", "orders-service")
@@ -203,4 +203,82 @@ func ExampleMap_DeletePrefix() {
 
 	// Output:
 	// map[var/log:3]
+}
+
+func ExampleStringMap_HasPrefix() {
+	m := trie.NewMap[int]()
+	m.Set("alpha", 1)
+	m.Set("beta", 2)
+
+	fmt.Println(m.HasPrefix("al"), m.HasPrefix("ga"))
+	// Output:
+	// true false
+}
+
+func ExampleStringMap_EntriesWithPrefix() {
+	m := trie.NewMap[int]()
+	m.Set("app", 1)
+	m.Set("apple", 2)
+	m.Set("bat", 3)
+
+	for k, v := range m.EntriesWithPrefix("app") {
+		fmt.Printf("%s:%d\n", k, v)
+	}
+	// Output:
+	// app:1
+	// apple:2
+}
+
+func ExampleStringMap_ValuesWithPrefix() {
+	m := trie.NewMap[int]()
+	m.Set("app", 1)
+	m.Set("apple", 2)
+	m.Set("bat", 3)
+
+	for v := range m.ValuesWithPrefix("app") {
+		fmt.Println(v)
+	}
+	// Output:
+	// 1
+	// 2
+}
+
+func ExampleStringSet_DeletePrefix() {
+	s := trie.NewSet()
+	s.Add("tmp/a")
+	s.Add("tmp/b")
+	s.Add("var/log")
+
+	s.DeletePrefix("tmp/")
+	fmt.Println(s)
+	// Output:
+	// [var/log]
+}
+
+func ExampleSliceMap_KeysWithPrefix() {
+	m := trie.NewSliceMap[string, int]()
+	m.Set([]string{"svc", "api"}, 1)
+	m.Set([]string{"svc", "api", "v1"}, 2)
+	m.Set([]string{"db", "main"}, 3)
+
+	for k := range m.KeysWithPrefix([]string{"svc"}) {
+		fmt.Println(k)
+	}
+	// Unordered output:
+	// [svc api]
+	// [svc api v1]
+}
+
+func ExampleSliceSet_ElementsWithPrefix() {
+	s := trie.NewSliceSet[int]()
+	s.Add([]int{10, 0})
+	s.Add([]int{10, 1})
+	s.Add([]int{192, 168})
+
+	for elem := range s.ElementsWithPrefix([]int{10}) {
+		fmt.Println(elem)
+	}
+	// Unordered output:
+	// [10 0]
+	// [10 1]
 }

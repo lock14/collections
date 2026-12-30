@@ -60,8 +60,7 @@ func BenchmarkWorkload_Trie_HTTPRouter(b *testing.B) {
 	livePerKey := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(urlCount)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		idx := trace[i&(traceLen-1)]
 		u := urls[idx]
 		mod := i % 20
@@ -106,8 +105,7 @@ func BenchmarkWorkload_Trie_SliceRouter(b *testing.B) {
 	livePerKey := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(urlCount)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		s := parts[trace[i&(traceLen-1)]]
 		if i%20 < 19 {
 			benchSinkInt, benchSinkBool = m.Get(s)
@@ -146,8 +144,7 @@ func BenchmarkWorkload_LinkedHashMap_BoundedLRU(b *testing.B) {
 
 		var mu sync.Mutex
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for i := 0; b.Loop(); i++ {
 			k := keys[trace[i&(traceLen-1)]]
 			if withMutex {
 				mu.Lock()
@@ -193,8 +190,7 @@ func BenchmarkWorkload_LinkedHashMap_SpikySessionStore(b *testing.B) {
 	runtime.KeepAlive(probe)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		m := linkedhashmap.New[int, sessionPayload]()
 		for j := 0; j < burstSize; j++ {
 			var p sessionPayload
@@ -235,8 +231,7 @@ func BenchmarkWorkload_TreeMap_SlidingWindow(b *testing.B) {
 
 		nextKey := int64(elemCount)
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for i := 0; b.Loop(); i++ {
 			mod := i % 10
 			switch {
 			case mod < 6:
@@ -297,8 +292,7 @@ func BenchmarkWorkload_LabeledGraph_PowerLawDAG(b *testing.B) {
 		runtime.KeepAlive(probe)
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			g := labeledgraph.NewDirected[int, float64](
 				labeledgraph.WithCapacity(numNodes),
 			)
@@ -326,8 +320,7 @@ func BenchmarkWorkload_LabeledGraph_PowerLawDAG(b *testing.B) {
 		}
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for i := 0; b.Loop(); i++ {
 			mod := i % 10
 			switch {
 			case mod < 6:
@@ -370,8 +363,7 @@ func BenchmarkWorkload_WorkQueue_FIFO(b *testing.B) {
 		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(queueDepth)
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for b.Loop() {
 			for j := 0; j < batchSize; j++ {
 				q.PushBack(payload)
 			}
@@ -413,8 +405,7 @@ func BenchmarkWorkload_Heap_EventScheduler(b *testing.B) {
 	gcScan := measureGCScan(h, 3)
 
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		task, _ := h.Pop()
 		task.RunAt += int64(1000 + (i & 255))
 		h.Push(task)
@@ -446,8 +437,7 @@ func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
 		scratch := bitset.New(bitset.WithCapacity(domain))
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for i := 0; b.Loop(); i++ {
 			id := (i * 3) % domain
 			benchSinkBool = primary.Has(id)
 			if i&1023 == 0 {
@@ -477,8 +467,7 @@ func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
 		scratch := hashset.New[int](hashset.WithCapacity(elemCount))
 
 		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
+		for i := 0; b.Loop(); i++ {
 			id := (i * 3) % domain
 			benchSinkBool = primary.Has(id)
 			if i&1023 == 0 {

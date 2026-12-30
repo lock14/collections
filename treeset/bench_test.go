@@ -32,8 +32,7 @@ func BenchmarkTreeSet_Add(b *testing.B) {
 		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			keys := shuffledKeys(size)
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for b.Loop() {
 				s := treeset.New[int]()
 				for _, k := range keys {
 					s.Add(k)
@@ -50,8 +49,7 @@ func BenchmarkTreeSet_AddDelete(b *testing.B) {
 	for _, k := range keys {
 		s.Add(k)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		k := keys[i%benchSize]
 		s.Delete(k)
 		s.Add(k)
@@ -67,8 +65,7 @@ func BenchmarkTreeSet_Has(b *testing.B) {
 			for _, k := range keys {
 				s.Add(k)
 			}
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				sinkBool = s.Has(keys[i%size])
 			}
 		})
@@ -81,8 +78,7 @@ func BenchmarkTreeSet_Floor(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		s.Add(i * 2)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		sinkInt, sinkBool = s.Floor((i % benchSize) * 2)
 	}
 }
@@ -93,8 +89,7 @@ func BenchmarkTreeSet_First(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		s.Add(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sinkInt, sinkBool = s.First()
 	}
 }
@@ -105,8 +100,7 @@ func BenchmarkTreeSet_All(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		s.Add(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sum := 0
 		for v := range s.All() {
 			sum += v
@@ -122,8 +116,7 @@ func BenchmarkTreeSet_Between(b *testing.B) {
 	for i := 0; i < total; i++ {
 		s.Add(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sum := 0
 		for v := range s.Between(5000, 5020) {
 			sum += v

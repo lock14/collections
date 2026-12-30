@@ -24,11 +24,11 @@
 //   - Comma-OK empty semantics: Empty extractions and peeks (Pop, Peek,
 //     PopFront, PopBack, PeekFront, PeekBack, First, Last, PopFirst, and
 //     PopLast) return (zero, false) instead of panicking.
-//   - Zero-value safety: Concrete types without a required comparator are
-//     usable at their zero value. Comparator-backed and initialized-only types
-//     (treemap, treeset, heap, bloom, prioritymap, ringbuffer, and
-//     intervaltree) treat zero-value reads as empty and panic clearly on
-//     mutation.
+//   - Zero-value safety: Concrete types without a required comparator or
+//     initialization parameters are usable at their zero value.
+//     Comparator-backed and initialized-only types (treemap, treeset, heap,
+//     bloom, prioritymap, ringbuffer, intervaltree, hll, and countmin) treat
+//     zero-value reads as empty and panic clearly on mutation.
 //   - Formatting: Concrete types implement fmt.Stringer matching Go slice or
 //     map syntax.
 //

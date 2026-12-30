@@ -18,7 +18,7 @@
 //
 // Construct a multiset with [New] and optional non-generic [Option] values
 // such as [WithCapacity]. The zero value is fully usable without
-// usable without initialization.
+// initialization.
 //
 // [MultiSet.AddN], [MultiSet.DeleteN], and [MultiSet.SetCount] panic if n is
 // negative. [MultiSet.Delete], [MultiSet.DeleteN], and [MultiSet.DeleteAll]

@@ -36,8 +36,7 @@ func buildBenchUndirected(n int) *graph.Undirected[int] {
 func BenchmarkDirected_AddDeleteVertex(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		v := benchSize + (i & 1023)
 		g.AddVertex(v)
 		g.DeleteVertex(v)
@@ -47,8 +46,7 @@ func BenchmarkDirected_AddDeleteVertex(b *testing.B) {
 func BenchmarkDirected_AddDeleteEdge(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		v := (u + 503) % benchSize
 		g.AddEdge(u, v)
@@ -59,9 +57,8 @@ func BenchmarkDirected_AddDeleteEdge(b *testing.B) {
 func BenchmarkDirected_HasEdge(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var ok bool
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
@@ -71,9 +68,8 @@ func BenchmarkDirected_HasEdge(b *testing.B) {
 func BenchmarkDirected_Successors(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		for v := range g.Successors(i % benchSize) {
 			sum += v
 		}
@@ -84,9 +80,8 @@ func BenchmarkDirected_Successors(b *testing.B) {
 func BenchmarkDirected_Edges(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for u, v := range g.Edges() {
 			sum += u + v
 		}
@@ -97,9 +92,8 @@ func BenchmarkDirected_Edges(b *testing.B) {
 func BenchmarkUndirected_HasEdge(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var ok bool
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
@@ -109,9 +103,8 @@ func BenchmarkUndirected_HasEdge(b *testing.B) {
 func BenchmarkUndirected_Neighbors(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		for v := range g.Neighbors(i % benchSize) {
 			sum += v
 		}
@@ -122,9 +115,8 @@ func BenchmarkUndirected_Neighbors(b *testing.B) {
 func BenchmarkUndirected_Edges(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for u, v := range g.Edges() {
 			sum += u + v
 		}
@@ -206,5 +198,21 @@ func BenchmarkDirected_ShortestPath(b *testing.B) {
 		path, ok := g.ShortestPath(0, benchSize-1)
 		sinkInt = len(path)
 		sinkBool = ok
+	}
+}
+
+func BenchmarkDirected_StronglyConnectedComponents(b *testing.B) {
+	g := buildBenchDirected(benchSize)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = len(g.StronglyConnectedComponents())
+	}
+}
+
+func BenchmarkUndirected_ConnectedComponents(b *testing.B) {
+	g := buildBenchUndirected(benchSize)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = len(g.ConnectedComponents())
 	}
 }

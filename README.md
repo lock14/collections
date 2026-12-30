@@ -87,7 +87,7 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
 | [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map implementing `collections.Map[K, V]` (`New`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
-| [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte`/`string` filter (`New`, `NewBytes`, `FromBytes`) |
+| [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte` and `string` filter (`New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams`, `FromBytes`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
 | [`countmin`](https://pkg.go.dev/github.com/lock14/collections/countmin) | Probabilistic sketch | `Sketch` | Mergeable serializable Count-Min Sketch for frequency estimation (`New`, `NewWithParams`, `FromBytes`) |
 | [`disjointset`](https://pkg.go.dev/github.com/lock14/collections/disjointset) | Partition | `DisjointSet[T]` | Union-find structure with union by size and path halving (`New`) |
@@ -106,7 +106,7 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | AVL-balanced text rope with byte-offset and line and column indexing (`New`) |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map implementing `collections.SortedMap[K, V]` (`New` and `NewFunc`) |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set implementing `collections.SortedSet[T]` (`New` and `NewFunc`) |
-| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
 
 ## Runtime behavior and concurrency
 
@@ -114,13 +114,14 @@ Collections align with Go's built-in slice and map semantics for allocation effi
 handling, and concurrency:
 
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
-- **Zero-value safety**: Non-comparator types are immediately usable at their zero value. Comparator-backed types
-  (`treemap`, `treeset`, and `heap`) treat zero-value reads as empty and panic clearly on mutation.
+- **Zero-value safety**: Non-comparator types without required parameters are immediately usable at their zero value.
+  Comparator-backed and initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`,
+  `intervaltree`, `hll`, and `countmin`) treat zero-value reads as empty and panic clearly on mutation.
 - **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`,
   `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of panicking.
   Targeted removals (`Delete`, `DeleteVertex`, and `DeleteEdge`) act as silent no-ops when absent.
 - **Idiomatic panics**: Out-of-bounds indexing (`Get` and `Set`), invalid constructor options, and mutating a zero-value
-  comparator-backed collection panic with a clear error message.
+  comparator-backed or initialized-only collection panic with a clear error message.
 - **External synchronization**: Collections are not thread-safe by design, matching Go's built-in slices and maps.
   Protect concurrent access across goroutines with an external lock such as `sync.Mutex`.
 

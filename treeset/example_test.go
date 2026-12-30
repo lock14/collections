@@ -78,6 +78,15 @@ func ExampleNew() {
 	// [apple banana]
 }
 
+func ExampleWithDegree() {
+	set := treeset.New[int](treeset.WithDegree(16))
+	set.Add(2)
+	set.Add(1)
+	fmt.Println(set.String())
+	// Output:
+	// [1 2]
+}
+
 func ExampleNewFunc() {
 	set := treeset.NewFunc[int](
 		comparator.Reverse(comparator.NaturalOrder[int]()),

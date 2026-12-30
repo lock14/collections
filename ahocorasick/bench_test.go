@@ -42,3 +42,43 @@ func BenchmarkMatcher_Count(b *testing.B) {
 		sinkInt = m.Count(data)
 	}
 }
+
+func BenchmarkMatcher_New(b *testing.B) {
+	patterns := []string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"}
+	b.ReportAllocs()
+	for b.Loop() {
+		m := ahocorasick.New(patterns)
+		sinkInt = m.PatternCount()
+	}
+}
+
+func BenchmarkMatcher_Contains(b *testing.B) {
+	m := ahocorasick.New([]string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"})
+	data := []byte(strings.Repeat("INFO request completed successfully status=200 latency=12ms\n", 100))
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = m.Contains(data)
+	}
+}
+
+func BenchmarkMatcher_FindAll(b *testing.B) {
+	m := ahocorasick.New([]string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"})
+	data := []byte(strings.Repeat("INFO ok\nERROR connection refused\nTIMEOUT upstream\n", 64))
+	b.ReportAllocs()
+	for b.Loop() {
+		total := 0
+		for match := range m.FindAll(data) {
+			total += match.Pattern
+		}
+		sinkInt = total
+	}
+}
+
+func BenchmarkMatcher_CountString(b *testing.B) {
+	m := ahocorasick.New([]string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"})
+	text := strings.Repeat("INFO ok\nERROR retry\nTIMEOUT upstream\n", 64)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt = m.CountString(text)
+	}
+}

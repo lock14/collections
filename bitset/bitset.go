@@ -16,7 +16,7 @@
 //   - ClearBit, Delete: O(1), or O(w) when clearing the highest set bit
 //   - GetBit, Has, Last, BitLen, Capacity: O(1)
 //   - Len: O(1) when cached; O(w) on the first call after Flip, FlipRange,
-//     DeleteAll, or RetainAll
+//     DeleteAll, RetainAll, or Union
 //   - First, PopFirst, PopLast, Lower, Floor, Ceiling, Higher: O(w) worst case
 //   - FlipRange, Clear, ToBytes: O(w)
 //   - SetBits, All, Backward, From, To, Between, String: O(w + n)

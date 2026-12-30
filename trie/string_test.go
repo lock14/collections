@@ -495,22 +495,22 @@ func TestStringSet_Operations(t *testing.T) {
 	}
 }
 
-func TestStringTrie_ReadOnlyViews(t *testing.T) {
+func TestStringTrie_InterfaceCompliance(t *testing.T) {
 	t.Parallel()
 	m := NewMap[int]()
 	m.Set("a", 1)
 	m.Set("ad", 3)
 
-	var roMap Map[string, int] = m
-	if got := roMap.String(); got != "map[a:1 ad:3]" {
-		t.Fatalf("roMap.String() = %q, want %q", got, "map[a:1 ad:3]")
+	var ifaceMap Map[string, int] = m
+	if got := ifaceMap.String(); got != "map[a:1 ad:3]" {
+		t.Fatalf("ifaceMap.String() = %q, want %q", got, "map[a:1 ad:3]")
 	}
 
 	s := NewSet()
 	s.AddAll(slices.Values([]string{"go", "rust"}))
-	var roSet Set[string] = s
-	if got := roSet.String(); got != "[go rust]" {
-		t.Fatalf("roSet.String() = %q, want %q", got, "[go rust]")
+	var ifaceSet Set[string] = s
+	if got := ifaceSet.String(); got != "[go rust]" {
+		t.Fatalf("ifaceSet.String() = %q, want %q", got, "[go rust]")
 	}
 }
 

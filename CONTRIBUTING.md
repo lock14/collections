@@ -26,7 +26,8 @@ Every package follows consistent Go-idiomatic invariants:
   and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`SetAll`, never inside `iter`
   closures) or bounds snapshots so loops retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
-  Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
+  Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization
+  (immutable `ahocorasick.Matcher` and stateless `comparator` helpers are safe for concurrent read-only use).
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
   (`0 B/op` and `0 allocs/op` in benchmarks).
 - **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
@@ -45,9 +46,10 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | Stringer for collections | `Set`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` |
+| Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `interval[...]` / `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
-| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`) read empty and panic on mutation |
+| Zero-value safety | All concrete structs | Non-comparator types without required parameters usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `hll`, `countmin`) read empty and panic on mutation |
 | Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
@@ -68,10 +70,10 @@ Single-collection packages (such as `hashset`, `arraydeque`, `bimap`, and `trees
 5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` comments
    (`package <pkg>_test`).
 
-Multi-file packages (`treemap` with `btree.go`, `trie` with `string.go` and `slice.go`, and `graph` and `labeledgraph`
-with `undirected.go` and `directed.go`) keep entry points, options, and shared types in `<pkg>.go`, use symmetric
-variant test filenames, and share a single `prop_test.go`. Keep `pgregory.net/rapid` and `internal/proptest` strictly
-inside `*_test.go` files so all public packages retain zero runtime dependencies.
+Multi-file packages (`bloom` with `bytes.go`, `treemap` with `btree.go`, `trie` with `string.go` and `slice.go`, and
+`graph` and `labeledgraph` with `undirected.go`, `directed.go`, and `algo.go`) keep entry points, options, and shared
+types in `<pkg>.go`, use symmetric variant test filenames, and share a single `prop_test.go`. Keep `pgregory.net/rapid`
+and `internal/proptest` strictly inside `*_test.go` files so all public packages retain zero runtime dependencies.
 
 Follow a fixed top-to-bottom section order inside each primary `<pkg>.go` file:
 
@@ -86,15 +88,15 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 
 | Receiver | Types |
 | :--- | :--- |
-| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]` |
-| `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
-| `d`, `r` | `*ArrayDeque[T]`, `*DisjointSet[T]`, `*RingBuffer[T]` |
-| `h`, `p` | `*Heap[T]`, `*PriorityMap[K, P]` |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]`, `countmin.Sketch` |
+| `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]`, `ahocorasick.Matcher` |
+| `d` | `*ArrayDeque[T]`, `*DisjointSet[T]` |
+| `r` | `*RingBuffer[T]`, `hashring.Ring`, `rope.Rope` |
+| `h` | `*Heap[T]`, `hll.Sketch` |
+| `p` | `*PriorityMap[K, P]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
-| `f`, `tr` | `*Filter[T]`, `*BytesFilter`, `*Tree[K, V]` |
-| `m` | `*Matcher` (`ahocorasick`) |
-| `r` | `*Ring` (`hashring`), `*Rope` (`rope`) |
-| `h`, `s` | `*Sketch` (`hll` uses `h`; `countmin` uses `s`) |
+| `f` | `*Filter[T]`, `*BytesFilter` |
+| `tr` | `*Tree[K, V]` |
 
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (`max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names such as `maxElements`, `capacity`, `cmpFunc`, or `limit`.
@@ -156,8 +158,8 @@ go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 Follow these rules when adding or modifying benchmarks:
 
 - Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) using `Benchmark<Type>_<Method>`.
-- Call `b.ReportAllocs()`, isolate setup with `b.ResetTimer()`, and batch `b.StopTimer()` and `b.StartTimer()` outside
-  fast inner loops.
+- Call `b.ReportAllocs()`, use `for b.Loop()` (or `for i := 0; b.Loop(); i++`) instead of legacy `b.N` loops, and batch
+  `b.StopTimer()` and `b.StartTimer()` outside fast inner loops when setup cannot run before the loop.
 - Verify that read-path benchmarks report `0 B/op` and `0 allocs/op`, and compare local throughput against `main` with
   `benchstat` and `benchdiff`:
 
@@ -192,7 +194,7 @@ Write consumer examples in `example_test.go` (`package <pkg>_test`) following th
   down to minimal stubs.
 - Use standard constructors and direct `for ... range` iteration over `iter.Seq` or `iter.Seq2`.
 - End deterministic examples with `// Output:` and unordered collections (`hashset`, `bimap`, `graph`, `labeledgraph`,
-  and `trie` slice variants) with `// Unordered output:`.
+  `multiset`, `prioritymap`, `disjointset`, and `trie` slice variants) with `// Unordered output:`.
 - Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 
 ## Verification checklist and reference

@@ -12,8 +12,7 @@ func BenchmarkComparator_NaturalOrder(b *testing.B) {
 	b.ReportAllocs()
 	cmpFunc := comparator.NaturalOrder[int]()
 	var r int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		r = cmpFunc(i, i+1)
 	}
 	sinkInt = r
@@ -23,8 +22,7 @@ func BenchmarkComparator_Reverse(b *testing.B) {
 	b.ReportAllocs()
 	cmpFunc := comparator.Reverse(comparator.NaturalOrder[int]())
 	var r int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		r = cmpFunc(i, i+1)
 	}
 	sinkInt = r

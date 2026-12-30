@@ -31,10 +31,11 @@
 //
 // Zero-value reads (Has, BitLen, HashCount, SetBits, EstimatedCount,
 // EstimatedFalsePositiveRate, Compatible, Clone, Clear, String) behave safely
-// as an empty filter. Calling Add or non-empty AddAll on a zero-value [Filter]
-// panics. [New] and [NewWithParams] panic on non-positive counts, rates
-// outside (0, 1), or bit-count overflow. [Filter.Union] panics if the two
-// filters are incompatible.
+// as an empty filter. Two zero-value filters report Compatible == true because
+// their bit and hash counts match. Calling Add or non-empty AddAll on a
+// zero-value [Filter] panics. [New] and [NewWithParams] panic on non-positive
+// counts, rates outside (0, 1), or bit-count overflow. [Filter.Union] panics
+// if the two filters are incompatible.
 //
 // # Concurrency
 //
