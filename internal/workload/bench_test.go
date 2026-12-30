@@ -15,9 +15,11 @@ import (
 	"github.com/lock14/collections/hashmap"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
+	"github.com/lock14/collections/intervaltree"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/linkedlist"
+	"github.com/lock14/collections/multiset"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
 	"github.com/lock14/collections/treemap"
@@ -709,6 +711,53 @@ func BenchmarkWorkload_BiMap_StringInterning(b *testing.B) {
 			benchSinkString, benchSinkBool = m.Get(idx)
 		} else {
 			benchSinkInt, benchSinkBool = m.GetKey(names[idx])
+		}
+	}
+}
+
+func BenchmarkWorkload_MultiSet_TokenHistogram(b *testing.B) {
+	const (
+		vocab    = 4096
+		traceLen = 65536
+	)
+	trace := buildZipfTrace(vocab, traceLen, 97)
+	s := multiset.New[int](multiset.WithCapacity(vocab))
+	for i := range vocab {
+		s.Add(i)
+	}
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		tok := trace[i&(traceLen-1)]
+		s.Add(tok)
+		if i&1 == 0 {
+			s.Delete(tok)
+		} else {
+			benchSinkInt = s.Count(tok)
+		}
+	}
+}
+
+func BenchmarkWorkload_IntervalTree_ScheduleOverlaps(b *testing.B) {
+	const (
+		count    = 10000
+		traceLen = 65536
+	)
+	tr := intervaltree.New[int, int]()
+	for i := range count {
+		tr.Set(i*15, i*15+10, i)
+	}
+	trace := buildZipfTrace(count, traceLen, 103)
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		s := trace[i&(traceLen-1)] * 15
+		if i&1 == 0 {
+			benchSinkBool = tr.HasOverlap(s+10, s+15)
+		} else {
+			for e := range tr.Overlapping(s, s+20) {
+				benchSinkInt = e.Value
+			}
 		}
 	}
 }

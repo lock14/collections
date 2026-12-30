@@ -1,0 +1,206 @@
+package multiset
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestMultiSet_ConstructorsAndOptions(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name      string
+		fn        func()
+		wantPanic bool
+	}{
+		{name: "New default", fn: func() { _ = New[string]() }},
+		{name: "New with capacity", fn: func() { _ = New[string](WithCapacity(32)) }},
+		{name: "New with zero capacity", fn: func() { _ = New[string](WithCapacity(0)) }},
+		{name: "New nil option panics", fn: func() { _ = New[string](nil) }, wantPanic: true},
+		{name: "New negative capacity panics", fn: func() { _ = New[string](WithCapacity(-1)) }, wantPanic: true},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				if tc.wantPanic && r == nil {
+					t.Fatalf("expected panic, got nil")
+				}
+				if !tc.wantPanic && r != nil {
+					t.Fatalf("unexpected panic: %v", r)
+				}
+			}()
+			tc.fn()
+		})
+	}
+}
+
+func TestMultiSet_ZeroValue(t *testing.T) {
+	t.Parallel()
+
+	var s MultiSet[string]
+	if s.Len() != 0 || s.UniqueLen() != 0 {
+		t.Fatalf("Len=%d UniqueLen=%d, want 0, 0", s.Len(), s.UniqueLen())
+	}
+	if s.Count("a") != 0 || s.Has("a") {
+		t.Fatalf("expected Count=0 Has=false on zero value")
+	}
+	s.Delete("a")
+	s.DeleteN("a", 2)
+	s.DeleteAll("a")
+	s.SetCount("a", 0)
+	s.AddN("a", 0)
+	s.Clear()
+	if s.String() != "[]" {
+		t.Fatalf("String() = %q, want []", s.String())
+	}
+	for range s.All() {
+		t.Fatalf("All yielded on zero value")
+	}
+	for range s.Counts() {
+		t.Fatalf("Counts yielded on zero value")
+	}
+
+	// Zero value usable for writes.
+	s.Add("a")
+	s.AddN("b", 2)
+	s.SetCount("c", 3)
+	if s.Len() != 6 || s.UniqueLen() != 3 {
+		t.Fatalf("Len=%d UniqueLen=%d, want 6, 3", s.Len(), s.UniqueLen())
+	}
+	var sz MultiSet[string]
+	sz.AddN("x", 2)
+	if sz.Count("x") != 2 {
+		t.Fatalf("zero-value AddN failed: got %d", sz.Count("x"))
+	}
+	var sc MultiSet[string]
+	sc.SetCount("y", 4)
+	if sc.Count("y") != 4 {
+		t.Fatalf("zero-value SetCount failed: got %d", sc.Count("y"))
+	}
+}
+
+func TestMultiSet_OperationsAndPanics(t *testing.T) {
+	t.Parallel()
+
+	s := New[string]()
+	s.Add("a")
+	s.AddN("a", 2)
+	s.Add("b")
+	s.Add("c")
+	s.Add("c")
+	if s.Count("a") != 3 || s.Count("b") != 1 || s.Count("c") != 2 || s.Len() != 6 || s.UniqueLen() != 3 {
+		t.Fatalf("unexpected counts: a=%d b=%d c=%d len=%d u=%d",
+			s.Count("a"), s.Count("b"), s.Count("c"), s.Len(), s.UniqueLen())
+	}
+
+	// Delete decrements or removes.
+	s.Delete("missing")
+	s.Delete("b")
+	if s.Has("b") || s.UniqueLen() != 2 {
+		t.Fatalf("Delete(b) did not remove entry")
+	}
+	s.Delete("a")
+	if s.Count("a") != 2 {
+		t.Fatalf("Count(a) = %d, want 2", s.Count("a"))
+	}
+
+	// DeleteN partial, exact/over, zero, absent.
+	s.DeleteN("a", 0)
+	s.DeleteN("missing", 3)
+	s.DeleteN("a", 1)
+	if s.Count("a") != 1 {
+		t.Fatalf("Count(a) after DeleteN(1) = %d, want 1", s.Count("a"))
+	}
+	s.DeleteN("a", 5)
+	if s.Has("a") {
+		t.Fatalf("DeleteN(5) should remove a")
+	}
+
+	// SetCount update and remove.
+	s.SetCount("c", 5)
+	if s.Count("c") != 5 || s.Len() != 5 {
+		t.Fatalf("SetCount(c, 5): count=%d len=%d", s.Count("c"), s.Len())
+	}
+	s.SetCount("c", 0)
+	if s.Has("c") || s.Len() != 0 {
+		t.Fatalf("SetCount(c, 0) did not clear c")
+	}
+	s.DeleteAll("missing")
+	s.AddN("z", 3)
+	s.DeleteAll("z")
+	if s.Len() != 0 || s.UniqueLen() != 0 {
+		t.Fatalf("DeleteAll(z) did not clear z")
+	}
+
+	// AddAll external and self-iteration.
+	s.AddAll(slices.Values([]string{"x", "x", "y"}))
+	s.AddAll(s.All())
+	if s.Count("x") != 4 || s.Count("y") != 2 || s.Len() != 6 {
+		t.Fatalf("after self AddAll: x=%d y=%d len=%d", s.Count("x"), s.Count("y"), s.Len())
+	}
+
+	// Counts self-iter inside AddAll.
+	s.AddAll(func(yield func(string) bool) {
+		for k := range s.Counts() {
+			if !yield(k) {
+				return
+			}
+		}
+	})
+	if s.Count("x") != 5 || s.Count("y") != 3 {
+		t.Fatalf("after Counts self-iter: x=%d y=%d", s.Count("x"), s.Count("y"))
+	}
+
+	// Early breaks.
+	n := 0
+	for range s.All() {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Fatalf("All early break = %d, want 1", n)
+	}
+	n = 0
+	for range s.Counts() {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Fatalf("Counts early break = %d, want 1", n)
+	}
+
+	str := s.String()
+	if len(str) < 2 || str[0] != '[' || str[len(str)-1] != ']' {
+		t.Fatalf("String() = %q, want [...]", str)
+	}
+
+	s.Clear()
+	if s.Len() != 0 || s.UniqueLen() != 0 || s.String() != "[]" {
+		t.Fatalf("unexpected state after Clear: len=%d u=%d str=%q", s.Len(), s.UniqueLen(), s.String())
+	}
+
+	// Negative count panics.
+	cases := []struct {
+		name string
+		fn   func()
+	}{
+		{name: "AddN negative", fn: func() { s.AddN("a", -1) }},
+		{name: "DeleteN negative", fn: func() { s.DeleteN("a", -1) }},
+		{name: "SetCount negative", fn: func() { s.SetCount("a", -1) }},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for negative count")
+				}
+			}()
+			tc.fn()
+		})
+	}
+}

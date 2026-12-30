@@ -39,7 +39,7 @@ String formatting (`fmt.Stringer`), zero-value, and panic contracts must match i
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` with edges and isolated vertices |
 | Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error when out of bounds (`0..size` for `Insert`, `0..size-1` otherwise) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
-| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`) read empty and panic on mutation |
+| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`) read empty and panic on mutation |
 | Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
@@ -71,13 +71,13 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 
 | Receiver | Types |
 | :--- | :--- |
-| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*StringSet`, `*SliceSet[E]` |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]` |
 | `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
 | `d`, `r` | `*ArrayDeque[T]`, `*DisjointSet[T]`, `*RingBuffer[T]` |
 | `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h`, `p` | `*Heap[T]`, `*PriorityMap[K, P]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
-| `f` | `*Filter[T]` |
+| `f`, `tr` | `*Filter[T]`, `*Tree[K, V]` |
 
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (such as `max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names like `maxElements`, `capacity`, `cmpFunc`, or `limit`.

@@ -36,6 +36,8 @@ go doc github.com/lock14/collections/<pkg>
 | Priority queue or binary heap | `heap` | `New`, `NewMax`, `NewFunc` |
 | Indexed priority queue (update or delete by key) | `prioritymap` | `New`, `NewMax`, `NewFunc` |
 | Union-find or connected components | `disjointset` | `New` |
+| Element frequency counts or bag | `multiset` | `New` |
+| Overlapping interval or point-in-range queries | `intervaltree` | `New`, `NewFunc` |
 | Sorted map with range or proximity queries | `treemap` | `New`, `NewFunc` |
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
 | Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
@@ -62,8 +64,9 @@ go doc github.com/lock14/collections/<pkg>
   `PeekBack`, `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of
   panicking. `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
 - **Zero-value safety**: Non-comparator types work immediately at their zero value. Types requiring constructor
-  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`, `prioritymap.PriorityMap`, and
-  `ringbuffer.RingBuffer`) treat zero-value reads as empty and panic on mutation unless constructed first.
+  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`, `prioritymap.PriorityMap`,
+  `ringbuffer.RingBuffer`, and `intervaltree.Tree`) treat zero-value reads as empty and panic on mutation unless
+  constructed first.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**: `graph` and `labeledgraph` encode directedness in separate `Undirected` and `Directed` concrete
