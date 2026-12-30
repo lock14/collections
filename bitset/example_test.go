@@ -8,40 +8,77 @@ import (
 )
 
 func Example_sieveOfEratosthenes() {
-	const limit = 20
-	primes := bitset.New(bitset.WithCapacity(limit + 1))
-	for i := 2; i <= limit; i++ {
-		primes.SetBit(i)
+	// Find all prime numbers less than 30 using the Sieve of Eratosthenes.
+	n := 30
+	sieve := bitset.New(bitset.WithCapacity(n))
+
+	// Mark 0 and 1 as non-prime.
+	sieve.SetBit(0)
+	sieve.SetBit(1)
+
+	// Mark even numbers > 2.
+	for i := 4; i < n; i += 2 {
+		sieve.SetBit(i)
 	}
-	for i := 2; i*i <= limit; i++ {
-		if primes.GetBit(i) {
-			for j := i * i; j <= limit; j += i {
-				primes.ClearBit(j)
+
+	// Sieve odd composite numbers.
+	for i := 3; i*i < n; i += 2 {
+		if !sieve.GetBit(i) {
+			for j := i * i; j < n; j += i {
+				sieve.SetBit(j)
 			}
 		}
 	}
-	fmt.Println(primes)
+
+	// Flip bits in range [0, n) so set bits represent prime numbers.
+	sieve.FlipRange(0, n)
+
+	// Iterate and print all discovered primes.
+	for p := range sieve.SetBits() {
+		fmt.Printf("%d ", p)
+	}
+	fmt.Println()
+
 	// Output:
-	// [2 3 5 7 11 13 17 19]
+	// 2 3 5 7 11 13 17 19 23 29
 }
 
 func ExampleBitSet_setOperations() {
-	a := bitset.New()
-	a.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	// BitSet provides a compact set of non-negative integers with fast
+	// word-level range operations.
 	b := bitset.New()
-	b.AddAll(slices.Values([]int{3, 4, 5, 6}))
 
-	diff := bitset.New()
-	diff.AddAll(a.All())
-	diff.DeleteAll(b)
+	// Set bits.
+	b.SetBit(1)
+	b.SetBit(2)
+	b.SetBit(3)
 
-	inter := bitset.New()
-	inter.AddAll(a.All())
-	inter.RetainAll(b)
+	fmt.Println("Has 2:", b.GetBit(2))
+	fmt.Println("Has 5:", b.GetBit(5))
 
-	fmt.Println("diff:", diff, "inter:", inter)
+	// Flip a range of bits (inclusive start, exclusive end).
+	// This flips bits 2, 3, and 4 (2 and 3 become false, 4 becomes true).
+	b.FlipRange(2, 5)
+
+	fmt.Println("After flip:")
+	fmt.Println("Has 2:", b.GetBit(2))
+	fmt.Println("Has 4:", b.GetBit(4))
+
+	// Print all set bits.
+	fmt.Println("Set bits:")
+	for bit := range b.All() {
+		fmt.Println("-", bit)
+	}
+
 	// Output:
-	// diff: [1 2] inter: [3 4]
+	// Has 2: true
+	// Has 5: false
+	// After flip:
+	// Has 2: false
+	// Has 4: true
+	// Set bits:
+	// - 1
+	// - 4
 }
 
 func ExampleNew() {

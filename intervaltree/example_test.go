@@ -8,6 +8,32 @@ import (
 	"github.com/lock14/collections/intervaltree"
 )
 
+func ExampleTree_meetingScheduler() {
+	// Store meetings as half-open [start, end) hour intervals so back-to-back
+	// bookings like [9, 10) and [10, 11) do not conflict.
+	cal := intervaltree.New[int, string]()
+	cal.Set(9, 10, "standup")
+	cal.Set(10, 12, "design-review")
+	cal.Set(13, 14, "lunch")
+
+	fmt.Println("conflict [12,13):", cal.HasOverlap(12, 13))
+	fmt.Println("conflict [11,13):", cal.HasOverlap(11, 13))
+
+	// List all meetings active at 11:00.
+	for e := range cal.Containing(11) {
+		fmt.Printf("at 11: %s [%d,%d)\n", e.Value, e.Start, e.End)
+	}
+
+	// Cancel the overlapping meeting and re-check.
+	cal.Delete(10, 12)
+	fmt.Println("conflict [11,13) after cancel:", cal.HasOverlap(11, 13))
+	// Output:
+	// conflict [12,13): false
+	// conflict [11,13): true
+	// at 11: design-review [10,12)
+	// conflict [11,13) after cancel: false
+}
+
 func Example() {
 	tr := intervaltree.New[int, string]()
 	tr.Set(9, 11, "standup")

@@ -7,6 +7,29 @@ import (
 	"github.com/lock14/collections/disjointset"
 )
 
+func ExampleDisjointSet_connectedComponents() {
+	// Track connected service clusters and detect redundant (cycle-forming)
+	// edges using Union's boolean return value.
+	d := disjointset.New[string]()
+	edges := [][2]string{
+		{"api", "auth"},
+		{"auth", "db"},
+		{"api", "db"}, // Redundant edge closes a cycle.
+		{"worker", "queue"},
+	}
+	for _, e := range edges {
+		merged := d.Union(e[0], e[1])
+		if !merged {
+			fmt.Printf("cycle edge: %s-%s\n", e[0], e[1])
+		}
+	}
+	size, _ := d.SetSize("api")
+	fmt.Println("components:", d.SetCount(), "api cluster size:", size)
+	// Output:
+	// cycle edge: api-db
+	// components: 2 api cluster size: 3
+}
+
 func Example() {
 	d := disjointset.New[string]()
 	d.Union("svc-a", "svc-b")

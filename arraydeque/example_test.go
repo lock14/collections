@@ -8,6 +8,8 @@ import (
 )
 
 func ExampleArrayDeque_queue() {
+	// ArrayDeque operates as an O(1) FIFO queue when pushing at the back and
+	// popping from the front.
 	d := arraydeque.New[string]()
 	d.PushBack("first")
 	d.PushBack("second")
@@ -24,6 +26,8 @@ func ExampleArrayDeque_queue() {
 }
 
 func ExampleArrayDeque_stack() {
+	// ArrayDeque operates as an O(1) LIFO stack when pushing and popping at
+	// the back.
 	d := arraydeque.New[string]()
 	d.PushBack("first")
 	d.PushBack("second")

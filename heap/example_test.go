@@ -8,6 +8,35 @@ import (
 	"github.com/lock14/collections/heap"
 )
 
+func ExampleHeap_priorityQueue() {
+	// A custom Priority Queue using a struct and a custom comparator.
+	type Task struct {
+		Name     string
+		Priority int // Higher is more important.
+	}
+
+	// Order higher priorities first (max-heap by Priority).
+	pq := heap.NewFunc[Task](func(a, b Task) int {
+		return cmp.Compare(b.Priority, a.Priority)
+	})
+
+	pq.Push(Task{Name: "Fix typo", Priority: 1})
+	pq.Push(Task{Name: "Database outage", Priority: 100})
+	pq.Push(Task{Name: "Update dependencies", Priority: 5})
+
+	fmt.Println("Tasks processed by priority:")
+	for pq.Len() > 0 {
+		task, _ := pq.Pop()
+		fmt.Printf("- %s (Priority: %d)\n", task.Name, task.Priority)
+	}
+
+	// Output:
+	// Tasks processed by priority:
+	// - Database outage (Priority: 100)
+	// - Update dependencies (Priority: 5)
+	// - Fix typo (Priority: 1)
+}
+
 func ExampleNew() {
 	h := heap.New[int]()
 	h.Push(30)

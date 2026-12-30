@@ -6,6 +6,24 @@ import (
 	"github.com/lock14/collections/labeledgraph"
 )
 
+func ExampleDirected_relationships() {
+	// Create a directed graph with string vertices and string edge labels
+	// (relationships).
+	g := labeledgraph.NewDirected[string, string]()
+
+	g.AddEdge("Alice", "Bob", "Knows")
+	g.AddEdge("Bob", "Charlie", "Likes")
+	g.AddEdge("Alice", "Charlie", "Dislikes")
+
+	for to, rel := range g.Successors("Alice") {
+		fmt.Printf("Alice %s %s\n", rel, to)
+	}
+
+	// Unordered output:
+	// Alice Knows Bob
+	// Alice Dislikes Charlie
+}
+
 func ExampleNewUndirected() {
 	g := labeledgraph.NewUndirected[string, int]()
 	g.AddEdge("A", "B", 5)
