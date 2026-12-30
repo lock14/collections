@@ -207,3 +207,40 @@ func TestBiMap_SimultaneousDisplacement(t *testing.T) {
 		t.Fatalf("GetKey(2) = (%q, %v), want (k1, true)", k, ok)
 	}
 }
+
+func TestBiMap_NestedSetAllSelfIteration(t *testing.T) {
+	t.Parallel()
+
+	m := New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	nested := false
+	m.SetAll(func(yield func(string, int) bool) {
+		for k, v := range m.All() {
+			if !nested {
+				nested = true
+				m.SetAll(func(inner func(string, int) bool) {
+					_ = inner("c", 3)
+				})
+			}
+			if !yield(k, v+10) {
+				return
+			}
+		}
+	})
+	if m.inBulk || m.selfIter {
+		t.Fatalf("flags leaked: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+	}
+	if m.Len() != 3 {
+		t.Fatalf("Len() = %d, want 3", m.Len())
+	}
+	if v, ok := m.Get("a"); !ok || v != 11 {
+		t.Fatalf("Get(a) = (%d, %v), want (11, true)", v, ok)
+	}
+	if v, ok := m.Get("b"); !ok || v != 12 {
+		t.Fatalf("Get(b) = (%d, %v), want (12, true)", v, ok)
+	}
+	if v, ok := m.Get("c"); !ok || (v != 3 && v != 13) {
+		t.Fatalf("Get(c) = (%d, %v), want (3 or 13, true)", v, ok)
+	}
+}

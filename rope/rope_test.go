@@ -128,9 +128,18 @@ func TestRope_EditLinesAndBounds(t *testing.T) {
 	if el.leaf != "hello" || er.leaf != "world" {
 		t.Fatalf("exact split failed")
 	}
-	// Ensure joinRaw handles nil on either side.
+	// JoinRaw handles nil on either side.
 	if joinRaw(nil, el) != el || joinRaw(er, nil) != er {
 		t.Fatal("joinRaw nil failed")
+	}
+	// Regression: many single-byte inserts into a tall rope must coalesce.
+	bigText := New(strings.Repeat("line of text\n", 320))
+	for i := range 500 {
+		bigText.Insert(bigText.Len()/2+i%5, "x")
+	}
+	chunks := len(slices.Collect(bigText.Chunks()))
+	if chunks > bigText.Len()/32 {
+		t.Fatalf("excessive leaf fragmentation: %d chunks for %d bytes", chunks, bigText.Len())
 	}
 	// Small leaf coalescing and multi-level AVL rotations.
 	small := New("a")

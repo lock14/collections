@@ -7,18 +7,22 @@ import (
 	"testing"
 
 	"github.com/lock14/collections/arraydeque"
+	"github.com/lock14/collections/bimap"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/countmin"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/hll"
+	"github.com/lock14/collections/intervaltree"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
+	"github.com/lock14/collections/multiset"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
 	"github.com/lock14/collections/rope"
 	"github.com/lock14/collections/treemap"
+	"github.com/lock14/collections/treeset"
 	"github.com/lock14/collections/trie"
 )
 
@@ -73,7 +77,8 @@ func TestLinkedHashMap_BoundedLRU_SteadyState(t *testing.T) {
 	for i := range keys {
 		keys[i] = fmt.Sprintf("session:%06d", i)
 	}
-	// Prebuild strictly unseen keys so every AllocsPerRun call triggers eviction.
+	// Prebuild strictly unseen keys so every AllocsPerRun call triggers
+	// eviction.
 	evictKeys := make([]string, evictRuns*2)
 	for i := range evictKeys {
 		evictKeys[i] = fmt.Sprintf("evict:%06d", i)
@@ -206,6 +211,155 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				return peak, retained
 			},
 		},
+		{
+			name: "treemap",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				m := treemap.New[int, *sessionPayload]()
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					m.Set(i, v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					m.Delete(i)
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(m)
+				return peak, retained
+			},
+		},
+		{
+			name: "treeset",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				ptrs := make([]*sessionPayload, peakCount)
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{UserID: fmt.Sprintf("u%06d", i)}
+					v.Data[0] = byte(i)
+					ptrs[i] = v
+				}
+				s := treeset.NewFunc[*sessionPayload](func(a, b *sessionPayload) int {
+					return strings.Compare(a.UserID, b.UserID)
+				})
+				for i := 0; i < peakCount; i++ {
+					s.Add(ptrs[i])
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					s.Delete(ptrs[i])
+					ptrs[i] = nil
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(s)
+				runtime.KeepAlive(ptrs)
+				return peak, retained
+			},
+		},
+		{
+			name: "intervaltree",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				tr := intervaltree.New[int, *sessionPayload]()
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					tr.Set(i*2, i*2+1, v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					tr.Delete(i*2, i*2+1)
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(tr)
+				return peak, retained
+			},
+		},
+		{
+			name: "trie",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				m := trie.NewMap[*sessionPayload]()
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					m.Set(fmt.Sprintf("k/%06d", i), v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					m.Delete(fmt.Sprintf("k/%06d", i))
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(m)
+				return peak, retained
+			},
+		},
+		{
+			name: "hashset",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				s := hashset.New[*sessionPayload]()
+				ptrs := make([]*sessionPayload, peakCount)
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					ptrs[i] = v
+					s.Add(v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					s.Delete(ptrs[i])
+					ptrs[i] = nil
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(s)
+				runtime.KeepAlive(ptrs)
+				return peak, retained
+			},
+		},
+		{
+			name: "bimap",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				m := bimap.New[int, *sessionPayload]()
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					m.Set(i, v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					m.Delete(i)
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(m)
+				return peak, retained
+			},
+		},
+		{
+			name: "multiset",
+			run: func() (uint64, uint64) {
+				base := forceGC()
+				s := multiset.New[*sessionPayload]()
+				ptrs := make([]*sessionPayload, peakCount)
+				for i := 0; i < peakCount; i++ {
+					v := &sessionPayload{}
+					v.Data[0] = byte(i)
+					ptrs[i] = v
+					s.Add(v)
+				}
+				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				for i := 0; i < peakCount-keepCount; i++ {
+					s.Delete(ptrs[i])
+					ptrs[i] = nil
+				}
+				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+				runtime.KeepAlive(s)
+				runtime.KeepAlive(ptrs)
+				return peak, retained
+			},
+		},
 	}
 
 	for _, tc := range cases {
@@ -221,7 +375,7 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				float64(retained)/(1024*1024),
 				pct,
 			)
-			if peak > 0 && retained > peak/2 {
+			if peak > 0 && retained > peak/3 {
 				t.Errorf("%s retained %.2f MiB (%.1f%%) of peak %.2f MiB after draining 99%% of pointers",
 					tc.name, float64(retained)/(1024*1024), pct, float64(peak)/(1024*1024))
 			}
@@ -526,6 +680,27 @@ func TestRope_LargeDeleteReclamation(t *testing.T) {
 	)
 	if pct >= 15.0 {
 		t.Errorf("Rope retained %.1f%% of peak heap after deleting most text", pct)
+	}
+}
+
+func TestRope_LargeDeleteFromSingleBigString(t *testing.T) {
+	baseStr := strings.Repeat("0123456789abcdef\n", 65536) // ~1.1 MiB
+	base := forceGC()
+	r := rope.New(baseStr)
+	baseStr = ""
+	_ = baseStr
+	peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	r.Delete(0, r.Len()-128)
+	retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	runtime.KeepAlive(r)
+	pct := float64(retained) / float64(peak) * 100
+	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
+		float64(peak)/(1024*1024),
+		float64(retained)/(1024*1024),
+		pct,
+	)
+	if pct >= 15.0 {
+		t.Errorf("Rope retained %.1f%% of peak heap from single large string after delete", pct)
 	}
 }
 

@@ -295,3 +295,40 @@ func TestPriorityMap_PointerGCZeroing(t *testing.T) {
 		}
 	}
 }
+
+func TestPriorityMap_NestedSetAllSelfIteration(t *testing.T) {
+	t.Parallel()
+
+	p := New[string, int]()
+	p.Set("a", 1)
+	p.Set("b", 2)
+	nested := false
+	p.SetAll(func(yield func(string, int) bool) {
+		for k, v := range p.All() {
+			if !nested {
+				nested = true
+				p.SetAll(func(inner func(string, int) bool) {
+					_ = inner("c", 3)
+				})
+			}
+			if !yield(k, v+10) {
+				return
+			}
+		}
+	})
+	if p.inBulk || p.selfIter {
+		t.Fatalf("flags leaked: inBulk=%v selfIter=%v", p.inBulk, p.selfIter)
+	}
+	if p.Len() != 3 {
+		t.Fatalf("Len() = %d, want 3", p.Len())
+	}
+	if v, ok := p.Get("a"); !ok || v != 11 {
+		t.Fatalf("Get(a) = (%d, %v), want (11, true)", v, ok)
+	}
+	if v, ok := p.Get("b"); !ok || v != 12 {
+		t.Fatalf("Get(b) = (%d, %v), want (12, true)", v, ok)
+	}
+	if v, ok := p.Get("c"); !ok || v != 3 {
+		t.Fatalf("Get(c) = (%d, %v), want (3, true)", v, ok)
+	}
+}

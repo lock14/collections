@@ -38,11 +38,12 @@ func TestAlgebraSuites(t *testing.T) {
 		Equal:    func(a, b int) bool { return a == b },
 	})
 
-	// Bitmask distributive lattice.
+	// Bitmask distributive lattice with Clone purity check.
 	DistributiveLattice(t, "Uint64Bitmask", AlgebraSpec[uint64]{
 		Gen:      rapid.Uint64Range(0, 0xFFFF),
 		Identity: func() uint64 { return 0 },
 		Combine:  func(a, b uint64) uint64 { return a | b },
 		Equal:    func(a, b uint64) bool { return a == b },
+		Clone:    func(v uint64) uint64 { return v },
 	}, func(a, b uint64) uint64 { return a & b })
 }

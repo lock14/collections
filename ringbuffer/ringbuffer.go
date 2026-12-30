@@ -91,17 +91,16 @@ func (r *RingBuffer[T]) Push(value T) (T, bool) {
 // r.All() or r.Backward() to PushAll. It panics if the buffer has zero
 // capacity and seq is non-empty.
 func (r *RingBuffer[T]) PushAll(seq iter.Seq[T]) {
-	prevBulk := r.inBulk
+	prevBulk, prevSelf := r.inBulk, r.selfIter
 	r.inBulk = true
 	r.selfIter = false
-	defer func() {
-		r.inBulk = prevBulk
-		r.selfIter = false
-	}()
+	defer r.restoreBulk(prevBulk, prevSelf)
 
 	var snapshot []T
+	buffered := false
 	for v := range seq {
-		if r.selfIter {
+		if buffered || r.selfIter {
+			buffered = true
 			if snapshot == nil {
 				snapshot = make([]T, 0, r.size)
 			}
@@ -113,6 +112,11 @@ func (r *RingBuffer[T]) PushAll(seq iter.Seq[T]) {
 	for _, v := range snapshot {
 		r.Push(v)
 	}
+}
+
+func (r *RingBuffer[T]) restoreBulk(prevBulk, prevSelf bool) {
+	r.inBulk = prevBulk
+	r.selfIter = prevSelf
 }
 
 // PopFront removes and returns the oldest element, or (zero, false) if empty.
@@ -228,10 +232,10 @@ func (r *RingBuffer[T]) Clear() {
 // All returns an iterator over elements from oldest to newest. It stops
 // immediately when yield returns false.
 func (r *RingBuffer[T]) All() iter.Seq[T] {
-	head := r.head
-	size := r.size
-	capacity := len(r.data)
 	return func(yield func(T) bool) {
+		head := r.head
+		size := r.size
+		capacity := len(r.data)
 		if r.inBulk {
 			r.selfIter = true
 		}
@@ -250,10 +254,10 @@ func (r *RingBuffer[T]) All() iter.Seq[T] {
 // Backward returns an iterator over elements from newest to oldest. It stops
 // immediately when yield returns false.
 func (r *RingBuffer[T]) Backward() iter.Seq[T] {
-	head := r.head
-	size := r.size
-	capacity := len(r.data)
 	return func(yield func(T) bool) {
+		head := r.head
+		size := r.size
+		capacity := len(r.data)
 		if r.inBulk {
 			r.selfIter = true
 		}

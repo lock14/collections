@@ -387,6 +387,9 @@ func (m *SliceMap[E, V]) Values() iter.Seq[V] {
 // EntriesWithPrefix returns an iterator over all key-value pairs whose keys
 // start with the given prefix.
 func (m *SliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
+	if m.size == 0 {
+		return func(func([]E, V) bool) {}
+	}
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func([]E, V) bool) {
@@ -417,6 +420,9 @@ func (m *SliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 // ValuesWithPrefix returns an iterator over all values whose keys start with
 // the given prefix.
 func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
+	if m.size == 0 {
+		return func(func(V) bool) {}
+	}
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func(V) bool) {
@@ -434,6 +440,9 @@ func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 // PrefixesOf returns an iterator over all key-value pairs in the map whose
 // keys are a prefix of the given query.
 func (m *SliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
+	if m.size == 0 {
+		return func(func([]E, V) bool) {}
+	}
 	querySnap := make([]E, len(query))
 	copy(querySnap, query)
 	return func(yield func([]E, V) bool) {
@@ -521,7 +530,7 @@ func (s *SliceSet[E]) Delete(item []E) {
 
 // DeleteAll removes all elements of other from this set.
 func (s *SliceSet[E]) DeleteAll(other collections.Set[[]E]) {
-	setDeleteAll(s, s, other)
+	setDeleteAll(s, other)
 }
 
 // RetainAll retains only elements in this set that are also in other.
@@ -530,6 +539,22 @@ func (s *SliceSet[E]) RetainAll(other collections.Set[[]E]) {
 		return
 	}
 	if otherSet, ok := other.(*SliceSet[E]); ok && otherSet == s {
+		return
+	}
+	if other.Len() == 0 {
+		s.Clear()
+		return
+	}
+	if s.Len() <= other.Len() {
+		var drop [][]E
+		for t := range s.All() {
+			if !other.Has(t) {
+				drop = append(drop, t)
+			}
+		}
+		for _, t := range drop {
+			s.Delete(t)
+		}
 		return
 	}
 	newMap := newSliceMap[E, struct{}]()
@@ -558,7 +583,7 @@ func (s *SliceSet[E]) Has(item []E) bool {
 
 // HasAll reports whether this set contains all elements of other.
 func (s *SliceSet[E]) HasAll(other collections.Set[[]E]) bool {
-	return setHasAll(s, s, other)
+	return setHasAll(s, other)
 }
 
 // Len returns the number of elements in the set.

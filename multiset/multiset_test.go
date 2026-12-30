@@ -1,6 +1,7 @@
 package multiset
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -183,7 +184,7 @@ func TestMultiSet_OperationsAndPanics(t *testing.T) {
 		t.Fatalf("unexpected state after Clear: len=%d u=%d str=%q", s.Len(), s.UniqueLen(), s.String())
 	}
 
-	// Negative count panics.
+	// Negative count and overflow panics.
 	cases := []struct {
 		name string
 		fn   func()
@@ -191,6 +192,22 @@ func TestMultiSet_OperationsAndPanics(t *testing.T) {
 		{name: "AddN negative", fn: func() { s.AddN("a", -1) }},
 		{name: "DeleteN negative", fn: func() { s.DeleteN("a", -1) }},
 		{name: "SetCount negative", fn: func() { s.SetCount("a", -1) }},
+		{
+			name: "AddN overflow",
+			fn: func() {
+				ms := New[string]()
+				ms.AddN("a", math.MaxInt)
+				ms.AddN("a", 1)
+			},
+		},
+		{
+			name: "SetCount overflow",
+			fn: func() {
+				ms := New[string]()
+				ms.AddN("a", math.MaxInt)
+				ms.SetCount("b", 1)
+			},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -225,5 +242,47 @@ func TestMultiSet_SetCountTransitions(t *testing.T) {
 	s.SetCount("a", 0) // remove
 	if s.Has("a") || s.Len() != 0 || s.UniqueLen() != 0 {
 		t.Fatalf("zero SetCount failed: len=%d unique=%d", s.Len(), s.UniqueLen())
+	}
+}
+
+func TestMultiSet_AddOverflowAndNestedAddAll(t *testing.T) {
+	t.Parallel()
+
+	s := New[string]()
+	s.AddN("a", math.MaxInt)
+	func() {
+		defer func() {
+			if rec := recover(); rec == nil {
+				t.Fatal("expected panic on Add overflow")
+			}
+		}()
+		s.Add("a")
+	}()
+	if s.Count("a") != math.MaxInt || s.Len() != math.MaxInt {
+		t.Fatalf("state corrupted after overflow: count=%d len=%d", s.Count("a"), s.Len())
+	}
+
+	ms := New[string]()
+	ms.Add("x")
+	ms.Add("y")
+	nested := false
+	ms.AddAll(func(yield func(string) bool) {
+		for e := range ms.All() {
+			if !nested {
+				nested = true
+				ms.AddAll(func(inner func(string) bool) {
+					_ = inner("z")
+				})
+			}
+			if !yield(e) {
+				return
+			}
+		}
+	})
+	if ms.inBulk || ms.selfIter {
+		t.Fatalf("flags leaked: inBulk=%v selfIter=%v", ms.inBulk, ms.selfIter)
+	}
+	if ms.Count("x") != 2 || ms.Count("y") != 2 || (ms.Count("z") != 1 && ms.Count("z") != 2) {
+		t.Fatalf("unexpected counts after nested AddAll: %s", ms.String())
 	}
 }

@@ -300,8 +300,17 @@ func buildFromString(text string) *node {
 	if len(text) <= maxLeafBytes {
 		return newLeaf(text)
 	}
+	return buildSplit(text)
+}
+
+func buildSplit(text string) *node {
+	if len(text) <= maxLeafBytes {
+		// Clone sub-slices of large input strings so deletions release the
+		// original backing buffer for garbage collection.
+		return newLeaf(strings.Clone(text))
+	}
 	mid := len(text) / 2
-	return joinRaw(buildFromString(text[:mid]), buildFromString(text[mid:]))
+	return joinRaw(buildSplit(text[:mid]), buildSplit(text[mid:]))
 }
 
 func nodeLen(n *node) int {
@@ -403,16 +412,13 @@ func join(left, right *node) *node {
 	if left.leaf != "" && right.leaf != "" && len(left.leaf)+len(right.leaf) <= maxLeafBytes {
 		return newLeaf(left.leaf + right.leaf)
 	}
-	if left.height <= 2 && right.height <= 2 {
-		leftTail, rightHead := rightmostLeaf(left), leftmostLeaf(right)
-		if leftTail != nil && rightHead != nil &&
-			len(leftTail.leaf) < minLeafBytes &&
-			len(leftTail.leaf)+len(rightHead.leaf) <= maxLeafBytes {
-			trimmedL, _ := split(left, left.byteLen-len(leftTail.leaf))
-			_, trimmedR := split(right, len(rightHead.leaf))
-			merged := newLeaf(leftTail.leaf + rightHead.leaf)
-			return joinRaw(joinRaw(trimmedL, merged), trimmedR)
-		}
+	leftTail, rightHead := rightmostLeaf(left), leftmostLeaf(right)
+	if (len(leftTail.leaf) < minLeafBytes || len(rightHead.leaf) < minLeafBytes) &&
+		len(leftTail.leaf)+len(rightHead.leaf) <= maxLeafBytes {
+		trimmedL, _ := split(left, left.byteLen-len(leftTail.leaf))
+		_, trimmedR := split(right, len(rightHead.leaf))
+		merged := newLeaf(leftTail.leaf + rightHead.leaf)
+		return joinRaw(joinRaw(trimmedL, merged), trimmedR)
 	}
 	return joinRaw(left, right)
 }

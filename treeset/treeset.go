@@ -192,6 +192,10 @@ func (s *TreeSet[T]) RetainAll(other collections.Set[T]) {
 	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
 		return
 	}
+	if other.Len() == 0 {
+		s.Clear()
+		return
+	}
 	if s.Len() <= other.Len() {
 		var drop []T
 		for item := range s.All() {

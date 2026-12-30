@@ -291,6 +291,53 @@ func SequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K, V]) {
 		beforeKeys := CollectSeq(m.Keys())
 		m.SetAll(m.Backward())
 		SliceEqual(t, "SetAll(Backward) keeps insertion order", CollectSeq(m.Keys()), beforeKeys)
+
+		// Mid-iteration Clear must terminate cleanly on all 6 iterators.
+		assertSeq2MidClear := func(label string, seqFn func() iter.Seq2[K, V]) {
+			m.Clear()
+			for _, k := range ks {
+				m.Set(k, v1)
+			}
+			seen := 0
+			for range seqFn() {
+				seen++
+				m.Clear()
+			}
+			Equal(t, label+" mid-iter Clear Len", m.Len(), 0)
+			True(t, label+" mid-iter Clear terminates", seen >= 1 && seen <= len(ks))
+		}
+		assertSeqMidClear := func(label string, seqFn func() iter.Seq[K]) {
+			m.Clear()
+			for _, k := range ks {
+				m.Set(k, v1)
+			}
+			seen := 0
+			for range seqFn() {
+				seen++
+				m.Clear()
+			}
+			Equal(t, label+" mid-iter Clear Len", m.Len(), 0)
+			True(t, label+" mid-iter Clear terminates", seen >= 1 && seen <= len(ks))
+		}
+		assertSeqValMidClear := func(label string, seqFn func() iter.Seq[V]) {
+			m.Clear()
+			for _, k := range ks {
+				m.Set(k, v1)
+			}
+			seen := 0
+			for range seqFn() {
+				seen++
+				m.Clear()
+			}
+			Equal(t, label+" mid-iter Clear Len", m.Len(), 0)
+			True(t, label+" mid-iter Clear terminates", seen >= 1 && seen <= len(ks))
+		}
+		assertSeq2MidClear("All", m.All)
+		assertSeqMidClear("Keys", m.Keys)
+		assertSeqValMidClear("Values", m.Values)
+		assertSeq2MidClear("Backward", m.Backward)
+		assertSeqMidClear("BackwardKeys", m.BackwardKeys)
+		assertSeqValMidClear("BackwardValues", m.BackwardValues)
 	})
 
 	Check(t, "SequencedMap/Stateful_encounter_order_model", func(t *rapid.T) {
@@ -593,6 +640,13 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 		AssertSeq2EarlyBreak(t, "From early break", m.From(a), wantFromK, wantFromV, limit)
 		AssertSeq2EarlyBreak(t, "To early break", m.To(a), wantToK, wantToV, limit)
 		AssertSeq2EarlyBreak(t, "Between early break", m.Between(a, b), wantBetK, wantBetV, limit)
+
+		m.SetAll(m.From(a))
+		assertOrderedMap(t, m, sorted)
+		m.SetAll(m.To(a))
+		assertOrderedMap(t, m, sorted)
+		m.SetAll(m.Between(a, b))
+		assertOrderedMap(t, m, sorted)
 	})
 
 	Check(t, "SortedMap/Stateful_sorted_model", func(t *rapid.T) {

@@ -342,6 +342,9 @@ func dijkstra[V comparable, L any, W Weight](start, goal V, neighbors func(V, fu
 				panic("labeledgraph: negative or NaN edge weight")
 			}
 			nd := d + ew
+			if nd < d {
+				panic("labeledgraph: path weight overflow")
+			}
 			if old, seen := dist[w]; !seen || nd < old {
 				dist[w] = nd
 				prev[w] = u

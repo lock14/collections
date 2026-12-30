@@ -560,6 +560,13 @@ func TestSliceTrie_ZeroValue(t *testing.T) {
 		t.Fatalf("String() = %q, want map[]", got)
 	}
 	m.Clear()
+	var m2 SliceMap[byte, int]
+	m2.Set([]byte("ab"), 1)
+	prefixesAfterReset := m2.PrefixesOf([]byte("abc"))
+	m2 = SliceMap[byte, int]{}
+	for range prefixesAfterReset {
+		t.Fatalf("expected empty PrefixesOf after reset")
+	}
 	m.Set([]byte("a"), 1)
 	if v, ok := m.Get([]byte("a")); !ok || v != 1 {
 		t.Fatalf("Get(a) after Set = (%d, %v), want (1, true)", v, ok)

@@ -59,6 +59,7 @@ func TestSketch_Properties(t *testing.T) {
 		Identity: func() *Sketch { return NewWithParams(64, 3) },
 		Combine:  cmUnion,
 		Equal:    cmEq,
+		Clone:    (*Sketch).Clone,
 	})
 	proptest.MonoidHomomorphism(
 		t,

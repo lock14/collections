@@ -229,6 +229,9 @@ func (s *BitSet) Delete(t int) {
 // DeleteAll removes every element in other from this set.
 func (s *BitSet) DeleteAll(other collections.Set[int]) {
 	if otherSet, ok := other.(*BitSet); ok {
+		if otherSet == nil {
+			return
+		}
 		for i := 0; i < s.maxWordInUse && i < otherSet.maxWordInUse; i++ {
 			s.bits[i] &= ^otherSet.bits[i]
 		}
@@ -244,6 +247,10 @@ func (s *BitSet) DeleteAll(other collections.Set[int]) {
 func (s *BitSet) RetainAll(other collections.Set[int]) {
 	if otherSet, ok := other.(*BitSet); ok {
 		if otherSet == s {
+			return
+		}
+		if otherSet == nil {
+			s.Clear()
 			return
 		}
 		for i := 0; i < s.maxWordInUse; i++ {
@@ -353,6 +360,9 @@ func (s *BitSet) Has(t int) bool {
 // HasAll reports whether this set contains every element of other.
 func (s *BitSet) HasAll(other collections.Set[int]) bool {
 	if otherSet, ok := other.(*BitSet); ok {
+		if otherSet == nil {
+			return true
+		}
 		for i := 0; i < otherSet.maxWordInUse; i++ {
 			if i >= s.maxWordInUse {
 				if otherSet.bits[i] != 0 {

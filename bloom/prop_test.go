@@ -223,6 +223,7 @@ func TestFilter_Properties(t *testing.T) {
 		Equal: func(a, b *Filter[int]) bool {
 			return a.Compatible(b) && slices.Equal(a.words, b.words)
 		},
+		Clone: (*Filter[int]).Clone,
 	})
 
 	bytesGen := rapid.Custom(func(t *rapid.T) *BytesFilter {
@@ -245,6 +246,7 @@ func TestFilter_Properties(t *testing.T) {
 		Identity: func() *BytesFilter { return NewBytesWithParams(128, 3) },
 		Combine:  bytesUnion,
 		Equal:    bytesEq,
+		Clone:    (*BytesFilter).Clone,
 	})
 	proptest.MonoidHomomorphism(
 		t,

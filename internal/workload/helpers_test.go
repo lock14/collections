@@ -98,6 +98,9 @@ func buildZipfTrace(n, length int, seed uint64) []int {
 }
 
 func buildPowerLawDAG(numNodes, numEdges int, seed uint64) [][2]int {
+	if numNodes < 2 || numEdges <= 0 {
+		return nil
+	}
 	rng := rand.New(rand.NewPCG(seed, seed^0x2545f491))
 	activeSources := numNodes * 6 / 10
 	if activeSources < 2 {

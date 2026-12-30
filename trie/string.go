@@ -521,7 +521,7 @@ func (s *StringSet) Delete(item string) {
 
 // DeleteAll removes all elements of other from this set.
 func (s *StringSet) DeleteAll(other collections.Set[string]) {
-	setDeleteAll(s, s, other)
+	setDeleteAll(s, other)
 }
 
 // RetainAll retains only elements in this set that are also in other.
@@ -530,6 +530,22 @@ func (s *StringSet) RetainAll(other collections.Set[string]) {
 		return
 	}
 	if otherSet, ok := other.(*StringSet); ok && otherSet == s {
+		return
+	}
+	if other.Len() == 0 {
+		s.Clear()
+		return
+	}
+	if s.Len() <= other.Len() {
+		var drop []string
+		for t := range s.All() {
+			if !other.Has(t) {
+				drop = append(drop, t)
+			}
+		}
+		for _, t := range drop {
+			s.Delete(t)
+		}
 		return
 	}
 	newMap := newStringMap[struct{}]()
@@ -558,7 +574,7 @@ func (s *StringSet) Has(item string) bool {
 
 // HasAll reports whether this set contains all elements of other.
 func (s *StringSet) HasAll(other collections.Set[string]) bool {
-	return setHasAll(s, s, other)
+	return setHasAll(s, other)
 }
 
 // Len returns the number of elements in the set.

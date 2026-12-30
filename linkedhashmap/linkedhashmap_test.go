@@ -214,6 +214,72 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "clear_mid_iteration_terminates",
+			check: func(t *testing.T) {
+				populate := func() *LinkedHashMap[int, int] {
+					m := New[int, int]()
+					m.Set(1, 10)
+					m.Set(2, 20)
+					m.Set(3, 30)
+					return m
+				}
+				m := populate()
+				seen := 0
+				for range m.All() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("All after Clear seen=%d, want 3", seen)
+				}
+				m = populate()
+				seen = 0
+				for range m.Keys() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("Keys after Clear seen=%d, want 3", seen)
+				}
+				m = populate()
+				seen = 0
+				for range m.Values() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("Values after Clear seen=%d, want 3", seen)
+				}
+				m = populate()
+				seen = 0
+				for range m.Backward() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("Backward after Clear seen=%d, want 3", seen)
+				}
+				m = populate()
+				seen = 0
+				for range m.BackwardKeys() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("BackwardKeys after Clear seen=%d, want 3", seen)
+				}
+				m = populate()
+				seen = 0
+				for range m.BackwardValues() {
+					seen++
+					m.Clear()
+				}
+				if seen != 3 {
+					t.Fatalf("BackwardValues after Clear seen=%d, want 3", seen)
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {

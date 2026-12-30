@@ -122,10 +122,14 @@ func (s *HashSet[T]) RetainAll(other collections.Set[T]) {
 	if len(s.m) == 0 {
 		return
 	}
+	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
+		return
+	}
+	if other.Len() == 0 {
+		s.Clear()
+		return
+	}
 	if otherSet, ok := other.(*HashSet[T]); ok {
-		if otherSet == s {
-			return
-		}
 		if len(otherSet.m) <= (len(s.m)-1)/8 {
 			keep := make(map[T]struct{}, len(otherSet.m))
 			for item := range otherSet.m {
@@ -146,7 +150,7 @@ func (s *HashSet[T]) RetainAll(other collections.Set[T]) {
 
 // Clear removes all elements from the set.
 func (s *HashSet[T]) Clear() {
-	s.m = make(map[T]struct{})
+	s.m = nil
 }
 
 // Has reports whether the set contains item.
@@ -159,6 +163,9 @@ func (s *HashSet[T]) Has(item T) bool {
 func (s *HashSet[T]) HasAll(other collections.Set[T]) bool {
 	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
 		return true
+	}
+	if other.Len() > len(s.m) {
+		return false
 	}
 	for item := range other.All() {
 		if !s.Has(item) {

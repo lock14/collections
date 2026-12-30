@@ -42,13 +42,20 @@ func NewBytes(expectedItems int, falsePositiveRate float64) *BytesFilter {
 }
 
 // NewBytesWithParams creates a BytesFilter with exactly numBits bits and
-// numHashes hash probes per item. It panics if numBits <= 0 or numHashes <= 0.
+// numHashes hash probes per item. It panics if numBits <= 0, numBits overflows
+// int word alignment, numHashes <= 0, or numHashes overflows uint32.
 func NewBytesWithParams(numBits, numHashes int) *BytesFilter {
 	if numBits <= 0 {
 		panic("bloom: numBits must be positive")
 	}
+	if numBits > math.MaxInt-63 {
+		panic("bloom: bit count overflows int")
+	}
 	if numHashes <= 0 {
 		panic("bloom: numHashes must be positive")
+	}
+	if uint64(numHashes) > math.MaxUint32 {
+		panic("bloom: numHashes overflows uint32")
 	}
 	return &BytesFilter{
 		words:     make([]uint64, (uint64(numBits)+63)/64),

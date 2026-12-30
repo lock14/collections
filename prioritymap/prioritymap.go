@@ -139,17 +139,16 @@ func (p *PriorityMap[K, P]) Set(key K, priority P) {
 // to pass p.All() to SetAll. It panics if the map is uninitialized and seq is
 // non-empty.
 func (p *PriorityMap[K, P]) SetAll(seq iter.Seq2[K, P]) {
-	prevBulk := p.inBulk
+	prevBulk, prevSelf := p.inBulk, p.selfIter
 	p.inBulk = true
 	p.selfIter = false
-	defer func() {
-		p.inBulk = prevBulk
-		p.selfIter = false
-	}()
+	defer p.restoreBulk(prevBulk, prevSelf)
 
 	var snapshot []entry[K, P]
+	buffered := false
 	for k, pr := range seq {
-		if p.selfIter {
+		if buffered || p.selfIter {
+			buffered = true
 			if snapshot == nil {
 				snapshot = make([]entry[K, P], 0, len(p.entries))
 			}
@@ -161,6 +160,11 @@ func (p *PriorityMap[K, P]) SetAll(seq iter.Seq2[K, P]) {
 	for _, e := range snapshot {
 		p.Set(e.key, e.priority)
 	}
+}
+
+func (p *PriorityMap[K, P]) restoreBulk(prevBulk, prevSelf bool) {
+	p.inBulk = prevBulk
+	p.selfIter = prevSelf
 }
 
 // Get returns the priority associated with key and reports whether key was

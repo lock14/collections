@@ -39,9 +39,11 @@ func (g *Directed[V]) ShortestPath(start, goal V) ([]V, bool) {
 	if !g.HasVertex(start) || !g.HasVertex(goal) {
 		return nil, false
 	}
-	return bfsShortestPath(start, goal, func(u V, fn func(V)) {
+	return bfsShortestPath(start, goal, func(u V, fn func(V) bool) {
 		for w := range g.inner.Successors(u) {
-			fn(w)
+			if !fn(w) {
+				return
+			}
 		}
 	})
 }
@@ -64,14 +66,16 @@ func (g *Undirected[V]) ShortestPath(start, goal V) ([]V, bool) {
 	if !g.HasVertex(start) || !g.HasVertex(goal) {
 		return nil, false
 	}
-	return bfsShortestPath(start, goal, func(u V, fn func(V)) {
+	return bfsShortestPath(start, goal, func(u V, fn func(V) bool) {
 		for w := range g.inner.Neighbors(u) {
-			fn(w)
+			if !fn(w) {
+				return
+			}
 		}
 	})
 }
 
-func bfsShortestPath[V comparable](start, goal V, neighbors func(V, func(V))) ([]V, bool) {
+func bfsShortestPath[V comparable](start, goal V, neighbors func(V, func(V) bool)) ([]V, bool) {
 	if start == goal {
 		return []V{start}, true
 	}
@@ -81,17 +85,18 @@ func bfsShortestPath[V comparable](start, goal V, neighbors func(V, func(V))) ([
 	for head := 0; head < len(queue); head++ {
 		u := queue[head]
 		found := false
-		neighbors(u, func(w V) {
-			if found || visited[w] {
-				return
+		neighbors(u, func(w V) bool {
+			if visited[w] {
+				return true
 			}
 			visited[w] = true
 			prev[w] = u
 			if w == goal {
 				found = true
-				return
+				return false
 			}
 			queue = append(queue, w)
+			return true
 		})
 		if found {
 			path := []V{goal}

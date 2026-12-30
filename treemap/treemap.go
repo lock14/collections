@@ -187,11 +187,7 @@ func (m *TreeMap[K, V]) PopLast() (K, V, bool) {
 
 // Clear removes all key-value pairs from the map.
 func (m *TreeMap[K, V]) Clear() {
-	if m.degree >= 2 {
-		m.root = m.newNode(true)
-	} else {
-		m.root = nil
-	}
+	m.root = nil
 	m.size = 0
 }
 

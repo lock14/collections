@@ -73,8 +73,9 @@ func New(epsilon, delta float64) *Sketch {
 	}
 	wFloat := math.Ceil(math.E / epsilon)
 	dFloat := math.Ceil(math.Log(1 / delta))
+	maxDim := float64(min(uint64(math.MaxUint32), uint64(math.MaxInt)))
 	if math.IsInf(wFloat, 0) || math.IsInf(dFloat, 0) ||
-		wFloat > float64(math.MaxUint32) || dFloat > float64(math.MaxUint32) {
+		wFloat > maxDim || dFloat > maxDim {
 		panic("countmin: required dimensions overflow uint32")
 	}
 	w := int(wFloat)
@@ -130,7 +131,21 @@ func FromBytes(data []byte) (*Sketch, error) {
 	table := make([]uint64, cells)
 	for i := range table {
 		off := wireHeaderSize + i*8
-		table[i] = binary.LittleEndian.Uint64(data[off : off+8])
+		v := binary.LittleEndian.Uint64(data[off : off+8])
+		if v > total {
+			return nil, fmt.Errorf("countmin: cell value %d exceeds total %d", v, total)
+		}
+		table[i] = v
+	}
+	for row := range int(d) {
+		var rowSum uint64
+		base := row * int(w)
+		for col := range int(w) {
+			rowSum = satAdd(rowSum, table[base+col])
+		}
+		if rowSum != total {
+			return nil, fmt.Errorf("countmin: row %d sum %d does not match total %d", row, rowSum, total)
+		}
 	}
 	return &Sketch{
 		width: int(w),

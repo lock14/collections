@@ -1,6 +1,8 @@
 package hashring
 
 import (
+	"fmt"
+	"math"
 	"slices"
 	"testing"
 )
@@ -108,5 +110,79 @@ func TestRing_Operations(t *testing.T) {
 	z.Clear()
 	if z.Len() != 0 {
 		t.Fatalf("Clear failed")
+	}
+}
+
+func TestRing_AddWeightedOverflowAndGetNMapPath(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		replicas int
+		node     string
+		weight   int
+	}{
+		{name: "mul_overflow", replicas: 64, node: "b", weight: math.MaxInt/64 + 1},
+		{name: "exceeds_uint32", replicas: 64, node: "b", weight: (1 << 26) + 1},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			r := New(WithReplicas(tc.replicas))
+			r.Add("a")
+			beforeLen := r.Len()
+			beforeNode, beforeOK := r.Get("k")
+			defer func() {
+				if rec := recover(); rec == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+				if r.Len() != beforeLen {
+					t.Fatalf("ring Len corrupted after panic: got %d, want %d", r.Len(), beforeLen)
+				}
+				afterNode, afterOK := r.Get("k")
+				if afterNode != beforeNode || afterOK != beforeOK {
+					t.Fatalf("ring Get corrupted after panic")
+				}
+			}()
+			r.AddWeighted(tc.node, tc.weight)
+		})
+	}
+
+	t.Run("update_existing_weight", func(t *testing.T) {
+		t.Parallel()
+		r := New(WithReplicas(8))
+		r.Add("a")
+		r.AddWeighted("a", 3)
+		w, ok := r.Weight("a")
+		if !ok || w != 3 || r.Len() != 1 {
+			t.Fatalf("unexpected state after weight update: w=%d ok=%v len=%d", w, ok, r.Len())
+		}
+	})
+
+	t.Run("total_overflow", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if rec := recover(); rec == nil {
+				t.Fatal("expected panic on total overflow")
+			}
+		}()
+		_ = checkedVnodeCount(math.MaxInt-5, 0, 10, 1)
+	})
+
+	// Exercise GetN map-dedup path (n > 8).
+	r := New(WithReplicas(8))
+	for i := range 32 {
+		r.Add(fmt.Sprintf("n%02d", i))
+	}
+	ns := r.GetN("key", 32)
+	if len(ns) != 32 {
+		t.Fatalf("GetN len = %d, want 32", len(ns))
+	}
+	seen := make(map[string]struct{}, len(ns))
+	for _, node := range ns {
+		if _, dup := seen[node]; dup {
+			t.Fatalf("duplicate node %q in GetN result", node)
+		}
+		seen[node] = struct{}{}
 	}
 }

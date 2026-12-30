@@ -112,6 +112,27 @@ func TestHeap_Operations(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "addall_empty_panic_recovery_heapifies",
+			check: func(t *testing.T) {
+				h := New[int]()
+				func() {
+					defer func() { _ = recover() }()
+					h.AddAll(func(yield func(int) bool) {
+						for _, v := range []int{5, 3, 1} {
+							if !yield(v) {
+								return
+							}
+						}
+						panic("mid-stream failure")
+					})
+				}()
+				top, ok := h.Peek()
+				if !ok || top != 1 || h.Len() != 3 {
+					t.Fatalf("after panic recovery Peek()=(%d,%v) len=%d, want (1,true) len=3", top, ok, h.Len())
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {

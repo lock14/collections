@@ -40,6 +40,7 @@ import (
 	"encoding/binary"
 	"fmt"
 	"iter"
+	"math"
 	"slices"
 	"strings"
 
@@ -104,7 +105,8 @@ func (r *Ring) Add(node string) {
 }
 
 // AddWeighted inserts or updates node with the given positive weight. It
-// panics if weight <= 0.
+// panics if weight <= 0 or if the resulting replica count overflows int or
+// uint32.
 func (r *Ring) AddWeighted(node string, weight int) {
 	if weight <= 0 {
 		panic("hashring: weight must be positive")
@@ -112,14 +114,30 @@ func (r *Ring) AddWeighted(node string, weight int) {
 	if r.replicas <= 0 {
 		r.replicas = DefaultReplicas
 	}
+	prev, existed := r.weights[node]
+	if existed && prev == weight {
+		return
+	}
+	_ = checkedVnodeCount(len(r.vnodes), prev*r.replicas, weight, r.replicas)
 	if r.weights == nil {
 		r.weights = make(map[string]int)
 	}
-	if prev, ok := r.weights[node]; ok && prev == weight {
-		return
-	}
 	r.weights[node] = weight
 	r.rebuild()
+}
+
+func checkedVnodeCount(existingTotal, prevCount, weight, replicas int) int {
+	if weight > math.MaxInt/replicas {
+		panic("hashring: replica count overflows int")
+	}
+	count := weight * replicas
+	if uint64(count) > math.MaxUint32 {
+		panic("hashring: replica count exceeds uint32")
+	}
+	if existingTotal-prevCount > math.MaxInt-count {
+		panic("hashring: total replica count overflows int")
+	}
+	return count
 }
 
 // Delete removes node from the ring. It is a silent no-op if absent.
@@ -133,7 +151,7 @@ func (r *Ring) Delete(node string) {
 
 // Clear removes all nodes from the ring.
 func (r *Ring) Clear() {
-	clear(r.weights)
+	r.weights = nil
 	r.vnodes = nil
 }
 
@@ -277,9 +295,23 @@ func (r *Ring) lookupNHash(h uint64, n int) []string {
 	}
 	start := r.searchIndex(h)
 	out := make([]string, 0, n)
+	if n <= 8 {
+		for offset := range len(r.vnodes) {
+			candidate := r.vnodes[(start+offset)%len(r.vnodes)].node
+			if !slices.Contains(out, candidate) {
+				out = append(out, candidate)
+				if len(out) == n {
+					break
+				}
+			}
+		}
+		return out
+	}
+	seen := make(map[string]struct{}, n)
 	for offset := range len(r.vnodes) {
 		candidate := r.vnodes[(start+offset)%len(r.vnodes)].node
-		if !slices.Contains(out, candidate) {
+		if _, ok := seen[candidate]; !ok {
+			seen[candidate] = struct{}{}
 			out = append(out, candidate)
 			if len(out) == n {
 				break

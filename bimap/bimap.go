@@ -113,17 +113,16 @@ func (m *BiMap[K, V]) Set(key K, value V) {
 // SetAll inserts all key-value pairs yielded by seq. It is safe to pass
 // m.All() to SetAll.
 func (m *BiMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
-	prevBulk := m.inBulk
+	prevBulk, prevSelf := m.inBulk, m.selfIter
 	m.inBulk = true
 	m.selfIter = false
-	defer func() {
-		m.inBulk = prevBulk
-		m.selfIter = false
-	}()
+	defer m.restoreBulk(prevBulk, prevSelf)
 
 	var snapshot []pair[K, V]
+	buffered := false
 	for k, v := range seq {
-		if m.selfIter {
+		if buffered || m.selfIter {
+			buffered = true
 			if snapshot == nil {
 				snapshot = make([]pair[K, V], 0, len(m.fwd))
 			}
@@ -135,6 +134,11 @@ func (m *BiMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
 	for _, p := range snapshot {
 		m.Set(p.k, p.v)
 	}
+}
+
+func (m *BiMap[K, V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
 }
 
 // Get returns the value associated with key and reports whether key was

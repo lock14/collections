@@ -121,6 +121,7 @@ jobs:
         run: |
           mapfile -t PKGS < <(go list ./... | grep -v '/internal/proptest$')
           go test -v -race -shuffle=on -coverprofile=coverage.out -covermode=atomic "${PKGS[@]}"
+          go test -race -shuffle=on ./internal/proptest
 
       - name: Upload coverage to Codecov
         if: matrix.go == 'stable'

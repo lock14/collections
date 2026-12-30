@@ -156,6 +156,30 @@ func TestRingBuffer_OverwriteAndWrap(t *testing.T) {
 	if rb.Len() != 0 {
 		t.Fatalf("Len() after second Clear = %d, want 0", rb.Len())
 	}
+
+	// Regression: deferred iterator snapshots at range time, not construction.
+	rb.Push(10)
+	rb.Push(20)
+	it := rb.All()
+	rb.Clear()
+	if got := slices.Collect(it); got != nil {
+		t.Fatalf("deferred All() after Clear = %v, want nil", got)
+	}
+
+	// Regression: nested PushAll inside self-iteration must keep outer
+	// buffered.
+	rb.PushAll(slices.Values([]int{1, 2, 3}))
+	rb.PushAll(func(yield func(int) bool) {
+		for v := range rb.All() {
+			if !yield(v + 10) {
+				return
+			}
+			rb.PushAll(slices.Values([]int{}))
+		}
+	})
+	if got := slices.Collect(rb.All()); !slices.Equal(got, []int{11, 12, 13}) {
+		t.Fatalf("nested PushAll result = %v, want [11 12 13]", got)
+	}
 }
 
 func TestRingBuffer_BoundsAndEarlyBreak(t *testing.T) {

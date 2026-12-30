@@ -95,6 +95,9 @@ func NewWithParams[T comparable](numBits, numHashes int) *Filter[T] {
 	if numBits <= 0 {
 		panic("bloom: numBits must be positive")
 	}
+	if numBits > math.MaxInt-63 {
+		panic("bloom: bit count overflows int")
+	}
 	if numHashes <= 0 {
 		panic("bloom: numHashes must be positive")
 	}

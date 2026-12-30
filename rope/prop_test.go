@@ -95,6 +95,7 @@ func TestRope_Properties(t *testing.T) {
 		Identity: func() *Rope { return New("") },
 		Combine:  ropeConcat,
 		Equal:    ropeEq,
+		Clone:    (*Rope).Clone,
 		CheckInternal: func(t *rapid.T, r *Rope) {
 			checkAVL(t, r.root)
 		},

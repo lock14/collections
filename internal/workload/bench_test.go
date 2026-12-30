@@ -94,12 +94,12 @@ func BenchmarkWorkload_Trie_SliceRouter(b *testing.B) {
 	)
 
 	urls := buildRealisticURLs(urlCount, 52)
-	slices := buildRealisticPathSlices(urls)
+	parts := buildRealisticPathSlices(urls)
 	trace := buildZipfTrace(urlCount, traceLen, 53)
 
 	base := forceGC()
 	m := trie.NewSliceMap[string, int]()
-	for i, s := range slices {
+	for i, s := range parts {
 		m.Set(s, i)
 	}
 	after := forceGC()
@@ -108,7 +108,7 @@ func BenchmarkWorkload_Trie_SliceRouter(b *testing.B) {
 	b.ReportAllocs()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		s := slices[trace[i&(traceLen-1)]]
+		s := parts[trace[i&(traceLen-1)]]
 		if i%20 < 19 {
 			benchSinkInt, benchSinkBool = m.Get(s)
 		} else {
@@ -118,7 +118,7 @@ func BenchmarkWorkload_Trie_SliceRouter(b *testing.B) {
 	}
 	b.StopTimer()
 	b.ReportMetric(livePerKey, "live-B/key")
-	runtime.KeepAlive(slices)
+	runtime.KeepAlive(parts)
 }
 
 func BenchmarkWorkload_LinkedHashMap_BoundedLRU(b *testing.B) {
@@ -526,7 +526,6 @@ func BenchmarkWorkload_Bloom_URLPrefilter(b *testing.B) {
 			benchSinkBool = f.Has(misses[idx])
 		}
 	}
-	b.StopTimer()
 	b.ReportMetric(livePerKey, "live-B/key")
 	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
 	runtime.KeepAlive(urls)
@@ -649,18 +648,33 @@ func BenchmarkWorkload_IntervalTree_ScheduleOverlaps(b *testing.B) {
 	tr := intervaltree.New[int, int]()
 	for i := range count {
 		tr.Set(i*15, i*15+10, i)
+		if i%5 == 0 {
+			// Add overlapping and nested intervals.
+			tr.Set(i*15+4, i*15+22, i+count)
+		}
 	}
+	// Long spanning window.
+	tr.Set(0, count*15, -1)
 	trace := buildZipfTrace(count, traceLen, 103)
 
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		s := trace[i&(traceLen-1)] * 15
-		if i&1 == 0 {
+		switch i & 3 {
+		case 0:
 			benchSinkBool = tr.HasOverlap(s+10, s+15)
-		} else {
+		case 1:
 			for e := range tr.Overlapping(s, s+20) {
 				benchSinkInt = e.Value
 			}
+		case 2:
+			for e := range tr.Containing(s + 6) {
+				benchSinkInt = e.Value
+			}
+		default:
+			start := s + 11
+			tr.Set(start, start+3, i)
+			tr.Delete(start, start+3)
 		}
 	}
 }

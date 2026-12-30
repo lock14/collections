@@ -17,6 +17,9 @@ type AlgebraSpec[T any] struct {
 	Combine func(a, b T) T
 	// Equal reports semantic equality between two elements.
 	Equal func(a, b T) bool
+	// Clone optionally deep-copies inputs so law suites can assert that
+	// Combine (and meet) do not mutate their arguments.
+	Clone func(v T) T
 	// CheckInternal optionally verifies white-box invariants on results.
 	CheckInternal func(t *rapid.T, v T)
 }
@@ -31,6 +34,22 @@ func checkAlgebraInternal[T any](t *rapid.T, spec AlgebraSpec[T], vals ...T) {
 	}
 }
 
+func applyPure[T any](t *rapid.T, label string, spec AlgebraSpec[T], op func(T, T) T, a, b T) T {
+	t.Helper()
+	if spec.Clone == nil {
+		res := op(a, b)
+		checkAlgebraInternal(t, spec, res)
+		return res
+	}
+	snapA := spec.Clone(a)
+	snapB := spec.Clone(b)
+	res := op(a, b)
+	checkAlgebraInternal(t, spec, res)
+	EqualFunc(t, label+" must not mutate left input", a, snapA, spec.Equal)
+	EqualFunc(t, label+" must not mutate right input", b, snapB, spec.Equal)
+	return res
+}
+
 // Monoid verifies associativity and left/right identity laws for spec.
 func Monoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 	t.Helper()
@@ -39,17 +58,19 @@ func Monoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		a := spec.Gen.Draw(t, "a")
 		b := spec.Gen.Draw(t, "b")
 		c := spec.Gen.Draw(t, "c")
-		lhs := spec.Combine(spec.Combine(a, b), c)
-		rhs := spec.Combine(a, spec.Combine(b, c))
-		checkAlgebraInternal(t, spec, lhs, rhs)
+		ab := applyPure(t, "Combine(a,b)", spec, spec.Combine, a, b)
+		bc := applyPure(t, "Combine(b,c)", spec, spec.Combine, b, c)
+		lhs := applyPure(t, "Combine(ab,c)", spec, spec.Combine, ab, c)
+		rhs := applyPure(t, "Combine(a,bc)", spec, spec.Combine, a, bc)
 		EqualFunc(t, "(a*b)*c == a*(b*c)", lhs, rhs, spec.Equal)
 	})
 
 	Check(t, name+"/Monoid/Left_and_Right_Identity", func(t *rapid.T) {
 		a := spec.Gen.Draw(t, "a")
-		left := spec.Combine(spec.Identity(), a)
-		right := spec.Combine(a, spec.Identity())
-		checkAlgebraInternal(t, spec, left, right)
+		id := spec.Identity()
+		checkAlgebraInternal(t, spec, id)
+		left := applyPure(t, "Combine(e,a)", spec, spec.Combine, id, a)
+		right := applyPure(t, "Combine(a,e)", spec, spec.Combine, a, id)
 		EqualFunc(t, "e*a == a", left, a, spec.Equal)
 		EqualFunc(t, "a*e == a", right, a, spec.Equal)
 	})
@@ -63,9 +84,8 @@ func CommutativeMonoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 	Check(t, name+"/CommutativeMonoid/Commutativity", func(t *rapid.T) {
 		a := spec.Gen.Draw(t, "a")
 		b := spec.Gen.Draw(t, "b")
-		ab := spec.Combine(a, b)
-		ba := spec.Combine(b, a)
-		checkAlgebraInternal(t, spec, ab, ba)
+		ab := applyPure(t, "Combine(a,b)", spec, spec.Combine, a, b)
+		ba := applyPure(t, "Combine(b,a)", spec, spec.Combine, b, a)
 		EqualFunc(t, "a*b == b*a", ab, ba, spec.Equal)
 	})
 }
@@ -82,8 +102,7 @@ func JoinSemilattice[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 
 	Check(t, name+"/JoinSemilattice/Idempotence", func(t *rapid.T) {
 		a := spec.Gen.Draw(t, "a")
-		aa := spec.Combine(a, a)
-		checkAlgebraInternal(t, spec, aa)
+		aa := applyPure(t, "Combine(a,a)", spec, spec.Combine, a, a)
 		EqualFunc(t, "a|a == a", aa, a, spec.Equal)
 	})
 
@@ -91,13 +110,13 @@ func JoinSemilattice[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		a := spec.Gen.Draw(t, "a")
 		b := spec.Gen.Draw(t, "b")
 		d := spec.Gen.Draw(t, "d")
-		ab := spec.Combine(a, b)
-		ee := spec.Combine(spec.Identity(), spec.Identity())
-		checkAlgebraInternal(t, spec, ab, ee)
-		EqualFunc(t, "e|e == e", ee, spec.Identity(), spec.Equal)
-		EqualFunc(t, "a|(a|b) == a|b", spec.Combine(a, ab), ab, spec.Equal)
-		EqualFunc(t, "b|(a|b) == a|b", spec.Combine(b, ab), ab, spec.Equal)
-		c := spec.Combine(ab, d)
+		ab := applyPure(t, "Combine(a,b)", spec, spec.Combine, a, b)
+		id := spec.Identity()
+		ee := applyPure(t, "Combine(e,e)", spec, spec.Combine, id, id)
+		EqualFunc(t, "e|e == e", ee, id, spec.Equal)
+		EqualFunc(t, "a|(a|b) == a|b", applyPure(t, "Combine(a,ab)", spec, spec.Combine, a, ab), ab, spec.Equal)
+		EqualFunc(t, "b|(a|b) == a|b", applyPure(t, "Combine(b,ab)", spec, spec.Combine, b, ab), ab, spec.Equal)
+		c := applyPure(t, "Combine(ab,d)", spec, spec.Combine, ab, d)
 		True(t, "a <= c", le(a, c))
 		True(t, "b <= c", le(b, c))
 		True(t, "a|b <= c", le(ab, c))
@@ -115,20 +134,24 @@ func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[
 		a := joinSpec.Gen.Draw(t, "a")
 		b := joinSpec.Gen.Draw(t, "b")
 		c := joinSpec.Gen.Draw(t, "c")
-		lhs := meet(meet(a, b), c)
-		rhs := meet(a, meet(b, c))
-		checkAlgebraInternal(t, joinSpec, lhs, rhs)
+		ab := applyPure(t, "meet(a,b)", joinSpec, meet, a, b)
+		bc := applyPure(t, "meet(b,c)", joinSpec, meet, b, c)
+		lhs := applyPure(t, "meet(ab,c)", joinSpec, meet, ab, c)
+		rhs := applyPure(t, "meet(a,bc)", joinSpec, meet, a, bc)
+		ba := applyPure(t, "meet(b,a)", joinSpec, meet, b, a)
+		aa := applyPure(t, "meet(a,a)", joinSpec, meet, a, a)
 		EqualFunc(t, "(a&b)&c == a&(b&c)", lhs, rhs, joinSpec.Equal)
-		EqualFunc(t, "a&b == b&a", meet(a, b), meet(b, a), joinSpec.Equal)
-		EqualFunc(t, "a&a == a", meet(a, a), a, joinSpec.Equal)
+		EqualFunc(t, "a&b == b&a", ab, ba, joinSpec.Equal)
+		EqualFunc(t, "a&a == a", aa, a, joinSpec.Equal)
 	})
 
 	Check(t, name+"/DistributiveLattice/Absorption", func(t *rapid.T) {
 		a := joinSpec.Gen.Draw(t, "a")
 		b := joinSpec.Gen.Draw(t, "b")
-		jm := join(a, meet(a, b))
-		mj := meet(a, join(a, b))
-		checkAlgebraInternal(t, joinSpec, jm, mj)
+		mab := applyPure(t, "meet(a,b)", joinSpec, meet, a, b)
+		jab := applyPure(t, "join(a,b)", joinSpec, join, a, b)
+		jm := applyPure(t, "join(a,mab)", joinSpec, join, a, mab)
+		mj := applyPure(t, "meet(a,jab)", joinSpec, meet, a, jab)
 		EqualFunc(t, "a|(a&b) == a", jm, a, joinSpec.Equal)
 		EqualFunc(t, "a&(a|b) == a", mj, a, joinSpec.Equal)
 	})
@@ -137,11 +160,17 @@ func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[
 		a := joinSpec.Gen.Draw(t, "a")
 		b := joinSpec.Gen.Draw(t, "b")
 		c := joinSpec.Gen.Draw(t, "c")
-		jL := join(a, meet(b, c))
-		jR := meet(join(a, b), join(a, c))
-		mL := meet(a, join(b, c))
-		mR := join(meet(a, b), meet(a, c))
-		checkAlgebraInternal(t, joinSpec, jL, jR, mL, mR)
+		mbc := applyPure(t, "meet(b,c)", joinSpec, meet, b, c)
+		jL := applyPure(t, "join(a,mbc)", joinSpec, join, a, mbc)
+		jab := applyPure(t, "join(a,b)", joinSpec, join, a, b)
+		jac := applyPure(t, "join(a,c)", joinSpec, join, a, c)
+		jR := applyPure(t, "meet(jab,jac)", joinSpec, meet, jab, jac)
+
+		jbc := applyPure(t, "join(b,c)", joinSpec, join, b, c)
+		mL := applyPure(t, "meet(a,jbc)", joinSpec, meet, a, jbc)
+		mab := applyPure(t, "meet(a,b)", joinSpec, meet, a, b)
+		mac := applyPure(t, "meet(a,c)", joinSpec, meet, a, c)
+		mR := applyPure(t, "join(mab,mac)", joinSpec, join, mab, mac)
 		EqualFunc(t, "a|(b&c) == (a|b)&(a|c)", jL, jR, joinSpec.Equal)
 		EqualFunc(t, "a&(b|c) == (a&b)|(a&c)", mL, mR, joinSpec.Equal)
 	})
@@ -162,8 +191,10 @@ func MonoidHomomorphism[A, B any](
 ) {
 	t.Helper()
 
-	Check(t, name+"/Homomorphism/Identity_and_Combine", func(t *rapid.T) {
-		EqualFunc(t, "f(idA) == idB", f(idA()), idB(), eqB)
+	if got, want := f(idA()), idB(); !eqB(got, want) {
+		t.Fatalf("%s/Homomorphism/Identity: got %v, want %v", name, got, want)
+	}
+	Check(t, name+"/Homomorphism/Combine", func(t *rapid.T) {
 		x := genA.Draw(t, "x")
 		y := genA.Draw(t, "y")
 		EqualFunc(t, "f(x*y) == f(x)*f(y)", f(opA(x, y)), opB(f(x), f(y)), eqB)
