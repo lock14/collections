@@ -3,14 +3,17 @@ package workload_test
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"sync"
 	"testing"
 
+	"github.com/lock14/collections/ahocorasick"
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/bimap"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/disjointset"
+	"github.com/lock14/collections/hashring"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/intervaltree"
@@ -678,5 +681,44 @@ func BenchmarkWorkload_Bloom_BytesFilter_Serialization(b *testing.B) {
 		}
 		benchSinkBool = decoded.HasString(keys[0])
 		benchSinkInt = len(decoded.ToBytes())
+	}
+}
+
+func BenchmarkWorkload_AhoCorasick_LogScan(b *testing.B) {
+	patterns := []string{
+		"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT",
+		"SEGFAULT", "OOM", "DEADLOCK", "UNREACHABLE", "BROKEN PIPE", "RETRY",
+	}
+	m := ahocorasick.New(patterns)
+	logBatch := strings.Repeat(
+		"INFO request completed status=200 latency=4ms\n"+
+			"WARN upstream slow latency=320ms\n"+
+			"ERROR connection refused retrying\n",
+		64,
+	)
+	b.ReportAllocs()
+	for b.Loop() {
+		benchSinkInt = m.CountString(logBatch)
+	}
+}
+
+func BenchmarkWorkload_HashRing_ShardRouting(b *testing.B) {
+	const (
+		shards   = 32
+		keyCount = 4096
+		traceLen = 65536
+	)
+	r := hashring.New(hashring.WithReplicas(64))
+	for i := range shards {
+		r.Add(fmt.Sprintf("shard-%02d", i))
+	}
+	keys := make([]string, keyCount)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("item:%06d", i)
+	}
+	trace := buildZipfTrace(keyCount, traceLen, 149)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		benchSinkString, benchSinkBool = r.Get(keys[trace[i&(traceLen-1)]])
 	}
 }

@@ -8,10 +8,10 @@
 //   - Sequences: [Deque], [Queue]
 //
 // Concrete implementations live in dedicated subpackages under
-// github.com/lock14/collections (arraydeque, bimap, bitset, bloom, comparator,
-// disjointset, graph, hashset, heap, intervaltree, labeledgraph, linkedhashmap,
-// linkedhashset, multiset, prioritymap, ringbuffer, treemap, treeset, and
-// trie).
+// github.com/lock14/collections (ahocorasick, arraydeque, bimap, bitset, bloom,
+// comparator, disjointset, graph, hashring, hashset, heap, intervaltree,
+// labeledgraph, linkedhashmap, linkedhashset, multiset, prioritymap,
+// ringbuffer, treemap, treeset, and trie).
 //
 // # Shared contracts
 //
