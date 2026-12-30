@@ -15,6 +15,7 @@
 
 Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 
+- [ahocorasick](https://pkg.go.dev/github.com/lock14/collections/ahocorasick): Single-pass multi-pattern byte and string matcher.
 - [arraydeque](https://pkg.go.dev/github.com/lock14/collections/arraydeque): Ring-buffer `collections.Deque[T]`.
 - [bimap](https://pkg.go.dev/github.com/lock14/collections/bimap): Bidirectional 1-to-1 `collections.Map[K, V]`.
 - [bitset](https://pkg.go.dev/github.com/lock14/collections/bitset): Word-aligned dense integer `collections.SortedSet[int]`.
@@ -22,6 +23,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - [comparator](https://pkg.go.dev/github.com/lock14/collections/comparator): Generic `Comparator[T]`, `NaturalOrder`, and `Reverse`.
 - [disjointset](https://pkg.go.dev/github.com/lock14/collections/disjointset): Union-find with union by size and path halving.
 - [graph](https://pkg.go.dev/github.com/lock14/collections/graph): Unlabeled `Undirected[V]` and `Directed[V]` graphs with DAG, SCC, and BFS path algorithms.
+- [hashring](https://pkg.go.dev/github.com/lock14/collections/hashring): Deterministic weighted consistent hash ring.
 - [hashset](https://pkg.go.dev/github.com/lock14/collections/hashset): Hash-backed `collections.Set[T]`.
 - [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap implementing `collections.Queue[T]`.
 - [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented AVL interval tree for `[Start, End)`.
