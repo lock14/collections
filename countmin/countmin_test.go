@@ -1,0 +1,152 @@
+package countmin
+
+import (
+	"encoding/binary"
+	"math"
+	"slices"
+	"testing"
+)
+
+func TestSketch_ConstructorsAndPanics(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		fn        func()
+		wantPanic bool
+	}{
+		{name: "New valid", fn: func() { _ = New(0.01, 0.01) }},
+		{name: "NewWithParams valid", fn: func() { _ = NewWithParams(16, 4) }},
+		{name: "bad epsilon", fn: func() { _ = New(0, 0.01) }, wantPanic: true},
+		{name: "bad delta", fn: func() { _ = New(0.01, 1) }, wantPanic: true},
+		{name: "overflow epsilon", fn: func() { _ = New(1e-20, 0.01) }, wantPanic: true},
+		{name: "zero width", fn: func() { _ = NewWithParams(0, 4) }, wantPanic: true},
+		{name: "overflow table", fn: func() { _ = NewWithParams(math.MaxInt/2, 4) }, wantPanic: true},
+		{name: "zero add", fn: func() { var s Sketch; s.Add([]byte("a"), 1) }, wantPanic: true},
+		{name: "zero add string", fn: func() { var s Sketch; s.AddString("a", 1) }, wantPanic: true},
+		{
+			name: "incompatible union",
+			fn: func() {
+				a := NewWithParams(8, 2)
+				b := NewWithParams(16, 2)
+				a.Union(b)
+			},
+			wantPanic: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				if tc.wantPanic && r == nil {
+					t.Fatal("expected panic, got nil")
+				}
+				if !tc.wantPanic && r != nil {
+					t.Fatalf("unexpected panic: %v", r)
+				}
+			}()
+			tc.fn()
+		})
+	}
+}
+
+func TestSketch_ZeroValueAndCore(t *testing.T) {
+	t.Parallel()
+	var z Sketch
+	if z.Estimate([]byte("a")) != 0 || z.EstimateString("a") != 0 || z.Total() != 0 {
+		t.Fatal("unexpected zero counts")
+	}
+	if z.Width() != 0 || z.Depth() != 0 || z.ToBytes() != nil || z.Compatible(nil) {
+		t.Fatal("unexpected zero metadata")
+	}
+	if z.String() != "countmin[width=0 depth=0 total=0]" {
+		t.Fatalf("String() = %q", z.String())
+	}
+	z.Clear()
+	if c := z.Clone(); c.Width() != 0 {
+		t.Fatal("unexpected zero clone")
+	}
+
+	s := NewWithParams(64, 4)
+	s.Add([]byte("foo"), 5)
+	s.AddString("foo", 7)
+	if got := s.EstimateString("foo"); got < 12 {
+		t.Fatalf("EstimateString(foo) = %d, want >= 12", got)
+	}
+	if got := s.Estimate([]byte("foo")); got < 12 {
+		t.Fatalf("Estimate(foo) = %d, want >= 12", got)
+	}
+	if s.Total() != 12 {
+		t.Fatalf("Total() = %d, want 12", s.Total())
+	}
+	other := NewWithParams(64, 4)
+	other.AddString("foo", 3)
+	s.Union(other)
+	if s.Total() != 15 || s.EstimateString("foo") < 15 {
+		t.Fatal("Union failed")
+	}
+	c := s.Clone()
+	s.Clear()
+	if s.Total() != 0 || c.Total() != 15 {
+		t.Fatal("Clear failed or mutated clone")
+	}
+
+	// Saturating addition.
+	if got := satAdd(math.MaxUint64, 5); got != math.MaxUint64 {
+		t.Fatalf("satAdd overflow = %d", got)
+	}
+}
+
+func TestSketch_SerializationAndValidation(t *testing.T) {
+	t.Parallel()
+	s := NewWithParams(16, 3)
+	s.AddString("alpha", 9)
+	raw := s.ToBytes()
+
+	decoded, err := FromBytes(raw)
+	if err != nil {
+		t.Fatalf("FromBytes failed: %v", err)
+	}
+	if !decoded.Compatible(s) || decoded.Total() != 9 || decoded.EstimateString("alpha") < 9 {
+		t.Fatal("roundtrip mismatch")
+	}
+
+	cases := []struct {
+		name   string
+		mutate func([]byte) []byte
+	}{
+		{name: "truncated", mutate: func(b []byte) []byte { return b[:wireHeaderSize-1] }},
+		{name: "bad_magic", mutate: func(b []byte) []byte { c := slices.Clone(b); c[0] = 'X'; return c }},
+		{name: "bad_version", mutate: func(b []byte) []byte { c := slices.Clone(b); c[4] = 9; return c }},
+		{name: "reserved", mutate: func(b []byte) []byte { c := slices.Clone(b); c[5] = 1; return c }},
+		{
+			name: "zero_width",
+			mutate: func(b []byte) []byte {
+				c := slices.Clone(b)
+				binary.LittleEndian.PutUint32(c[8:12], 0)
+				return c
+			},
+		},
+		{
+			name: "overflow_cells",
+			mutate: func(b []byte) []byte {
+				c := slices.Clone(b)
+				binary.LittleEndian.PutUint32(c[8:12], math.MaxUint32)
+				binary.LittleEndian.PutUint32(c[12:16], math.MaxUint32)
+				return c
+			},
+		},
+		{name: "bad_len", mutate: func(b []byte) []byte { return append(slices.Clone(b), 0) }},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := FromBytes(tc.mutate(raw)); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+}

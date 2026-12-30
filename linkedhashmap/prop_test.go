@@ -154,6 +154,33 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		proptest.True(t, "Get ok", ok)
 		proptest.Equal(t, "Get val", got, v)
 	})
+
+	proptest.Check(t, "Peek_and_SetEvict_LRU", func(t *rapid.T) {
+		limit := rapid.IntRange(1, 8).Draw(t, "limit")
+		m := NewLRU[int, int](limit, WithCapacity(limit))
+		keys := rapid.SliceOfN(rapid.IntRange(0, 15), 1, 30).Draw(t, "keys")
+		for i, k := range keys {
+			existed := m.Has(k)
+			wasFull := m.Len() == limit
+			firstK, firstV, hasFirst := m.First()
+			ek, ev, evicted := m.SetEvict(k, i)
+			assertLinkedHashMapInvariants(t, m)
+			if wasFull && !existed {
+				proptest.True(t, "evicted expected", evicted && hasFirst)
+				proptest.Equal(t, "evicted key", ek, firstK)
+				proptest.Equal(t, "evicted val", ev, firstV)
+			} else {
+				proptest.False(t, "no eviction expected", evicted)
+			}
+			// Peek must not change First().
+			fBefore, _, _ := m.First()
+			got, ok := m.Peek(k)
+			proptest.True(t, "Peek ok", ok)
+			proptest.Equal(t, "Peek val", got, i)
+			fAfter, _, _ := m.First()
+			proptest.Equal(t, "Peek keeps order", fAfter, fBefore)
+		}
+	})
 }
 
 func TestLinkedHashMap_Complexity(t *testing.T) {
@@ -164,6 +191,7 @@ func TestLinkedHashMap_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Get_AccessOrder", func() { sink, sinkBool = m.Get(500) })
+	proptest.AssertZeroAllocs(t, "Peek", func() { sink, sinkBool = m.Peek(500) })
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = m.Has(500) })
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
 		k, v, ok := m.First()

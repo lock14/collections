@@ -12,10 +12,12 @@ import (
 	"github.com/lock14/collections/bimap"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
+	"github.com/lock14/collections/countmin"
 	"github.com/lock14/collections/disjointset"
 	"github.com/lock14/collections/hashring"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
+	"github.com/lock14/collections/hll"
 	"github.com/lock14/collections/intervaltree"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
@@ -734,5 +736,44 @@ func BenchmarkWorkload_Rope_MultiEdit(b *testing.B) {
 			r.Insert(off, "// patch\n")
 		}
 		benchSinkInt = r.LineCount()
+	}
+}
+
+func BenchmarkWorkload_HLL_DistinctUsers(b *testing.B) {
+	const (
+		vocab    = 10000
+		traceLen = 65536
+	)
+	keys := make([]string, vocab)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("user:%06d", i)
+	}
+	trace := buildZipfTrace(vocab, traceLen, 163)
+	h := hll.New(hll.WithPrecision(14))
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		h.AddString(keys[trace[i&(traceLen-1)]])
+	}
+	benchSinkInt = int(h.Count())
+}
+
+func BenchmarkWorkload_CountMin_HotKeys(b *testing.B) {
+	const (
+		vocab    = 10000
+		traceLen = 65536
+	)
+	keys := make([]string, vocab)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("key:%06d", i)
+	}
+	trace := buildZipfTrace(vocab, traceLen, 173)
+	s := countmin.New(0.005, 0.01)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		k := keys[trace[i&(traceLen-1)]]
+		s.AddString(k, 1)
+		if i&15 == 0 {
+			benchSinkInt = int(s.EstimateString(k))
+		}
 	}
 }

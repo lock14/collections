@@ -1,0 +1,131 @@
+package hll
+
+import (
+	"slices"
+	"testing"
+)
+
+func TestSketch_ConstructorsAndPanics(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		fn        func()
+		wantPanic bool
+	}{
+		{name: "default", fn: func() { _ = New() }},
+		{name: "min_precision", fn: func() { _ = New(WithPrecision(MinPrecision)) }},
+		{name: "max_precision", fn: func() { _ = New(WithPrecision(MaxPrecision)) }},
+		{name: "nil_option", fn: func() { _ = New(nil) }, wantPanic: true},
+		{name: "low_precision", fn: func() { _ = New(WithPrecision(MinPrecision - 1)) }, wantPanic: true},
+		{name: "high_precision", fn: func() { _ = New(WithPrecision(MaxPrecision + 1)) }, wantPanic: true},
+		{name: "zero_add", fn: func() { var h Sketch; h.Add([]byte("a")) }, wantPanic: true},
+		{name: "zero_add_string", fn: func() { var h Sketch; h.AddString("a") }, wantPanic: true},
+		{name: "zero_add_hash", fn: func() { var h Sketch; h.AddHash(1) }, wantPanic: true},
+		{
+			name: "incompatible_union",
+			fn: func() {
+				a := New(WithPrecision(6))
+				b := New(WithPrecision(7))
+				a.Union(b)
+			},
+			wantPanic: true,
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				r := recover()
+				if tc.wantPanic && r == nil {
+					t.Fatal("expected panic, got nil")
+				}
+				if !tc.wantPanic && r != nil {
+					t.Fatalf("unexpected panic: %v", r)
+				}
+			}()
+			tc.fn()
+		})
+	}
+}
+
+func TestSketch_ZeroValueAndCore(t *testing.T) {
+	t.Parallel()
+	var z Sketch
+	if z.Count() != 0 || z.Precision() != 0 || z.ToBytes() != nil || z.Compatible(nil) {
+		t.Fatal("unexpected zero state")
+	}
+	if z.String() != "hll[p=0 count=0]" {
+		t.Fatalf("String() = %q", z.String())
+	}
+	z.Clear()
+	z.AddAll(slices.Values([][]byte(nil)))
+	if c := z.Clone(); c.Precision() != 0 {
+		t.Fatal("unexpected zero clone")
+	}
+
+	// Hit all alpha(m) branches.
+	for _, p := range []int{4, 5, 6, 7} {
+		h := New(WithPrecision(p))
+		h.AddString("alpha")
+		h.Add([]byte("beta"))
+		h.AddHash(0xdeadbeef)
+		h.AddAll(slices.Values([][]byte{[]byte("gamma")}))
+		if h.Count() == 0 {
+			t.Fatalf("p=%d expected non-zero count", p)
+		}
+	}
+
+	a := New(WithPrecision(10))
+	b := New(WithPrecision(10))
+	a.AddString("one")
+	b.AddString("two")
+	c := a.Clone()
+	a.Union(b)
+	if a.Count() < c.Count() {
+		t.Fatalf("Union decreased count: %d < %d", a.Count(), c.Count())
+	}
+	a.Clear()
+	if a.Count() != 0 || c.Count() == 0 {
+		t.Fatal("Clear failed or mutated clone")
+	}
+}
+
+func TestSketch_SerializationAndValidation(t *testing.T) {
+	t.Parallel()
+	h := New(WithPrecision(8))
+	h.AddString("k1")
+	h.AddString("k2")
+	raw := h.ToBytes()
+
+	decoded, err := FromBytes(raw)
+	if err != nil {
+		t.Fatalf("FromBytes failed: %v", err)
+	}
+	if !decoded.Compatible(h) || decoded.Count() != h.Count() {
+		t.Fatal("roundtrip mismatch")
+	}
+
+	cases := []struct {
+		name   string
+		mutate func([]byte) []byte
+	}{
+		{name: "truncated", mutate: func(b []byte) []byte { return b[:wireHeaderSize-1] }},
+		{name: "bad_magic", mutate: func(b []byte) []byte { c := slices.Clone(b); c[0] = 'X'; return c }},
+		{name: "bad_version", mutate: func(b []byte) []byte { c := slices.Clone(b); c[4] = 9; return c }},
+		{name: "bad_precision", mutate: func(b []byte) []byte { c := slices.Clone(b); c[5] = 2; return c }},
+		{name: "reserved", mutate: func(b []byte) []byte { c := slices.Clone(b); c[6] = 1; return c }},
+		{name: "bad_len", mutate: func(b []byte) []byte { return append(slices.Clone(b), 0) }},
+		{name: "reg_overflow", mutate: func(b []byte) []byte { c := slices.Clone(b); c[wireHeaderSize] = 255; return c }},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if _, err := FromBytes(tc.mutate(raw)); err == nil {
+				t.Fatalf("expected error for %s", tc.name)
+			}
+		})
+	}
+}

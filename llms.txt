@@ -21,11 +21,13 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - [bitset](https://pkg.go.dev/github.com/lock14/collections/bitset): Word-aligned dense integer `collections.SortedSet[int]`.
 - [bloom](https://pkg.go.dev/github.com/lock14/collections/bloom): Probabilistic `Filter[T]` (`maphash.Comparable`) and deterministic serializable `BytesFilter`.
 - [comparator](https://pkg.go.dev/github.com/lock14/collections/comparator): Generic `Comparator[T]`, `NaturalOrder`, and `Reverse`.
+- [countmin](https://pkg.go.dev/github.com/lock14/collections/countmin): Mergeable serializable Count-Min Sketch for frequency estimation.
 - [disjointset](https://pkg.go.dev/github.com/lock14/collections/disjointset): Union-find with union by size and path halving.
 - [graph](https://pkg.go.dev/github.com/lock14/collections/graph): Unlabeled `Undirected[V]` and `Directed[V]` graphs with DAG, SCC, and BFS path algorithms.
 - [hashring](https://pkg.go.dev/github.com/lock14/collections/hashring): Deterministic weighted consistent hash ring.
 - [hashset](https://pkg.go.dev/github.com/lock14/collections/hashset): Hash-backed `collections.Set[T]`.
 - [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap implementing `collections.Queue[T]`.
+- [hll](https://pkg.go.dev/github.com/lock14/collections/hll): Mergeable serializable HyperLogLog cardinality estimator.
 - [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented AVL interval tree for `[Start, End)`.
 - [labeledgraph](https://pkg.go.dev/github.com/lock14/collections/labeledgraph): Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs with DAG, SCC, and Dijkstra algorithms.
 - [linkedhashmap](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap): Insertion- or access-ordered `collections.SequencedMap[K, V]` and LRU cache.

@@ -30,6 +30,25 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 		s.Delete(x)
 		proptest.False(t, "Has(x) after Delete", s.Has(x))
 	})
+
+	proptest.Check(t, "LinkedHashSet/AddEvict_LRU", func(t *rapid.T) {
+		limit := rapid.IntRange(1, 8).Draw(t, "limit")
+		s := NewLRU[int](limit, WithCapacity(limit))
+		xs := rapid.SliceOfN(rapid.IntRange(0, 15), 1, 30).Draw(t, "xs")
+		for _, x := range xs {
+			existed := s.Has(x)
+			wasFull := s.Len() == limit
+			first, hasFirst := s.First()
+			ev, evicted := s.AddEvict(x)
+			if wasFull && !existed {
+				proptest.True(t, "evicted expected", evicted && hasFirst)
+				proptest.Equal(t, "evicted elem", ev, first)
+			} else {
+				proptest.False(t, "no eviction expected", evicted)
+			}
+			proptest.True(t, "Len <= limit", s.Len() <= limit)
+		}
+	})
 }
 
 func TestLinkedHashSet_Complexity(t *testing.T) {
