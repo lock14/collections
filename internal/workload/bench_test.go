@@ -22,6 +22,7 @@ import (
 	"github.com/lock14/collections/multiset"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
+	"github.com/lock14/collections/rope"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/trie"
 )
@@ -720,5 +721,18 @@ func BenchmarkWorkload_HashRing_ShardRouting(b *testing.B) {
 	b.ReportAllocs()
 	for i := 0; b.Loop(); i++ {
 		benchSinkString, benchSinkBool = r.Get(keys[trace[i&(traceLen-1)]])
+	}
+}
+
+func BenchmarkWorkload_Rope_MultiEdit(b *testing.B) {
+	base := strings.Repeat("package main\nfunc handler() { return }\n", 2048)
+	b.ReportAllocs()
+	for b.Loop() {
+		r := rope.New(base)
+		for j := range 20 {
+			off := (j * 97) % r.Len()
+			r.Insert(off, "// patch\n")
+		}
+		benchSinkInt = r.LineCount()
 	}
 }

@@ -11,7 +11,7 @@
 // github.com/lock14/collections (ahocorasick, arraydeque, bimap, bitset, bloom,
 // comparator, disjointset, graph, hashring, hashset, heap, intervaltree,
 // labeledgraph, linkedhashmap, linkedhashset, multiset, prioritymap,
-// ringbuffer, treemap, treeset, and trie).
+// ringbuffer, rope, treemap, treeset, and trie).
 //
 // # Shared contracts
 //

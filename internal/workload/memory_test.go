@@ -3,6 +3,7 @@ package workload_test
 import (
 	"fmt"
 	"runtime"
+	"strings"
 	"testing"
 
 	"github.com/lock14/collections/arraydeque"
@@ -14,6 +15,7 @@ import (
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
+	"github.com/lock14/collections/rope"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/trie"
 )
@@ -499,5 +501,28 @@ func TestBloom_BytesFilterMemoryAndRoundTrip(t *testing.T) {
 	}
 	if fpr >= 0.025 {
 		t.Errorf("BytesFilter empirical FPR %.4f exceeds 0.025 threshold", fpr)
+	}
+}
+
+func TestRope_LargeDeleteReclamation(t *testing.T) {
+	const chunks = 4000
+	base := forceGC()
+	r := rope.New("")
+	chunk := strings.Repeat("abcdefghij", 20) + "\n"
+	for range chunks {
+		r.Insert(r.Len(), chunk)
+	}
+	peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	r.Delete(0, r.Len()-200)
+	retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	runtime.KeepAlive(r)
+	pct := float64(retained) / float64(peak) * 100
+	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
+		float64(peak)/(1024*1024),
+		float64(retained)/(1024*1024),
+		pct,
+	)
+	if pct >= 15.0 {
+		t.Errorf("Rope retained %.1f%% of peak heap after deleting most text", pct)
 	}
 }
