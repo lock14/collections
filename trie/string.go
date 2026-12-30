@@ -52,6 +52,11 @@ type stringIterFrame[V any] struct {
 	depth int
 }
 
+type stringValFrame[V any] struct {
+	node *stringNode[V]
+	idx  int
+}
+
 // StringSet is a compressed radix-tree set for string elements. Do not use a
 // zero-value StringSet directly; construct one with NewSet.
 type StringSet struct {
@@ -750,19 +755,25 @@ func (m *StringMap[V]) iterate(start *stringNode[V], prefix, extra string, yield
 }
 
 func (m *StringMap[V]) iterateValues(start *stringNode[V], yield func(V) bool) {
-	var stackBuf [64]*stringNode[V]
-	stack := append(stackBuf[:0], start)
+	if start.hasValue && !yield(start.value) {
+		return
+	}
+	var stackBuf [64]stringValFrame[V]
+	stack := append(stackBuf[:0], stringValFrame[V]{node: start})
 
 	for len(stack) > 0 {
-		node := stack[len(stack)-1]
-		stack = stack[:len(stack)-1]
-		if node.hasValue {
-			if !yield(node.value) {
-				return
-			}
+		top := &stack[len(stack)-1]
+		if top.idx >= len(top.node.children) {
+			stack = stack[:len(stack)-1]
+			continue
 		}
-		for j := len(node.children) - 1; j >= 0; j-- {
-			stack = append(stack, node.children[j].child)
+		child := top.node.children[top.idx].child
+		top.idx++
+		if child.hasValue && !yield(child.value) {
+			return
+		}
+		if len(child.children) > 0 {
+			stack = append(stack, stringValFrame[V]{node: child})
 		}
 	}
 }

@@ -31,6 +31,9 @@ Every package in this repository follows consistent design invariants:
 - **Predictable memory and growth**: Keep growth policies amortized O(1), such as geometric resizing, and expose
   capacity configuration through `Option` and `WithCapacity`. Scope `Clear` and word scans to active elements rather
   than unused capacity.
+- **General-purpose trade-offs**: Prioritize broad real-world performance and safe memory lifecycle over narrow
+  microbenchmark wins. Avoid extra internal complexity, default-only fast paths, or arenas that retain peak memory
+  indefinitely unless `internal/workload` demonstrates clear net gains without regressing spiky or small-instance use.
 - **String representations**: Match Go's built-in `fmt.Stringer` output formats. Format `Collection[T]` as `[e1 e2 e3]`
   (`[]` when empty), `Map[K, V]` as `map[k1:v1 k2:v2]` (`map[]` when empty), and graphs as `graph[...]` or
   `digraph[...]`.
@@ -155,6 +158,19 @@ go test -race -v -run 'Test.*_Complexity$' ./...
 RUN_EMPIRICAL_COMPLEXITY=1 go test -v -count=1 -run 'Test.*_EmpiricalComplexity$' ./...
 ```
 
+- Evaluate engine optimizations with `internal/workload`, which simulates realistic scale, payloads, and Zipfian
+  traffic alongside memory-lifecycle assertions (spike-and-drain retention, pointer reclamation, small-instance size,
+  and GC scan time). Benchmarks report custom `live-B`, `retained-B`, and `gc-us` metrics via `b.ReportMetric` so
+  `benchdiff` and `benchstat` flag memory or GC regressions next to latency:
+
+```bash
+# Run memory-lifecycle and GC tests
+go test -race -v ./internal/workload
+
+# Compare macro-workload throughput, memory, and GC metrics against origin/main
+benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=3 -benchtime=200ms ./internal/workload
+```
+
 ### Runnable examples
 
 Write consumer examples in `example_test.go` (`package <pkg>_test`) following these guidelines:
@@ -190,7 +206,8 @@ go test -race ./...
 | `-rapid.shrinktime=<d>` | `Test*_Properties` | Caps time spent minimizing a failing counterexample (default `30s`) |
 | `-rapid.seed=<uint>` | `Test*_Properties` | Replays a specific deterministic pseudorandom seed |
 | `RUN_EMPIRICAL_COMPLEXITY=1` | `Test*_EmpiricalComplexity` | Enables multi-scale Big-O curve-fitting tests across `N = 256..65536` |
-| `benchdiff -base-ref origin/main` | `bench_test.go` | Compares benchmark latency and allocations against `origin/main` via `benchstat` |
+| `go test -race -v ./internal/workload` | `internal/workload` | Runs memory-lifecycle, pointer-reclamation, and GC scan tests |
+| `benchdiff -base-ref origin/main` | `bench_test.go`, `internal/workload` | Compares latency, allocations, and custom memory metrics against `origin/main` |
 | `revive`, `staticcheck`, `go vet` | All packages | Enforces exported doc comments, naming conventions, and static correctness |
 | `golangci-lint run ./...` | All packages | Runs the unified `.golangci.yml` v2 linter and `gofmt -s` suite |
 | `gorelease` | Module API surface | Compares exported symbol compatibility against the previous SemVer tag |

@@ -9,39 +9,7 @@ type node[K any, V any] struct {
 	children []*node[K, V]
 }
 
-const (
-	defaultMaxKeys     = 2*DefaultDegree - 1
-	defaultMaxChildren = 2 * DefaultDegree
-)
-
-type defaultLeafNode[K any, V any] struct {
-	n      node[K, V]
-	keys   [defaultMaxKeys]K
-	values [defaultMaxKeys]V
-}
-
-type defaultInternalNode[K any, V any] struct {
-	n        node[K, V]
-	keys     [defaultMaxKeys]K
-	values   [defaultMaxKeys]V
-	children [defaultMaxChildren]*node[K, V]
-}
-
 func (m *TreeMap[K, V]) newNode(leaf bool) *node[K, V] {
-	if m.degree == DefaultDegree {
-		if leaf {
-			alloc := &defaultLeafNode[K, V]{}
-			alloc.n.leaf = true
-			alloc.n.keys = alloc.keys[:0:defaultMaxKeys]
-			alloc.n.values = alloc.values[:0:defaultMaxKeys]
-			return &alloc.n
-		}
-		alloc := &defaultInternalNode[K, V]{}
-		alloc.n.keys = alloc.keys[:0:defaultMaxKeys]
-		alloc.n.values = alloc.values[:0:defaultMaxKeys]
-		alloc.n.children = alloc.children[:0:defaultMaxChildren]
-		return &alloc.n
-	}
 	var children []*node[K, V]
 	if !leaf {
 		children = make([]*node[K, V], 0, 2*m.degree)
@@ -109,18 +77,9 @@ func (m *TreeMap[K, V]) splitChild(x *node[K, V], i int, y *node[K, V]) {
 		y.children = y.children[:t]
 	}
 
-	n := len(x.keys)
-	x.children = x.children[:n+2]
-	copy(x.children[i+2:], x.children[i+1:n+1])
-	x.children[i+1] = z
-
-	x.keys = x.keys[:n+1]
-	copy(x.keys[i+1:], x.keys[i:n])
-	x.keys[i] = midKey
-
-	x.values = x.values[:n+1]
-	copy(x.values[i+1:], x.values[i:n])
-	x.values[i] = midVal
+	x.children = slices.Insert(x.children, i+1, z)
+	x.keys = slices.Insert(x.keys, i, midKey)
+	x.values = slices.Insert(x.values, i, midVal)
 }
 
 func (m *TreeMap[K, V]) putNonFull(x *node[K, V], key K, value V) {
@@ -131,14 +90,8 @@ func (m *TreeMap[K, V]) putNonFull(x *node[K, V], key K, value V) {
 			return
 		}
 		if x.leaf {
-			n := len(x.keys)
-			x.keys = x.keys[:n+1]
-			copy(x.keys[i+1:], x.keys[i:n])
-			x.keys[i] = key
-
-			x.values = x.values[:n+1]
-			copy(x.values[i+1:], x.values[i:n])
-			x.values[i] = value
+			x.keys = slices.Insert(x.keys, i, key)
+			x.values = slices.Insert(x.values, i, value)
 			m.size++
 			return
 		}

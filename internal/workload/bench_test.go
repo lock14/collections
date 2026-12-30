@@ -1,0 +1,591 @@
+package workload_test
+
+import (
+	"fmt"
+	"runtime"
+	"sync"
+	"testing"
+
+	"github.com/lock14/collections/arraydeque"
+	"github.com/lock14/collections/arraylist"
+	"github.com/lock14/collections/bitset"
+	"github.com/lock14/collections/hashmap"
+	"github.com/lock14/collections/hashset"
+	"github.com/lock14/collections/heap"
+	"github.com/lock14/collections/labeledgraph"
+	"github.com/lock14/collections/linkedhashmap"
+	"github.com/lock14/collections/linkedlist"
+	"github.com/lock14/collections/treemap"
+	"github.com/lock14/collections/trie"
+)
+
+var (
+	benchSinkInt    int
+	benchSinkBool   bool
+	benchSinkFloat  float64
+	benchSinkString string
+)
+
+func BenchmarkWorkload_Trie_HTTPRouter(b *testing.B) {
+	const (
+		urlCount = 20000
+		traceLen = 65536
+	)
+
+	urls := buildRealisticURLs(urlCount, 42)
+	trace := buildZipfTrace(urlCount, traceLen, 43)
+	prefixes := []string{
+		"/api/v1/acme/",
+		"/billing/v2/globex/",
+		"/catalog/v1/initech/",
+		"/search/v3/stark/",
+	}
+
+	base := forceGC()
+	m := trie.NewMap[int]()
+	for i, u := range urls {
+		m.Put(u, i)
+	}
+	after := forceGC()
+	livePerKey := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(urlCount)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		idx := trace[i&(traceLen-1)]
+		u := urls[idx]
+		mod := i % 20
+		switch {
+		case mod < 17:
+			benchSinkString, benchSinkInt, benchSinkBool = m.LongestPrefixOf(u)
+		case mod < 19:
+			count := 0
+			for range m.KeysWithPrefix(prefixes[i&3]) {
+				count++
+				if count == 5 {
+					break
+				}
+			}
+			benchSinkInt = count
+		default:
+			m.Remove(u)
+			m.Put(u, i)
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(livePerKey, "live-B/key")
+	runtime.KeepAlive(urls)
+}
+
+func BenchmarkWorkload_Trie_SliceRouter(b *testing.B) {
+	const (
+		urlCount = 10000
+		traceLen = 32768
+	)
+
+	urls := buildRealisticURLs(urlCount, 52)
+	slices := buildRealisticPathSlices(urls)
+	trace := buildZipfTrace(urlCount, traceLen, 53)
+
+	base := forceGC()
+	m := trie.NewSliceMap[string, int]()
+	for i, s := range slices {
+		m.Put(s, i)
+	}
+	after := forceGC()
+	livePerKey := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(urlCount)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		s := slices[trace[i&(traceLen-1)]]
+		if i%20 < 19 {
+			benchSinkInt, benchSinkBool = m.Get(s)
+		} else {
+			m.Remove(s)
+			m.Put(s, i)
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(livePerKey, "live-B/key")
+	runtime.KeepAlive(slices)
+}
+
+func BenchmarkWorkload_LinkedHashMap_BoundedLRU(b *testing.B) {
+	const (
+		capLimit = 20000
+		keyCount = 40000
+		traceLen = 65536
+	)
+
+	keys := make([]string, keyCount)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("session:%06d", i)
+	}
+	trace := buildZipfTrace(keyCount, traceLen, 71)
+
+	runSub := func(b *testing.B, withMutex bool) {
+		base := forceGC()
+		m := linkedhashmap.New[string, sessionPayload](
+			linkedhashmap.WithMaxElements(capLimit),
+			linkedhashmap.WithAccessOrder(),
+		)
+		for i := 0; i < capLimit; i++ {
+			m.Put(keys[i], sessionPayload{UserID: keys[i], TenantID: "acme"})
+		}
+		after := forceGC()
+		livePerElem := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(capLimit)
+		gcScan := measureGCScan(m, 3)
+
+		var mu sync.Mutex
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			k := keys[trace[i&(traceLen-1)]]
+			if withMutex {
+				mu.Lock()
+			}
+			v, ok := m.Get(k)
+			if !ok {
+				m.Put(k, sessionPayload{UserID: k, TenantID: "acme"})
+			} else {
+				benchSinkInt = int(v.Data[0])
+			}
+			if withMutex {
+				mu.Unlock()
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+		runtime.KeepAlive(m)
+	}
+
+	b.Run("no_lock", func(b *testing.B) { runSub(b, false) })
+	b.Run("with_mutex", func(b *testing.B) { runSub(b, true) })
+}
+
+func BenchmarkWorkload_LinkedHashMap_SpikySessionStore(b *testing.B) {
+	const (
+		burstSize = 10000
+		keepSize  = 100
+	)
+
+	base := forceGC()
+	probe := linkedhashmap.New[int, sessionPayload]()
+	for i := 0; i < burstSize; i++ {
+		var p sessionPayload
+		p.Data[0] = byte(i)
+		probe.Put(i, p)
+	}
+	for i := 0; i < burstSize-keepSize; i++ {
+		probe.Remove(i)
+	}
+	after := forceGC()
+	retained := float64(heapDelta(after.HeapAlloc, base.HeapAlloc))
+	runtime.KeepAlive(probe)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		m := linkedhashmap.New[int, sessionPayload]()
+		for j := 0; j < burstSize; j++ {
+			var p sessionPayload
+			p.Data[0] = byte(j)
+			m.Put(j, p)
+		}
+		for j := 0; j < burstSize-keepSize; j++ {
+			m.Remove(j)
+		}
+		benchSinkInt = m.Size()
+	}
+	b.StopTimer()
+	b.ReportMetric(retained, "retained-B")
+}
+
+func BenchmarkWorkload_TreeMap_SlidingWindow(b *testing.B) {
+	const (
+		elemCount = 50000
+		traceLen  = 65536
+	)
+
+	trace := buildZipfTrace(elemCount, traceLen, 81)
+
+	runSub := func(b *testing.B, degree int) {
+		base := forceGC()
+		var m *treemap.TreeMap[int64, recordPayload]
+		if degree == treemap.DefaultDegree {
+			m = treemap.NewOrdered[int64, recordPayload]()
+		} else {
+			m = treemap.NewOrdered[int64, recordPayload](treemap.WithDegree[int64](degree))
+		}
+		for i := int64(0); i < elemCount; i++ {
+			m.Put(i, recordPayload{ID: i})
+		}
+		after := forceGC()
+		livePerElem := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(elemCount)
+		gcScan := measureGCScan(m, 3)
+
+		nextKey := int64(elemCount)
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			mod := i % 10
+			switch {
+			case mod < 6:
+				k := nextKey - elemCount + int64(trace[i&(traceLen-1)])
+				v, ok := m.Get(k)
+				benchSinkBool = ok
+				benchSinkInt = int(v.ID)
+			case mod < 8:
+				start := nextKey - elemCount + int64(trace[i&(traceLen-1)])
+				count := 0
+				for k := range m.From(start) {
+					benchSinkInt = int(k)
+					count++
+					if count == 10 {
+						break
+					}
+				}
+			default:
+				m.Put(nextKey, recordPayload{ID: nextKey})
+				nextKey++
+				k, _ := m.PollFirst()
+				benchSinkInt = int(k)
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+		runtime.KeepAlive(m)
+	}
+
+	b.Run("default_degree", func(b *testing.B) { runSub(b, treemap.DefaultDegree) })
+	b.Run("degree_16", func(b *testing.B) { runSub(b, 16) })
+}
+
+func BenchmarkWorkload_LabeledGraph_PowerLawDAG(b *testing.B) {
+	const (
+		numNodes = 20000
+		numEdges = 40000
+		traceLen = 65536
+	)
+
+	edges := buildPowerLawDAG(numNodes, numEdges, 99)
+	trace := buildZipfTrace(numNodes, traceLen, 101)
+
+	b.Run("build", func(b *testing.B) {
+		base := forceGC()
+		probe := labeledgraph.New[int, float64](
+			labeledgraph.WithDirected(),
+			labeledgraph.WithCapacity(numNodes),
+		)
+		for i := 0; i < numNodes; i++ {
+			probe.AddVertex(i)
+		}
+		for _, e := range edges {
+			probe.AddEdge(e[0], e[1], 1.0)
+		}
+		after := forceGC()
+		livePerNode := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(numNodes)
+		runtime.KeepAlive(probe)
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			g := labeledgraph.New[int, float64](
+				labeledgraph.WithDirected(),
+				labeledgraph.WithCapacity(numNodes),
+			)
+			for n := 0; n < numNodes; n++ {
+				g.AddVertex(n)
+			}
+			for _, e := range edges {
+				g.AddEdge(e[0], e[1], 1.0)
+			}
+			benchSinkInt = g.Size()
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerNode, "live-B/node")
+	})
+
+	b.Run("traverse_and_churn", func(b *testing.B) {
+		g := labeledgraph.New[int, float64](
+			labeledgraph.WithDirected(),
+			labeledgraph.WithCapacity(numNodes),
+		)
+		for i := 0; i < numNodes; i++ {
+			g.AddVertex(i)
+		}
+		for _, e := range edges {
+			g.AddEdge(e[0], e[1], 1.0)
+		}
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			mod := i % 10
+			switch {
+			case mod < 6:
+				u := trace[i&(traceLen-1)]
+				count := 0
+				for e := range g.LabeledOutEdges(u) {
+					benchSinkFloat += e.Label
+					count++
+					if count == 8 {
+						break
+					}
+				}
+			case mod < 9:
+				e := edges[i%numEdges]
+				benchSinkFloat, benchSinkBool = g.Label(e[0], e[1])
+			default:
+				e := edges[i%numEdges]
+				g.RemoveEdge(e[0], e[1])
+				g.AddEdge(e[0], e[1], float64(i))
+			}
+		}
+	})
+	runtime.KeepAlive(edges)
+}
+
+func BenchmarkWorkload_WorkQueue_FIFO(b *testing.B) {
+	const (
+		queueDepth = 4096
+		batchSize  = 16
+	)
+
+	payload := &sessionPayload{UserID: "worker", TenantID: "acme"}
+
+	b.Run("arraydeque", func(b *testing.B) {
+		base := forceGC()
+		q := arraydeque.New[*sessionPayload](arraydeque.WithCapacity(queueDepth))
+		for i := 0; i < queueDepth; i++ {
+			q.AddBack(payload)
+		}
+		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(queueDepth)
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for j := 0; j < batchSize; j++ {
+				q.AddBack(payload)
+			}
+			for j := 0; j < batchSize; j++ {
+				p := q.RemoveFront()
+				benchSinkInt = int(p.Data[0])
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		runtime.KeepAlive(q)
+	})
+
+	b.Run("linkedlist", func(b *testing.B) {
+		base := forceGC()
+		q := linkedlist.New[*sessionPayload]()
+		for i := 0; i < queueDepth; i++ {
+			q.AddBack(payload)
+		}
+		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(queueDepth)
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			for j := 0; j < batchSize; j++ {
+				q.AddBack(payload)
+			}
+			for j := 0; j < batchSize; j++ {
+				p := q.RemoveFront()
+				benchSinkInt = int(p.Data[0])
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		runtime.KeepAlive(q)
+	})
+}
+
+func BenchmarkWorkload_Heap_EventScheduler(b *testing.B) {
+	const taskCount = 10000
+
+	cmpTask := func(a, bTask scheduledTask) int {
+		if a.RunAt < bTask.RunAt {
+			return -1
+		}
+		if a.RunAt > bTask.RunAt {
+			return 1
+		}
+		return 0
+	}
+
+	payload := &sessionPayload{UserID: "sched", TenantID: "acme"}
+	base := forceGC()
+	h := heap.New[scheduledTask](
+		heap.WithCapacity[scheduledTask](taskCount),
+		heap.WithComparator(cmpTask),
+	)
+	for i := 0; i < taskCount; i++ {
+		h.Add(scheduledTask{RunAt: int64(i * 10), ID: int64(i), Payload: payload})
+	}
+	after := forceGC()
+	livePerElem := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(taskCount)
+	gcScan := measureGCScan(h, 3)
+
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		task := h.Remove()
+		task.RunAt += int64(1000 + (i & 255))
+		h.Add(task)
+		benchSinkInt = int(task.ID)
+	}
+	b.StopTimer()
+	b.ReportMetric(livePerElem, "live-B/elem")
+	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+	runtime.KeepAlive(h)
+}
+
+func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
+	const (
+		elemCount = 50000
+		domain    = 100000
+	)
+
+	b.Run("bitset", func(b *testing.B) {
+		base := forceGC()
+		primary := bitset.New(bitset.WithCapacity(domain))
+		filter := bitset.New(bitset.WithCapacity(domain))
+		for i := 0; i < domain; i += 2 {
+			primary.Add(i)
+		}
+		for i := 0; i < domain; i += 4 {
+			filter.Add(i)
+		}
+		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(elemCount)
+		scratch := bitset.New(bitset.WithCapacity(domain))
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			id := (i * 3) % domain
+			benchSinkBool = primary.Contains(id)
+			if i&1023 == 0 {
+				scratch.Clear()
+				scratch.AddAll(primary.All())
+				scratch.RetainAll(filter)
+				benchSinkInt = scratch.Size()
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		runtime.KeepAlive(primary)
+		runtime.KeepAlive(filter)
+	})
+
+	b.Run("hashset", func(b *testing.B) {
+		base := forceGC()
+		primary := hashset.New[int](hashset.WithCapacity(elemCount))
+		filter := hashset.New[int](hashset.WithCapacity(elemCount / 2))
+		for i := 0; i < domain; i += 2 {
+			primary.Add(i)
+		}
+		for i := 0; i < domain; i += 4 {
+			filter.Add(i)
+		}
+		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(elemCount)
+		scratch := hashset.New[int](hashset.WithCapacity(elemCount))
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			id := (i * 3) % domain
+			benchSinkBool = primary.Contains(id)
+			if i&1023 == 0 {
+				scratch.Clear()
+				scratch.AddAll(primary.All())
+				scratch.RetainAll(filter)
+				benchSinkInt = scratch.Size()
+			}
+		}
+		b.StopTimer()
+		b.ReportMetric(livePerElem, "live-B/elem")
+		runtime.KeepAlive(primary)
+		runtime.KeepAlive(filter)
+	})
+}
+
+func BenchmarkWorkload_HashMap_SessionLookup(b *testing.B) {
+	const (
+		keyCount = 20000
+		traceLen = 65536
+	)
+
+	keys := make([]string, keyCount)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("session:%06d", i)
+	}
+	trace := buildZipfTrace(keyCount, traceLen, 131)
+
+	b.Run("hashmap", func(b *testing.B) {
+		m := hashmap.New[string, sessionPayload](hashmap.WithCapacity(keyCount))
+		for _, k := range keys {
+			m.Put(k, sessionPayload{UserID: k, TenantID: "acme"})
+		}
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			k := keys[trace[i&(traceLen-1)]]
+			if i%20 < 17 {
+				v, ok := m.Get(k)
+				benchSinkBool = ok
+				benchSinkInt = int(v.Data[0])
+			} else {
+				m.Put(k, sessionPayload{UserID: k, TenantID: "acme"})
+			}
+		}
+	})
+
+	b.Run("builtin_map", func(b *testing.B) {
+		m := make(map[string]sessionPayload, keyCount)
+		for _, k := range keys {
+			m[k] = sessionPayload{UserID: k, TenantID: "acme"}
+		}
+
+		b.ReportAllocs()
+		b.ResetTimer()
+		for i := 0; i < b.N; i++ {
+			k := keys[trace[i&(traceLen-1)]]
+			if i%20 < 17 {
+				v, ok := m[k]
+				benchSinkBool = ok
+				benchSinkInt = int(v.Data[0])
+			} else {
+				m[k] = sessionPayload{UserID: k, TenantID: "acme"}
+			}
+		}
+	})
+}
+
+func BenchmarkWorkload_ArrayList_BatchBuffer(b *testing.B) {
+	const batchSize = 256
+
+	l := arraylist.New[recordPayload](arraylist.WithCapacity(batchSize))
+	b.ReportAllocs()
+	b.ResetTimer()
+	for i := 0; i < b.N; i++ {
+		for j := 0; j < batchSize; j++ {
+			l.Add(recordPayload{ID: int64(j), Score: float64(j)})
+		}
+		var sum int64
+		for j := 0; j < batchSize; j += 4 {
+			sum += l.Get(j).ID
+		}
+		for j := 0; j < 16; j++ {
+			sum += l.Remove().ID
+		}
+		benchSinkInt = int(sum)
+		l.Clear()
+	}
+}
