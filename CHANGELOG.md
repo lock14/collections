@@ -3,6 +3,37 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.0] - 2026-12-29
+
+### Added
+
+- **Seven new generic data structures**:
+  - `bloom`: Probabilistic `Filter[T]` using Go 1.24 `maphash.Comparable` with Kirsch-Mitzenmacher double hashing,
+    Lemire range reduction, `New`, `NewWithParams`, `Clone`, and `Union`.
+  - `prioritymap`: Indexed binary heap `PriorityMap[K, P]` supporting `O(log n)` insert, reprioritize, and delete by
+    key (`New`, `NewMax`, and `NewFunc`).
+  - `disjointset`: Union-find `DisjointSet[T]` with union by size, iterative path halving, and a usable zero value.
+  - `bimap`: Bidirectional 1-to-1 `BiMap[K, V]` implementing `collections.Map[K, V]` with atomic displacement on
+    `Set` and `O(1)` reverse lookup via `GetKey`, `HasValue`, and `DeleteValue`.
+  - `ringbuffer`: Fixed-capacity overwriting `RingBuffer[T]` with branch-friendly wrap arithmetic and GC zeroing on
+    pop and clear.
+  - `multiset`: Hash-backed `MultiSet[T]` bag tracking positive element multiplicities with `AddN`, `DeleteN`,
+    `DeleteAll`, `SetCount`, `UniqueLen`, `All`, and `Counts`.
+  - `intervaltree`: Augmented AVL `Tree[K, V]` for half-open `[Start, End)` intervals ordered by `(Start, End)` with
+    `maxEnd` subtree pruning for `Overlapping`, `HasOverlap`, and `Containing`.
+- **Consumer agent skill and macro workloads**:
+  - Added `skills/go-collections/SKILL.md` for consumer coding agents selecting and using packages.
+  - Expanded `internal/workload` with memory-lifecycle checks for `bloom`, `prioritymap`, and `ringbuffer`, plus
+    macro benchmarks for all seven new packages.
+
+### Changed
+
+- **Go 1.24 baseline**: Bumped `go.mod` to `go 1.24.0`, removed Go 1.23 from the CI test matrix, and removed the Go
+  1.23 skip in `internal/proptest`.
+- **Progressive-disclosure documentation**: Consolidated detailed architecture, contract, naming, and testing rules
+  in `CONTRIBUTING.md`, slimmed `AGENTS.md` to always-on invariants with on-demand pointers, and tightened `llms.txt`
+  into a link-first package index.
+
 ## [0.1.0] - 2026-12-29
 
 ### Added
@@ -31,4 +62,5 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.2.0]: https://github.com/lock14/collections/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lock14/collections/releases/tag/v0.1.0
