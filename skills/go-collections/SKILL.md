@@ -43,6 +43,8 @@ go doc github.com/lock14/collections/<pkg>
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
 | Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
 | Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `FromBytes` |
+| Mergeable cardinality estimation | `hll` | `New`, `FromBytes` |
+| Mergeable frequency estimation | `countmin` | `New`, `NewWithParams`, `FromBytes` |
 | Single-pass multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
 | Deterministic consistent hash sharding | `hashring` | `New` |
 | Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |

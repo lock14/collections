@@ -9,8 +9,10 @@ import (
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
+	"github.com/lock14/collections/countmin"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
+	"github.com/lock14/collections/hll"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/prioritymap"
@@ -524,5 +526,33 @@ func TestRope_LargeDeleteReclamation(t *testing.T) {
 	)
 	if pct >= 15.0 {
 		t.Errorf("Rope retained %.1f%% of peak heap after deleting most text", pct)
+	}
+}
+
+func TestHLL_And_CountMin_Accuracy(t *testing.T) {
+	const distinct = 10000
+	h := hll.New(hll.WithPrecision(14))
+	cm := countmin.New(0.005, 0.01)
+	for i := range distinct {
+		k := fmt.Sprintf("event-%06d", i)
+		h.AddString(k)
+		cm.AddString(k, 1)
+	}
+	cm.AddString("hot-event", 250)
+	h.AddString("hot-event")
+
+	gotCard := float64(h.Count())
+	relErr := (gotCard - float64(distinct+1)) / float64(distinct+1)
+	if relErr < 0 {
+		relErr = -relErr
+	}
+	t.Logf("hll_count=%d expected=%d rel_err=%.4f", h.Count(), distinct+1, relErr)
+	if relErr >= 0.05 {
+		t.Errorf("HLL relative error %.4f exceeds 0.05 threshold", relErr)
+	}
+	hotEst := cm.EstimateString("hot-event")
+	t.Logf("countmin_hot_est=%d total=%d", hotEst, cm.Total())
+	if hotEst < 250 {
+		t.Errorf("CountMin undercounted hot-event: got %d, want >= 250", hotEst)
 	}
 }

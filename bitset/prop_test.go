@@ -47,6 +47,36 @@ func TestBitSet_Properties(t *testing.T) {
 		assertBitSetInvariants(t, &s)
 		proptest.False(t, "Has(x) after Delete", s.Has(x))
 	})
+
+	proptest.Check(t, "BitSet/Union_Intersects_Clone_laws", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(0, 300), 0, 25).Draw(t, "xs")
+		ys := rapid.SliceOfN(rapid.IntRange(0, 300), 0, 25).Draw(t, "ys")
+		a, b := New(), New()
+		for _, x := range xs {
+			a.Add(x)
+		}
+		for _, y := range ys {
+			b.Add(y)
+		}
+		wantIntersect := false
+		for _, x := range xs {
+			if b.Has(x) {
+				wantIntersect = true
+				break
+			}
+		}
+		proptest.Equal(t, "Intersects", a.Intersects(b), wantIntersect)
+		proptest.Equal(t, "Intersects symmetric", b.Intersects(a), wantIntersect)
+
+		ab := a.Clone()
+		ab.Union(b)
+		ba := b.Clone()
+		ba.Union(a)
+		assertBitSetInvariants(t, ab)
+		assertBitSetInvariants(t, ba)
+		proptest.Equal(t, "Union commutative String", ab.String(), ba.String())
+		proptest.True(t, "Clone independent", ab.Len() >= a.Len())
+	})
 }
 
 func TestBitSet_Complexity(t *testing.T) {
@@ -58,6 +88,11 @@ func TestBitSet_Complexity(t *testing.T) {
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "GetBit_and_Has", func() {
 		sinkBool = s.GetBit(500) && s.Has(500)
+	})
+	other := New(WithCapacity(2048))
+	other.Add(1500)
+	proptest.AssertZeroAllocs(t, "Intersects", func() {
+		sinkBool = s.Intersects(other)
 	})
 	proptest.AssertZeroAllocs(t, "CachedLen_First_Last", func() {
 		sink = s.Len()

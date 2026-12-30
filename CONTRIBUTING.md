@@ -91,7 +91,10 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | `d`, `r` | `*ArrayDeque[T]`, `*DisjointSet[T]`, `*RingBuffer[T]` |
 | `h`, `p` | `*Heap[T]`, `*PriorityMap[K, P]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
-| `f`, `tr` | `*Filter[T]`, `*Tree[K, V]` |
+| `f`, `tr` | `*Filter[T]`, `*BytesFilter`, `*Tree[K, V]` |
+| `m` | `*Matcher` (`ahocorasick`) |
+| `r` | `*Ring` (`hashring`), `*Rope` (`rope`) |
+| `h`, `s` | `*Sketch` (`hll` uses `h`; `countmin` uses `s`) |
 
 - **Avoid identifier shadowing**: Never shadow Go built-in identifiers (`max`, `min`, `len`, `cap`, `new`, or
   `delete`). Use descriptive names such as `maxElements`, `capacity`, `cmpFunc`, or `limit`.

@@ -9,9 +9,9 @@
 //
 // Concrete implementations live in dedicated subpackages under
 // github.com/lock14/collections (ahocorasick, arraydeque, bimap, bitset, bloom,
-// comparator, disjointset, graph, hashring, hashset, heap, intervaltree,
-// labeledgraph, linkedhashmap, linkedhashset, multiset, prioritymap,
-// ringbuffer, rope, treemap, treeset, and trie).
+// comparator, countmin, disjointset, graph, hashring, hashset, heap, hll,
+// intervaltree, labeledgraph, linkedhashmap, linkedhashset, multiset,
+// prioritymap, ringbuffer, rope, treemap, treeset, and trie).
 //
 // # Shared contracts
 //
