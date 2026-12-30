@@ -265,7 +265,8 @@ func (f *BytesFilter) EstimatedFalsePositiveRate() float64 {
 }
 
 // Compatible reports whether f and other share identical size and hash count
-// and can be merged with Union.
+// and can be merged with Union. Two zero-value filters report true because
+// their dimensions match.
 func (f *BytesFilter) Compatible(other *BytesFilter) bool {
 	return other != nil &&
 		f.numBits == other.numBits &&

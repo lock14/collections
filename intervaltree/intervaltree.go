@@ -13,10 +13,10 @@
 //
 //   - Set, Get, Has, Delete: O(log n)
 //   - Overlapping, Containing: O(log n + k)
-//   - HasOverlap: O(log n) when disjoint or early match; O(n) worst case for
-//     degenerate non-overlapping queries only if pruned bounds match
-//   - Len: O(1)
-//   - Clear, All: O(n)
+//   - HasOverlap: O(log n) in typical disjoint or overlapping cases; O(n)
+//     worst case when subtree bounds force full traversal
+//   - Len, Clear: O(1)
+//   - All: O(n)
 //
 // # Construction and behavior
 //

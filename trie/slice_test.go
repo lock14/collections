@@ -496,22 +496,22 @@ func TestSliceSet_Operations(t *testing.T) {
 	}
 }
 
-func TestSliceTrie_ReadOnlyViews(t *testing.T) {
+func TestSliceTrie_InterfaceCompliance(t *testing.T) {
 	t.Parallel()
 	m := NewSliceMap[byte, int]()
 	m.Set([]byte("app"), 1)
 	m.Set([]byte("bat"), 3)
 
-	var roMap Map[[]byte, int] = m
-	if roMap.Len() != 2 || !roMap.Has([]byte("app")) || !roMap.Has([]byte("bat")) {
-		t.Fatalf("unexpected read-only map state: %s", roMap.String())
+	var ifaceMap Map[[]byte, int] = m
+	if ifaceMap.Len() != 2 || !ifaceMap.Has([]byte("app")) || !ifaceMap.Has([]byte("bat")) {
+		t.Fatalf("unexpected interface map state: %s", ifaceMap.String())
 	}
 
 	s := NewSliceSet[byte]()
 	s.Add([]byte("go"))
-	var roSet Set[[]byte] = s
-	if roSet.Len() != 1 || !roSet.Has([]byte("go")) {
-		t.Fatalf("unexpected read-only set state: %s", roSet.String())
+	var ifaceSet Set[[]byte] = s
+	if ifaceSet.Len() != 1 || !ifaceSet.Has([]byte("go")) {
+		t.Fatalf("unexpected interface set state: %s", ifaceSet.String())
 	}
 }
 

@@ -37,8 +37,7 @@ func buildBenchUndirected(n int) *labeledgraph.Undirected[int, string] {
 func BenchmarkDirected_AddDeleteVertex(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		v := benchSize + (i & 1023)
 		g.AddVertex(v)
 		g.DeleteVertex(v)
@@ -48,8 +47,7 @@ func BenchmarkDirected_AddDeleteVertex(b *testing.B) {
 func BenchmarkDirected_AddDeleteEdge(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		v := (u + 503) % benchSize
 		g.AddEdge(u, v, "dyn")
@@ -59,20 +57,20 @@ func BenchmarkDirected_AddDeleteEdge(b *testing.B) {
 
 func BenchmarkDirected_AddVertex_Preallocated(b *testing.B) {
 	b.ReportAllocs()
-	g := labeledgraph.NewDirected[int, string](labeledgraph.WithCapacity(b.N))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		g.AddVertex(i)
+	for b.Loop() {
+		g := labeledgraph.NewDirected[int, string](labeledgraph.WithCapacity(benchSize))
+		for i := range benchSize {
+			g.AddVertex(i)
+		}
+		sinkInt = g.VertexCount()
 	}
-	sinkInt = g.VertexCount()
 }
 
 func BenchmarkDirected_HasEdge(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var ok bool
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
@@ -82,12 +80,11 @@ func BenchmarkDirected_HasEdge(b *testing.B) {
 func BenchmarkDirected_Label(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var (
 		lbl string
 		ok  bool
 	)
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		lbl, ok = g.Label(u, (u+1)%benchSize)
 	}
@@ -98,9 +95,8 @@ func BenchmarkDirected_Label(b *testing.B) {
 func BenchmarkDirected_Successors(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		for v, lbl := range g.Successors(i % benchSize) {
 			sum += v + len(lbl)
 		}
@@ -111,9 +107,8 @@ func BenchmarkDirected_Successors(b *testing.B) {
 func BenchmarkDirected_Predecessors(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		for u, lbl := range g.Predecessors(i % benchSize) {
 			sum += u + len(lbl)
 		}
@@ -124,9 +119,8 @@ func BenchmarkDirected_Predecessors(b *testing.B) {
 func BenchmarkDirected_Edges(b *testing.B) {
 	g := buildBenchDirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for e := range g.Edges() {
 			sum += e.From + e.To + len(e.Label)
 		}
@@ -137,9 +131,8 @@ func BenchmarkDirected_Edges(b *testing.B) {
 func BenchmarkUndirected_HasEdge(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var ok bool
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		u := i % benchSize
 		ok = g.HasEdge(u, (u+1)%benchSize)
 	}
@@ -149,9 +142,8 @@ func BenchmarkUndirected_HasEdge(b *testing.B) {
 func BenchmarkUndirected_Neighbors(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		for v, lbl := range g.Neighbors(i % benchSize) {
 			sum += v + len(lbl)
 		}
@@ -162,9 +154,8 @@ func BenchmarkUndirected_Neighbors(b *testing.B) {
 func BenchmarkUndirected_Edges(b *testing.B) {
 	g := buildBenchUndirected(benchSize)
 	b.ReportAllocs()
-	b.ResetTimer()
 	var sum int
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		for e := range g.Edges() {
 			sum += e.From + e.To + len(e.Label)
 		}
@@ -217,6 +208,36 @@ func BenchmarkShortestPathDirected(b *testing.B) {
 	b.ReportAllocs()
 	for b.Loop() {
 		path, dist, ok := labeledgraph.ShortestPathDirected(g, 0, benchSize-1, weight)
+		sinkInt = len(path) + dist
+		sinkBool = ok
+	}
+}
+
+func BenchmarkDirected_FindCycle(b *testing.B) {
+	g := labeledgraph.NewDirected[int, int](labeledgraph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1, 1)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		cyc, ok := g.FindCycle()
+		sinkInt = len(cyc)
+		sinkBool = ok
+	}
+}
+
+func BenchmarkShortestPathUndirected(b *testing.B) {
+	g := labeledgraph.NewUndirected[int, int](labeledgraph.WithCapacity(benchSize))
+	for i := range benchSize - 1 {
+		g.AddEdge(i, i+1, 1)
+		if i+3 < benchSize {
+			g.AddEdge(i, i+3, 4)
+		}
+	}
+	weight := func(w int) int { return w }
+	b.ReportAllocs()
+	for b.Loop() {
+		path, dist, ok := labeledgraph.ShortestPathUndirected(g, 0, benchSize-1, weight)
 		sinkInt = len(path) + dist
 		sinkBool = ok
 	}

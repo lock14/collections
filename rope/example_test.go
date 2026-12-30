@@ -8,7 +8,8 @@ import (
 )
 
 func ExampleNew() {
-	// Apply non-contiguous edits in reverse offset order without copying the whole buffer.
+	// Apply non-contiguous edits in reverse offset order without copying the
+	// whole buffer.
 	r := rope.New("func main() {\n\tprintln(\"hi\")\n}\n")
 	off := r.LineColToOffset(1, 9)
 	r.Replace(off, off+4, "\"hello world\"")

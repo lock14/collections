@@ -90,7 +90,8 @@ func TestRope_EditLinesAndBounds(t *testing.T) {
 	tall := New(strings.Repeat("0123456789\n", 1000))
 	tiny := New("z")
 	tall.root = join(tall.root, tiny.root)
-	// Insert big chunk at offset 1 to force left-heavy rebalance & double rotation.
+	// Insert big chunk at offset 1 to force left-heavy rebalance and double
+	// rotation.
 	big := strings.Repeat("x", 1000)
 	rebuilt := New(strings.Repeat("a", 200))
 	rebuilt.Insert(10, strings.Repeat("b", 200))

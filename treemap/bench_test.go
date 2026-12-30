@@ -32,8 +32,7 @@ func BenchmarkTreeMap_Set(b *testing.B) {
 		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
 			b.ReportAllocs()
 			keys := shuffledKeys(size)
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for b.Loop() {
 				m := treemap.New[int, int]()
 				for _, k := range keys {
 					m.Set(k, k)
@@ -50,8 +49,7 @@ func BenchmarkTreeMap_SetDelete(b *testing.B) {
 	for _, k := range keys {
 		m.Set(k, k)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		k := keys[i%benchSize]
 		m.Delete(k)
 		m.Set(k, i)
@@ -67,8 +65,7 @@ func BenchmarkTreeMap_Get(b *testing.B) {
 			for _, k := range keys {
 				m.Set(k, k)
 			}
-			b.ResetTimer()
-			for i := 0; i < b.N; i++ {
+			for i := 0; b.Loop(); i++ {
 				sinkInt, sinkBool = m.Get(keys[i%size])
 			}
 		})
@@ -81,8 +78,7 @@ func BenchmarkTreeMap_Floor(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		m.Set(i*2, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		var v int
 		sinkInt, v, sinkBool = m.Floor((i % benchSize) * 2)
 		sinkInt += v
@@ -95,8 +91,7 @@ func BenchmarkTreeMap_Higher(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		m.Set(i*2, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for i := 0; b.Loop(); i++ {
 		var v int
 		sinkInt, v, sinkBool = m.Higher((i % benchSize) * 2)
 		sinkInt += v
@@ -109,8 +104,7 @@ func BenchmarkTreeMap_First(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		m.Set(i, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		k, v, ok := m.First()
 		sinkInt = k + v
 		sinkBool = ok
@@ -123,8 +117,7 @@ func BenchmarkTreeMap_All(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		m.Set(i, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sum := 0
 		for k, v := range m.All() {
 			sum += k + v
@@ -140,8 +133,7 @@ func BenchmarkTreeMap_Between(b *testing.B) {
 	for i := 0; i < total; i++ {
 		m.Set(i, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		sum := 0
 		for k, v := range m.Between(5000, 5020) {
 			sum += k + v
@@ -156,8 +148,7 @@ func BenchmarkTreeMap_SetAll(b *testing.B) {
 	for i := 0; i < benchSize; i++ {
 		src.Set(i, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
+	for b.Loop() {
 		dst := treemap.New[int, int]()
 		dst.SetAll(src.All())
 		sinkInt = dst.Len()

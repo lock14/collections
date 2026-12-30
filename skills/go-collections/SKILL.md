@@ -2,7 +2,8 @@
 name: go-collections
 description: >-
   Choose and use github.com/lock14/collections generic Go 1.24+ data structures including sorted B-tree maps and sets,
-  bounded LRU caches, binary and indexed priority queues, Bloom filters, union-find, bidirectional maps, multisets,
+  bounded LRU caches, binary and indexed priority queues, Bloom filters, HyperLogLog, Count-Min sketches,
+  Aho-Corasick pattern matchers, consistent hash rings, text ropes, union-find, bidirectional maps, multisets,
   interval trees, ring buffers, bitsets, radix tries, deques, and typed graphs. Use when a Go project
   needs these specialized structures or references github.com/lock14/collections. Do not add this dependency when
   built-in slices or maps suffice.
@@ -42,7 +43,7 @@ go doc github.com/lock14/collections/<pkg>
 | Sorted map with range or proximity queries | `treemap` | `New`, `NewFunc` |
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
 | Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
-| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `FromBytes` |
+| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams`, `FromBytes` |
 | Mergeable cardinality estimation | `hll` | `New`, `FromBytes` |
 | Mergeable frequency estimation | `countmin` | `New`, `NewWithParams`, `FromBytes` |
 | Single-pass multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
@@ -51,6 +52,7 @@ go doc github.com/lock14/collections/<pkg>
 | FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
 | Unlabeled undirected or directed graph | `graph` | `NewUndirected`, `NewDirected` |
 | Edge-labeled or weighted graph | `labeledgraph` | `NewUndirected`, `NewDirected` |
+| Custom ordering or reverse comparator | `comparator` | `NaturalOrder`, `Reverse` |
 | Hash-backed unique element set | `hashset` | `New` |
 
 ## Core idioms and gotchas
@@ -67,10 +69,10 @@ go doc github.com/lock14/collections/<pkg>
 - **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`,
   `PeekBack`, `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of
   panicking. `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
-- **Zero-value safety**: Non-comparator types work immediately at their zero value. Types requiring constructor
-  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`, `prioritymap.PriorityMap`,
-  `ringbuffer.RingBuffer`, and `intervaltree.Tree`) treat zero-value reads as empty and panic on mutation unless
-  constructed first.
+- **Zero-value safety**: Non-comparator types without required parameters work immediately at their zero value. Types
+  requiring constructor parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`,
+  `bloom.BytesFilter`, `prioritymap.PriorityMap`, `ringbuffer.RingBuffer`, `intervaltree.Tree`, `hll.Sketch`, and
+  `countmin.Sketch`) treat zero-value reads as empty and panic on mutation unless constructed first.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**: `graph` and `labeledgraph` encode directedness in separate `Undirected` and `Directed` concrete

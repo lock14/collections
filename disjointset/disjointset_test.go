@@ -126,7 +126,8 @@ func TestDisjointSet_Operations(t *testing.T) {
 	if !d.Union(0, 2) {
 		t.Fatalf("Union(0, 2) = false, want true")
 	}
-	// Union smaller component {4} into larger component {0,1,2,3} to cover swap branch.
+	// Union smaller component {4} into larger component {0,1,2,3} to cover
+	// the swap branch.
 	if !d.Union(4, 0) {
 		t.Fatalf("Union(4, 0) = false, want true")
 	}
@@ -195,7 +196,8 @@ func TestDisjointSet_SelfUnionAndPathHalving(t *testing.T) {
 		t.Fatalf("repeat Union(42, 42) returned true, want false")
 	}
 
-	// Build a chain and confirm Find compresses paths while preserving SetCount.
+	// Build a chain and confirm Find compresses paths while preserving
+	// SetCount.
 	for i := range 32 {
 		d.Union(i, i+1)
 	}

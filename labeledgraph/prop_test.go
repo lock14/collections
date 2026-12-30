@@ -323,7 +323,8 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		}
 		proptest.Equal(t, "SCC covers all vertices", len(sccID), nVerts)
 		for e := range dg.Edges() {
-			// Reverse topological order: edges go from higher index to lower/equal.
+			// Reverse topological order: edges go from higher index to lower
+			// or equal index.
 			proptest.True(t, "SCC condensation order", sccID[e.From] >= sccID[e.To])
 		}
 

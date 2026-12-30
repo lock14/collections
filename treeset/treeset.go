@@ -12,8 +12,8 @@
 //   - Add, Delete, Has: O(log n)
 //   - AddAll: O(k log(n + k)) for k input elements
 //   - HasAll, DeleteAll: O(m log n) for input size m
-//   - RetainAll: O(n * C) for Set arguments when n <= m (where C is other.Has
-//     cost), or O(m log n) otherwise
+//   - RetainAll: O(n * (C + log n)) for Set arguments when n <= m (where C is
+//     other.Has cost), or O(m log n) otherwise
 //   - First, Last, PopFirst, PopLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded elements

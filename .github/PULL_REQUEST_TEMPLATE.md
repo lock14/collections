@@ -31,4 +31,4 @@ Summarize the problem or motivation in one or two short sentences, then list the
 - [ ] Added or updated table-driven unit tests in `<pkg>_test.go` and property or complexity suites in `prop_test.go`.
 - [ ] Added or updated black-box benchmarks in `bench_test.go` and checked regressions with `benchdiff` and `benchstat`.
 - [ ] Added or updated runnable examples with `// Output:` or `// Unordered output:` in `example_test.go`.
-- [ ] Synchronized Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `llms.txt`.
+- [ ] Synchronized Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `llms.txt`, and `skills/go-collections/SKILL.md`.

@@ -35,7 +35,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - [multiset](https://pkg.go.dev/github.com/lock14/collections/multiset): Hash-backed bag tracking positive element counts.
 - [prioritymap](https://pkg.go.dev/github.com/lock14/collections/prioritymap): Indexed binary heap implementing `collections.Map[K, P]` with key reprioritization and deletion.
 - [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular buffer.
-- [rope](https://pkg.go.dev/github.com/lock14/collections/rope): AVL-balanced text rope with line/column indexing.
+- [rope](https://pkg.go.dev/github.com/lock14/collections/rope): AVL-balanced text rope with line and column indexing.
 - [treemap](https://pkg.go.dev/github.com/lock14/collections/treemap): B-tree `collections.SortedMap[K, V]` with range and proximity queries.
 - [treeset](https://pkg.go.dev/github.com/lock14/collections/treeset): B-tree `collections.SortedSet[T]` with range and proximity queries.
 - [trie](https://pkg.go.dev/github.com/lock14/collections/trie): Compressed radix tries for `string` and `[]E` keys.

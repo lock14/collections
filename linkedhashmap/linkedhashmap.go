@@ -24,9 +24,9 @@
 // [New] and [NewLRU] panic if capacity is negative, maxElements is less than
 // 1, or an option is nil. [LinkedHashMap.First], [LinkedHashMap.Last],
 // [LinkedHashMap.PopFirst], and [LinkedHashMap.PopLast] return
-// (zero, zero, false) when empty. Evicting an entry during bounded Set or
-// SetFirst reuses the evicted node in place for zero-allocation steady-state
-// LRU operation.
+// (zero, zero, false) when empty. Evicting an entry during bounded Set,
+// SetEvict, or SetFirst reuses the evicted node in place for zero-allocation
+// steady-state LRU operation.
 //
 // # Concurrency
 //

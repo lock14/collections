@@ -151,7 +151,8 @@ func TestTree_QueriesAndEarlyBreaks(t *testing.T) {
 	tr.Set(15, 20, "d")
 	tr.Set(0, 25, "all")
 
-	// Half-open boundary checks: [5, 8) overlaps [3, 8) and [0, 25), NOT [1, 5) or [8, 12).
+	// Half-open boundary checks: [5, 8) overlaps [3, 8) and [0, 25), not
+	// [1, 5) or [8, 12).
 	ov := slices.Collect(tr.Overlapping(5, 8))
 	var got []string
 	for _, e := range ov {
