@@ -10,15 +10,15 @@ import (
 )
 
 var (
-	_ Map[string, int]                    = (*stringMap[int])(nil)
-	_ MutableMap[string, int]             = (*stringMap[int])(nil)
-	_ collections.MutableMap[string, int] = (*stringMap[int])(nil)
-	_ fmt.Stringer                        = (*stringMap[int])(nil)
+	_ Map[string, int]                    = (*StringMap[int])(nil)
+	_ MutableMap[string, int]             = (*StringMap[int])(nil)
+	_ collections.MutableMap[string, int] = (*StringMap[int])(nil)
+	_ fmt.Stringer                        = (*StringMap[int])(nil)
 
-	_ Set[string]                    = (*stringSet)(nil)
-	_ MutableSet[string]             = (*stringSet)(nil)
-	_ collections.MutableSet[string] = (*stringSet)(nil)
-	_ fmt.Stringer                   = (*stringSet)(nil)
+	_ Set[string]                    = (*StringSet)(nil)
+	_ MutableSet[string]             = (*StringSet)(nil)
+	_ collections.MutableSet[string] = (*StringSet)(nil)
+	_ fmt.Stringer                   = (*StringSet)(nil)
 )
 
 type stringNode[V any] struct {
@@ -27,10 +27,13 @@ type stringNode[V any] struct {
 	hasValue bool
 }
 
-type stringMap[V any] struct {
-	root      *stringNode[V]
-	size      int
-	iterDepth int
+// StringMap is a prefix-tree map for string keys. Do not use a zero-value
+// StringMap directly; construct one with NewMap.
+type StringMap[V any] struct {
+	root     *stringNode[V]
+	size     int
+	inBulk   bool
+	selfIter bool
 }
 
 type stringEntry[V any] struct {
@@ -38,24 +41,37 @@ type stringEntry[V any] struct {
 	val V
 }
 
-type stringSet struct {
-	m *stringMap[struct{}]
+type stringPathStep[V any] struct {
+	parent *stringNode[V]
+	b      byte
 }
 
-func newStringMap[V any]() *stringMap[V] {
-	return &stringMap[V]{
+type stringIterFrame[V any] struct {
+	node  *stringNode[V]
+	b     byte
+	depth int
+}
+
+// StringSet is a prefix-tree set for string elements. Do not use a zero-value
+// StringSet directly; construct one with NewSet.
+type StringSet struct {
+	m *StringMap[struct{}]
+}
+
+func newStringMap[V any]() *StringMap[V] {
+	return &StringMap[V]{
 		root: &stringNode[V]{},
 	}
 }
 
-func newStringSet() *stringSet {
-	return &stringSet{
+func newStringSet() *StringSet {
+	return &StringSet{
 		m: newStringMap[struct{}](),
 	}
 }
 
 // Put associates the specified value with the specified key in the map.
-func (m *stringMap[V]) Put(key string, value V) {
+func (m *StringMap[V]) Put(key string, value V) {
 	node := m.root
 	for i := 0; i < len(key); i++ {
 		if node.children == nil {
@@ -78,11 +94,16 @@ func (m *stringMap[V]) Put(key string, value V) {
 
 // PutAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
-func (m *stringMap[V]) PutAll(seq iter.Seq2[string, V]) {
+func (m *StringMap[V]) PutAll(seq iter.Seq2[string, V]) {
+	prevBulk, prevSelf := m.inBulk, m.selfIter
+	m.inBulk = true
+	m.selfIter = false
+	defer m.restoreBulk(prevBulk, prevSelf)
+
 	var buf []stringEntry[V]
 	buffered := false
 	for k, v := range seq {
-		if buffered || m.iterDepth > 0 {
+		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, stringEntry[V]{key: k, val: v})
 			continue
@@ -95,31 +116,90 @@ func (m *stringMap[V]) PutAll(seq iter.Seq2[string, V]) {
 }
 
 // Remove removes the mapping for the specified key from the map if present.
-func (m *stringMap[V]) Remove(key string) {
-	if m.removeNode(m.root, key, 0) {
-		m.size--
+func (m *StringMap[V]) Remove(key string) {
+	var pathBuf [64]stringPathStep[V]
+	path := pathBuf[:0]
+	node := m.root
+	for i := 0; i < len(key); i++ {
+		if node.children == nil {
+			return
+		}
+		b := key[i]
+		next, ok := node.children[b]
+		if !ok {
+			return
+		}
+		path = append(path, stringPathStep[V]{parent: node, b: b})
+		node = next
+	}
+	if !node.hasValue {
+		return
+	}
+	node.hasValue = false
+	var zero V
+	node.value = zero
+	m.size--
+	for i := len(path) - 1; i >= 0; i-- {
+		step := path[i]
+		child := step.parent.children[step.b]
+		if child.hasValue || len(child.children) > 0 {
+			break
+		}
+		delete(step.parent.children, step.b)
 	}
 }
 
 // RemovePrefix removes all key-value pairs whose keys start with the given
 // prefix.
-func (m *stringMap[V]) RemovePrefix(prefix string) {
+func (m *StringMap[V]) RemovePrefix(prefix string) {
 	if prefix == "" {
 		m.Clear()
 		return
 	}
-	m.removePrefixNode(m.root, prefix, 0)
+	var pathBuf [64]stringPathStep[V]
+	path := pathBuf[:0]
+	node := m.root
+	for i := 0; i < len(prefix)-1; i++ {
+		if node.children == nil {
+			return
+		}
+		b := prefix[i]
+		next, ok := node.children[b]
+		if !ok {
+			return
+		}
+		path = append(path, stringPathStep[V]{parent: node, b: b})
+		node = next
+	}
+	if node.children == nil {
+		return
+	}
+	lastByte := prefix[len(prefix)-1]
+	target, ok := node.children[lastByte]
+	if !ok {
+		return
+	}
+	m.size -= countStringValues(target)
+	delete(node.children, lastByte)
+	for i := len(path) - 1; i >= 0; i-- {
+		step := path[i]
+		child := step.parent.children[step.b]
+		if child.hasValue || len(child.children) > 0 {
+			break
+		}
+		delete(step.parent.children, step.b)
+	}
 }
 
 // Clear removes all key-value pairs from the map.
-func (m *stringMap[V]) Clear() {
+func (m *StringMap[V]) Clear() {
 	m.root = &stringNode[V]{}
 	m.size = 0
 }
 
 // Get returns the value associated with the specified key, and a boolean
 // indicating whether it was found.
-func (m *stringMap[V]) Get(key string) (V, bool) {
+func (m *StringMap[V]) Get(key string) (V, bool) {
 	node := m.getNode(key)
 	if node != nil && node.hasValue {
 		return node.value, true
@@ -129,24 +209,24 @@ func (m *stringMap[V]) Get(key string) (V, bool) {
 }
 
 // ContainsKey returns true if the map contains a mapping for the specified key.
-func (m *stringMap[V]) ContainsKey(key string) bool {
+func (m *StringMap[V]) ContainsKey(key string) bool {
 	node := m.getNode(key)
 	return node != nil && node.hasValue
 }
 
 // Size returns the number of key-value pairs in the map.
-func (m *stringMap[V]) Size() int {
+func (m *StringMap[V]) Size() int {
 	return m.size
 }
 
 // Empty returns true if the map contains no key-value pairs.
-func (m *stringMap[V]) Empty() bool {
+func (m *StringMap[V]) Empty() bool {
 	return m.size == 0
 }
 
 // HasPrefix returns true if at least one key in the map starts with the given
 // prefix.
-func (m *stringMap[V]) HasPrefix(prefix string) bool {
+func (m *StringMap[V]) HasPrefix(prefix string) bool {
 	if prefix == "" {
 		return m.size > 0
 	}
@@ -155,7 +235,7 @@ func (m *stringMap[V]) HasPrefix(prefix string) bool {
 
 // LongestPrefixOf returns the longest key in the map that is a prefix of the
 // given query.
-func (m *stringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
+func (m *StringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 	node := m.root
 	var longestKey string
 	var longestVal V
@@ -187,7 +267,7 @@ func (m *stringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 
 // ShortestPrefixOf returns the shortest key in the map that is a prefix of the
 // given query.
-func (m *stringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
+func (m *StringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	node := m.root
 	if node.hasValue {
 		return "", node.value, true
@@ -211,20 +291,20 @@ func (m *stringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 
 // All returns an iterator over all key-value pairs in the map in
 // lexicographical key order.
-func (m *stringMap[V]) All() iter.Seq2[string, V] {
+func (m *StringMap[V]) All() iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		if m.size == 0 {
 			return
 		}
-		buf := make([]byte, 0, 32)
-		m.iterDepth++
-		m.iterate(m.root, &buf, yield)
-		m.iterDepth--
+		if m.inBulk {
+			m.selfIter = true
+		}
+		m.iterate(m.root, "", yield)
 	}
 }
 
 // Keys returns an iterator over all keys in the map in lexicographical order.
-func (m *stringMap[V]) Keys() iter.Seq[string] {
+func (m *StringMap[V]) Keys() iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for k := range m.All() {
 			if !yield(k) {
@@ -236,36 +316,36 @@ func (m *stringMap[V]) Keys() iter.Seq[string] {
 
 // Values returns an iterator over all values in the map in lexicographical key
 // order.
-func (m *stringMap[V]) Values() iter.Seq[V] {
+func (m *StringMap[V]) Values() iter.Seq[V] {
 	return func(yield func(V) bool) {
 		if m.size == 0 {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.iterateValues(m.root, yield)
-		m.iterDepth--
 	}
 }
 
 // EntriesWithPrefix returns an iterator over all key-value pairs whose keys
 // start with the given prefix.
-func (m *stringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
+func (m *StringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.getNode(prefix)
 		if node == nil {
 			return
 		}
-		buf := make([]byte, len(prefix), len(prefix)+16)
-		copy(buf, prefix)
-		m.iterDepth++
-		m.iterate(node, &buf, yield)
-		m.iterDepth--
+		if m.inBulk {
+			m.selfIter = true
+		}
+		m.iterate(node, prefix, yield)
 	}
 }
 
 // KeysWithPrefix returns an iterator over all keys that start with the given
 // prefix.
-func (m *stringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
+func (m *StringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for k := range m.EntriesWithPrefix(prefix) {
 			if !yield(k) {
@@ -277,27 +357,29 @@ func (m *stringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string] {
 
 // ValuesWithPrefix returns an iterator over all values whose keys start with
 // the given prefix.
-func (m *stringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
+func (m *StringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 	return func(yield func(V) bool) {
 		node := m.getNode(prefix)
 		if node == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.iterateValues(node, yield)
-		m.iterDepth--
 	}
 }
 
 // PrefixesOf returns an iterator over all key-value pairs in the map whose
 // keys are a prefix of the given query.
-func (m *stringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
+func (m *StringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.root
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		if node.hasValue {
 			if !yield("", node.value) {
-				m.iterDepth--
 				return
 			}
 		}
@@ -312,17 +394,15 @@ func (m *stringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 			node = next
 			if node.hasValue {
 				if !yield(query[:i+1], node.value) {
-					m.iterDepth--
 					return
 				}
 			}
 		}
-		m.iterDepth--
 	}
 }
 
 // String returns the string representation of the map.
-func (m *stringMap[V]) String() string {
+func (m *StringMap[V]) String() string {
 	if m.size == 0 {
 		return "map[]"
 	}
@@ -343,20 +423,35 @@ func (m *stringMap[V]) String() string {
 }
 
 // Add inserts the specified element into the set.
-func (s *stringSet) Add(item string) {
+func (s *StringSet) Add(item string) {
 	s.m.Put(item, struct{}{})
 }
 
 // AddAll inserts all elements from the given sequence into the set.
-func (s *stringSet) AddAll(sequence iter.Seq[string]) {
+func (s *StringSet) AddAll(sequence iter.Seq[string]) {
+	prevBulk, prevSelf := s.m.inBulk, s.m.selfIter
+	s.m.inBulk = true
+	s.m.selfIter = false
+	defer s.m.restoreBulk(prevBulk, prevSelf)
+
+	var buf []string
+	buffered := false
 	for t := range sequence {
+		if buffered || s.m.selfIter {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Add(t)
+	}
+	for _, t := range buf {
 		s.Add(t)
 	}
 }
 
 // Remove removes and returns an element from the set.
 // It panics if the set is empty.
-func (s *stringSet) Remove() string {
+func (s *StringSet) Remove() string {
 	for k := range s.m.Keys() {
 		s.m.Remove(k)
 		return k
@@ -365,31 +460,22 @@ func (s *stringSet) Remove() string {
 }
 
 // RemoveElement removes the specified element from the set if present.
-func (s *stringSet) RemoveElement(item string) {
+func (s *StringSet) RemoveElement(item string) {
 	s.m.Remove(item)
 }
 
 // RemoveAll removes all elements of the specified collection from this set.
-func (s *stringSet) RemoveAll(other collections.Collection[string]) {
-	if s.Empty() {
-		return
-	}
-	if otherSet, ok := other.(*stringSet); ok && otherSet == s {
-		s.Clear()
-		return
-	}
-	for t := range other.All() {
-		s.RemoveElement(t)
-	}
+func (s *StringSet) RemoveAll(other collections.Collection[string]) {
+	setRemoveAll(s, s, other)
 }
 
 // RetainAll retains only the elements in this set that are contained in the
 // specified collection.
-func (s *stringSet) RetainAll(other collections.Collection[string]) {
+func (s *StringSet) RetainAll(other collections.Collection[string]) {
 	if s.Empty() {
 		return
 	}
-	if otherSet, ok := other.(*stringSet); ok && otherSet == s {
+	if otherSet, ok := other.(*StringSet); ok && otherSet == s {
 		return
 	}
 	newMap := newStringMap[struct{}]()
@@ -402,79 +488,71 @@ func (s *stringSet) RetainAll(other collections.Collection[string]) {
 }
 
 // RemovePrefix removes all elements that start with the given prefix.
-func (s *stringSet) RemovePrefix(prefix string) {
+func (s *StringSet) RemovePrefix(prefix string) {
 	s.m.RemovePrefix(prefix)
 }
 
 // Clear removes all elements from the set.
-func (s *stringSet) Clear() {
+func (s *StringSet) Clear() {
 	s.m.Clear()
 }
 
 // Contains returns true if this set contains the specified element.
-func (s *stringSet) Contains(item string) bool {
+func (s *StringSet) Contains(item string) bool {
 	return s.m.ContainsKey(item)
 }
 
 // ContainsAll returns true if this set contains all elements of the specified
 // collection.
-func (s *stringSet) ContainsAll(other collections.Collection[string]) bool {
-	if otherSet, ok := other.(*stringSet); ok && otherSet == s {
-		return true
-	}
-	for item := range other.All() {
-		if !s.Contains(item) {
-			return false
-		}
-	}
-	return true
+func (s *StringSet) ContainsAll(other collections.Collection[string]) bool {
+	return setContainsAll(s, s, other)
 }
 
 // Size returns the number of elements in the set.
-func (s *stringSet) Size() int {
+func (s *StringSet) Size() int {
 	return s.m.Size()
 }
 
 // Empty returns true if the set contains no elements.
-func (s *stringSet) Empty() bool {
+func (s *StringSet) Empty() bool {
 	return s.m.Empty()
 }
 
 // HasPrefix returns true if at least one element in the set starts with the
 // given prefix.
-func (s *stringSet) HasPrefix(prefix string) bool {
+func (s *StringSet) HasPrefix(prefix string) bool {
 	return s.m.HasPrefix(prefix)
 }
 
 // LongestPrefixOf returns the longest element in the set that is a prefix of
 // the given query.
-func (s *stringSet) LongestPrefixOf(query string) (string, bool) {
+func (s *StringSet) LongestPrefixOf(query string) (string, bool) {
 	k, _, ok := s.m.LongestPrefixOf(query)
 	return k, ok
 }
 
 // ShortestPrefixOf returns the shortest element in the set that is a prefix of
 // the given query.
-func (s *stringSet) ShortestPrefixOf(query string) (string, bool) {
+func (s *StringSet) ShortestPrefixOf(query string) (string, bool) {
 	k, _, ok := s.m.ShortestPrefixOf(query)
 	return k, ok
 }
 
 // All returns an iterator over all elements in the set in lexicographical
 // order.
-func (s *stringSet) All() iter.Seq[string] {
+func (s *StringSet) All() iter.Seq[string] {
 	return s.m.Keys()
 }
 
 // ElementsWithPrefix returns an iterator over all elements that start with the
 // given prefix.
-func (s *stringSet) ElementsWithPrefix(prefix string) iter.Seq[string] {
+func (s *StringSet) ElementsWithPrefix(prefix string) iter.Seq[string] {
 	return s.m.KeysWithPrefix(prefix)
 }
 
 // PrefixesOf returns an iterator over all elements in the set that are a
 // prefix of the given query.
-func (s *stringSet) PrefixesOf(query string) iter.Seq[string] {
+func (s *StringSet) PrefixesOf(query string) iter.Seq[string] {
 	return func(yield func(string) bool) {
 		for k := range s.m.PrefixesOf(query) {
 			if !yield(k) {
@@ -485,7 +563,7 @@ func (s *stringSet) PrefixesOf(query string) iter.Seq[string] {
 }
 
 // String returns the string representation of the set.
-func (s *stringSet) String() string {
+func (s *StringSet) String() string {
 	if s.Empty() {
 		return "[]"
 	}
@@ -503,7 +581,12 @@ func (s *stringSet) String() string {
 	return sb.String()
 }
 
-func (m *stringMap[V]) getNode(prefix string) *stringNode[V] {
+func (m *StringMap[V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
+}
+
+func (m *StringMap[V]) getNode(prefix string) *stringNode[V] {
 	node := m.root
 	for i := 0; i < len(prefix); i++ {
 		if node.children == nil {
@@ -518,128 +601,95 @@ func (m *stringMap[V]) getNode(prefix string) *stringNode[V] {
 	return node
 }
 
-func (m *stringMap[V]) removeNode(node *stringNode[V], key string, depth int) bool {
-	if depth == len(key) {
-		if !node.hasValue {
-			return false
-		}
-		node.hasValue = false
-		var zero V
-		node.value = zero
-		return true
-	}
-	if node.children == nil {
-		return false
-	}
-	b := key[depth]
-	next, ok := node.children[b]
-	if !ok {
-		return false
-	}
-	removed := m.removeNode(next, key, depth+1)
-	if removed && !next.hasValue && len(next.children) == 0 {
-		delete(node.children, b)
-	}
-	return removed
-}
-
-func (m *stringMap[V]) removePrefixNode(node *stringNode[V], prefix string, depth int) bool {
-	if depth == len(prefix)-1 {
-		if node.children == nil {
-			return false
-		}
-		b := prefix[depth]
-		target, ok := node.children[b]
-		if !ok {
-			return false
-		}
-		m.size -= m.countValues(target)
-		delete(node.children, b)
-		return true
-	}
-	if node.children == nil {
-		return false
-	}
-	b := prefix[depth]
-	next, ok := node.children[b]
-	if !ok {
-		return false
-	}
-	removed := m.removePrefixNode(next, prefix, depth+1)
-	if removed && !next.hasValue && len(next.children) == 0 {
-		delete(node.children, b)
-	}
-	return removed
-}
-
-func (m *stringMap[V]) countValues(node *stringNode[V]) int {
+func countStringValues[V any](start *stringNode[V]) int {
+	var stackBuf [64]*stringNode[V]
+	stack := append(stackBuf[:0], start)
 	count := 0
-	if node.hasValue {
-		count++
-	}
-	for _, child := range node.children {
-		count += m.countValues(child)
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if node.hasValue {
+			count++
+		}
+		for _, child := range node.children {
+			stack = append(stack, child)
+		}
 	}
 	return count
 }
 
-func (m *stringMap[V]) iterate(node *stringNode[V], buf *[]byte, yield func(string, V) bool) bool {
-	if node.hasValue {
-		if !yield(string(*buf), node.value) {
-			return false
-		}
+func (m *StringMap[V]) iterate(start *stringNode[V], prefix string, yield func(string, V) bool) {
+	var stackBuf [64]stringIterFrame[V]
+	stack := append(stackBuf[:0], stringIterFrame[V]{node: start, depth: len(prefix)})
+	var bufArr [64]byte
+	var buf []byte
+	if len(prefix) <= len(bufArr) {
+		buf = append(bufArr[:0], prefix...)
+	} else {
+		buf = []byte(prefix)
 	}
-	if len(node.children) == 1 {
-		for b, next := range node.children {
-			*buf = append(*buf, b)
-			ok := m.iterate(next, buf, yield)
-			*buf = (*buf)[:len(*buf)-1]
-			return ok
+	var keys [256]byte
+
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if f.depth > len(prefix) {
+			buf = append(buf[:f.depth-1], f.b)
 		}
-	}
-	if len(node.children) > 1 {
-		var keys [256]byte
-		n := 0
-		for b := range node.children {
-			keys[n] = b
-			n++
-		}
-		slices.Sort(keys[:n])
-		for _, b := range keys[:n] {
-			*buf = append(*buf, b)
-			if !m.iterate(node.children[b], buf, yield) {
-				return false
+		node := f.node
+		if node.hasValue {
+			if !yield(string(buf), node.value) {
+				return
 			}
-			*buf = (*buf)[:len(*buf)-1]
+		}
+		n := len(node.children)
+		if n == 1 {
+			for b, next := range node.children {
+				stack = append(stack, stringIterFrame[V]{node: next, b: b, depth: f.depth + 1})
+			}
+		} else if n > 1 {
+			i := 0
+			for b := range node.children {
+				keys[i] = b
+				i++
+			}
+			slices.Sort(keys[:n])
+			for j := n - 1; j >= 0; j-- {
+				b := keys[j]
+				stack = append(stack, stringIterFrame[V]{node: node.children[b], b: b, depth: f.depth + 1})
+			}
 		}
 	}
-	return true
 }
 
-func (m *stringMap[V]) iterateValues(node *stringNode[V], yield func(V) bool) bool {
-	if node.hasValue {
-		if !yield(node.value) {
-			return false
+func (m *StringMap[V]) iterateValues(start *stringNode[V], yield func(V) bool) {
+	var stackBuf [64]*stringNode[V]
+	stack := append(stackBuf[:0], start)
+	var keys [256]byte
+
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if node.hasValue {
+			if !yield(node.value) {
+				return
+			}
 		}
-	}
-	if len(node.children) == 1 {
-		for _, next := range node.children {
-			return m.iterateValues(next, yield)
-		}
-	}
-	if len(node.children) > 1 {
-		var keys [256]byte
-		n := 0
-		for b := range node.children {
-			keys[n] = b
-			n++
-		}
-		slices.Sort(keys[:n])
-		for _, b := range keys[:n] {
-			if !m.iterateValues(node.children[b], yield) {
-				return false
+		n := len(node.children)
+		if n == 1 {
+			for _, next := range node.children {
+				stack = append(stack, next)
+			}
+		} else if n > 1 {
+			i := 0
+			for b := range node.children {
+				keys[i] = b
+				i++
+			}
+			slices.Sort(keys[:n])
+			for j := n - 1; j >= 0; j-- {
+				stack = append(stack, node.children[keys[j]])
 			}
 		}
 	}
-	return true
 }

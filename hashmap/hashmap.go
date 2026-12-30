@@ -59,8 +59,9 @@ func WithCapacity(capacity int) Option {
 // HashMap wraps Go's built-in map to implement collections.MutableMap. Do not
 // write to a zero-value HashMap; construct one with New or Wrap.
 type HashMap[K comparable, V any] struct {
-	m         map[K]V
-	iterDepth int
+	m        map[K]V
+	inBulk   bool
+	selfIter bool
 }
 
 type kvPair[K, V any] struct {
@@ -73,6 +74,9 @@ type kvPair[K, V any] struct {
 func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 	cfg := &config{}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("hashmap: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -104,10 +108,15 @@ func (m *HashMap[K, V]) Put(key K, value V) {
 // PutAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
 func (m *HashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	prevBulk, prevSelf := m.inBulk, m.selfIter
+	m.inBulk = true
+	m.selfIter = false
+	defer m.restoreBulk(prevBulk, prevSelf)
+
 	var buf []kvPair[K, V]
 	buffered := false
 	for k, v := range seq {
-		if buffered || m.iterDepth > 0 {
+		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, kvPair[K, V]{key: k, val: v})
 			continue
@@ -155,42 +164,42 @@ func (m *HashMap[K, V]) Empty() bool {
 // All returns an iterator over all key-value pairs in the map.
 func (m *HashMap[K, V]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for k, v := range m.m {
 			if !yield(k, v) {
-				m.iterDepth--
 				return
 			}
 		}
-		m.iterDepth--
 	}
 }
 
 // Keys returns an iterator over all keys in the map.
 func (m *HashMap[K, V]) Keys() iter.Seq[K] {
 	return func(yield func(K) bool) {
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for k := range m.m {
 			if !yield(k) {
-				m.iterDepth--
 				return
 			}
 		}
-		m.iterDepth--
 	}
 }
 
 // Values returns an iterator over all values in the map.
 func (m *HashMap[K, V]) Values() iter.Seq[V] {
 	return func(yield func(V) bool) {
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for _, v := range m.m {
 			if !yield(v) {
-				m.iterDepth--
 				return
 			}
 		}
-		m.iterDepth--
 	}
 }
 
@@ -212,4 +221,9 @@ func (m *HashMap[K, V]) String() string {
 	}
 	sb.WriteByte(']')
 	return sb.String()
+}
+
+func (m *HashMap[K, V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
 }

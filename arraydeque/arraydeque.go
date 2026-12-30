@@ -77,11 +77,10 @@ func WithCapacity(capacity int) Option {
 // circular slice. The zero value for ArrayDeque is an empty deque ready to
 // use.
 type ArrayDeque[T any] struct {
-	slice     []T
-	front     int
-	back      int
-	size      int
-	iterDepth int
+	slice []T
+	front int
+	back  int
+	size  int
 }
 
 // New creates an empty ArrayDeque whose initial size is 0. It panics if a
@@ -89,6 +88,9 @@ type ArrayDeque[T any] struct {
 func New[T any](opts ...Option) *ArrayDeque[T] {
 	cfg := defaultConfig()
 	for _, opt := range opts {
+		if opt == nil {
+			panic("arraydeque: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -140,17 +142,7 @@ func (d *ArrayDeque[T]) Push(t T) {
 // AddAll appends all elements from the given sequence to the back of this
 // deque.
 func (d *ArrayDeque[T]) AddAll(sequence iter.Seq[T]) {
-	var buf []T
-	buffered := false
 	for t := range sequence {
-		if buffered || d.iterDepth > 0 {
-			buffered = true
-			buf = append(buf, t)
-			continue
-		}
-		d.Add(t)
-	}
-	for _, t := range buf {
 		d.Add(t)
 	}
 }
@@ -201,8 +193,8 @@ func (d *ArrayDeque[T]) Pop() T {
 	return d.RemoveFront()
 }
 
-// Clear removes all elements from this deque and releases backing memory for
-// garbage collection.
+// Clear removes all elements from this deque while retaining its backing
+// capacity.
 func (d *ArrayDeque[T]) Clear() {
 	if d.size > 0 {
 		if d.front < d.back {
@@ -212,7 +204,6 @@ func (d *ArrayDeque[T]) Clear() {
 			clear(d.slice[:d.back])
 		}
 	}
-	d.slice = nil
 	d.front = 0
 	d.back = 0
 	d.size = 0
@@ -259,21 +250,19 @@ func (d *ArrayDeque[T]) Empty() bool {
 // All returns an iterator over all elements in this deque from front to back.
 func (d *ArrayDeque[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		d.iterDepth++
-		count := 0
-		i := d.front
-		for count < d.size {
-			if !yield(d.slice[i]) {
-				d.iterDepth--
+		s, i, rem := d.slice, d.front, d.size
+		if rem == 0 {
+			return
+		}
+		for range rem {
+			if !yield(s[i]) {
 				return
 			}
 			i++
-			if i == len(d.slice) {
+			if i == len(s) {
 				i = 0
 			}
-			count++
 		}
-		d.iterDepth--
 	}
 }
 
@@ -281,24 +270,23 @@ func (d *ArrayDeque[T]) All() iter.Seq[T] {
 // front.
 func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		d.iterDepth++
-		count := 0
+		s, rem := d.slice, d.size
+		if rem == 0 {
+			return
+		}
 		i := d.back - 1
 		if i < 0 {
-			i = len(d.slice) - 1
+			i = len(s) - 1
 		}
-		for count < d.size {
-			if !yield(d.slice[i]) {
-				d.iterDepth--
+		for range rem {
+			if !yield(s[i]) {
 				return
 			}
 			i--
 			if i < 0 {
-				i = len(d.slice) - 1
+				i = len(s) - 1
 			}
-			count++
 		}
-		d.iterDepth--
 	}
 }
 

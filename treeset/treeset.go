@@ -11,6 +11,9 @@
 //
 //   - Add, Remove, RemoveElement, Contains: O(log n)
 //   - AddAll: O(k log(n + k)) for k input elements
+//   - ContainsAll, RemoveAll: O(m log n) for input size m
+//   - RetainAll: O(n * C) for Set arguments when n <= m (where C is
+//     other.Contains cost), or O(m log n) otherwise (with O(min(n, m)) space)
 //   - First, Last, PollFirst, PollLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded elements
@@ -82,8 +85,11 @@ func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
 // TreeSet represents a sorted set of unique elements backed by a B-tree. Do not
 // use a zero-value TreeSet directly; construct one with New or NewOrdered.
 type TreeSet[T any] struct {
-	m         *treemap.TreeMap[T, struct{}]
-	iterDepth int
+	m          *treemap.TreeMap[T, struct{}]
+	degree     int
+	comparator comparator.Comparator[T]
+	inBulk     bool
+	selfIter   bool
 }
 
 // New creates an empty TreeSet configured with the given options.
@@ -93,6 +99,9 @@ func New[T any](opts ...Option[T]) *TreeSet[T] {
 		degree: DefaultDegree,
 	}
 	for _, option := range opts {
+		if option == nil {
+			panic("treeset: option cannot be nil")
+		}
 		option(cfg)
 	}
 	if cfg.degree < 2 {
@@ -107,6 +116,8 @@ func New[T any](opts ...Option[T]) *TreeSet[T] {
 			treemap.WithDegree[T](cfg.degree),
 			treemap.WithComparator[T](cfg.comparator),
 		),
+		degree:     cfg.degree,
+		comparator: cfg.comparator,
 	}
 }
 
@@ -127,10 +138,15 @@ func (s *TreeSet[T]) Add(item T) {
 
 // AddAll inserts all elements from the given sequence into the set.
 func (s *TreeSet[T]) AddAll(sequence iter.Seq[T]) {
+	prevBulk, prevSelf := s.inBulk, s.selfIter
+	s.inBulk = true
+	s.selfIter = false
+	defer s.restoreBulk(prevBulk, prevSelf)
+
 	var buf []T
 	buffered := false
 	for t := range sequence {
-		if buffered || s.iterDepth > 0 {
+		if buffered || s.selfIter {
 			buffered = true
 			buf = append(buf, t)
 			continue
@@ -190,16 +206,28 @@ func (s *TreeSet[T]) RetainAll(other collections.Collection[T]) {
 	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
 		return
 	}
-	intersection := make([]T, 0, min(s.Size(), other.Size()))
+	if otherSet, ok := other.(collections.Set[T]); ok && s.Size() <= otherSet.Size() {
+		var drop []T
+		for item := range s.All() {
+			if !otherSet.Contains(item) {
+				drop = append(drop, item)
+			}
+		}
+		for _, item := range drop {
+			s.RemoveElement(item)
+		}
+		return
+	}
+	kept := treemap.New[T, struct{}](
+		treemap.WithDegree[T](s.degree),
+		treemap.WithComparator[T](s.comparator),
+	)
 	for t := range other.All() {
-		if s.Contains(t) {
-			intersection = append(intersection, t)
+		if k, _, ok := s.m.Floor(t); ok && s.comparator(k, t) == 0 {
+			kept.Put(k, struct{}{})
 		}
 	}
-	s.Clear()
-	for _, t := range intersection {
-		s.Add(t)
-	}
+	s.m = kept
 }
 
 // Clear removes all elements from the set.
@@ -281,28 +309,28 @@ func (s *TreeSet[T]) Higher(item T) (T, bool) {
 // All returns an iterator over all elements of this set in ascending order.
 func (s *TreeSet[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.Keys() {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
 // Backward returns an iterator over the elements in descending order.
 func (s *TreeSet[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.BackwardKeys() {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
@@ -310,14 +338,14 @@ func (s *TreeSet[T]) Backward() iter.Seq[T] {
 // ascending order.
 func (s *TreeSet[T]) From(from T) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.From(from) {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
@@ -325,14 +353,14 @@ func (s *TreeSet[T]) From(from T) iter.Seq[T] {
 // order.
 func (s *TreeSet[T]) To(to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.To(to) {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
@@ -340,14 +368,14 @@ func (s *TreeSet[T]) To(to T) iter.Seq[T] {
 // [from, to) in ascending order.
 func (s *TreeSet[T]) Between(from, to T) iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.Between(from, to) {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
@@ -369,4 +397,9 @@ func (s *TreeSet[T]) String() string {
 	}
 	sb.WriteByte(']')
 	return sb.String()
+}
+
+func (s *TreeSet[T]) restoreBulk(prevBulk, prevSelf bool) {
+	s.inBulk = prevBulk
+	s.selfIter = prevSelf
 }

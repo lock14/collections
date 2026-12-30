@@ -32,10 +32,14 @@
 // [DefaultCapacity] bits), or decode little-endian bytes with [FromBytes]. The
 // zero value of [BitSet] is an empty set ready to use.
 //
-// [New] panics if capacity is negative. Bit operations panic on negative
-// indices, and [BitSet.FlipRange] panics if end is less than start.
-// [BitSet.Remove], [BitSet.First], [BitSet.Last], [BitSet.PollFirst], and
-// [BitSet.PollLast] panic when the set is empty.
+// [New] panics if capacity is negative. Bit-index primitives ([BitSet.SetBit],
+// [BitSet.ClearBit], [BitSet.GetBit], [BitSet.Add], and [BitSet.FlipRange])
+// panic on negative indices, and [BitSet.FlipRange] panics if end is less than
+// start. Set-interface lookups and removals ([BitSet.Contains],
+// [BitSet.RemoveElement], [BitSet.ContainsAll], [BitSet.RemoveAll], and
+// [BitSet.RetainAll]) treat negative integers as absent. [BitSet.Remove],
+// [BitSet.First], [BitSet.Last], [BitSet.PollFirst], and [BitSet.PollLast]
+// panic when the set is empty.
 //
 // # Concurrency
 //
@@ -97,6 +101,9 @@ type BitSet struct {
 func New(opts ...Option) *BitSet {
 	cfg := defaultConfig()
 	for _, option := range opts {
+		if option == nil {
+			panic("bitset: option cannot be nil")
+		}
 		option(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -222,9 +229,12 @@ func (s *BitSet) Remove() int {
 	return s.PollFirst()
 }
 
-// RemoveElement removes the specified non-negative integer from the set if
-// present. It panics if t is negative.
+// RemoveElement removes the specified integer from the set if present.
+// Negative integers are treated as absent and ignored.
 func (s *BitSet) RemoveElement(t int) {
+	if t < 0 {
+		return
+	}
 	s.ClearBit(t)
 }
 
@@ -238,7 +248,7 @@ func (s *BitSet) RemoveAll(col collections.Collection[int]) {
 		return
 	}
 	for v := range col.All() {
-		s.ClearBit(v)
+		s.RemoveElement(v)
 	}
 }
 
@@ -246,6 +256,9 @@ func (s *BitSet) RemoveAll(col collections.Collection[int]) {
 // col.
 func (s *BitSet) RetainAll(col collections.Collection[int]) {
 	if other, ok := col.(*BitSet); ok {
+		if other == s {
+			return
+		}
 		for i := 0; i < s.maxWordInUse; i++ {
 			if i < other.maxWordInUse {
 				s.bits[i] &= other.bits[i]
@@ -315,9 +328,12 @@ func (s *BitSet) GetBit(bit int) bool {
 	return (s.bits[index]>>shift)&1 == 1
 }
 
-// Contains returns true if this set contains the specified non-negative
-// integer. It panics if t is negative.
+// Contains returns true if this set contains the specified integer.
+// Negative integers are treated as absent and return false.
 func (s *BitSet) Contains(t int) bool {
+	if t < 0 {
+		return false
+	}
 	return s.GetBit(t)
 }
 
@@ -650,7 +666,7 @@ func defaultConfig() *config {
 
 func ensureNonNegative(i int) {
 	if i < 0 {
-		panic(fmt.Sprintf("runtime error: index out of range [%d]", i))
+		panic(fmt.Sprintf("bitset: negative bit index: %d", i))
 	}
 }
 

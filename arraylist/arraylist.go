@@ -75,6 +75,9 @@ type ArrayList[T any] struct {
 func New[T any](opts ...Option) *ArrayList[T] {
 	cfg := &config{}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("arraylist: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {

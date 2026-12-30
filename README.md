@@ -91,7 +91,7 @@ Concrete implementations live in dedicated subpackages:
 | [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `MutableList` and `MutableDeque` |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | Sorted map backed by a B-tree (`WithDegree`) implementing `MutableNavigableMap` |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | Sorted set backed by a B-tree (`WithDegree`) implementing `MutableNavigableSet` |
-| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `Map`, `MutableMap`, `Set`, `MutableSet` | Read-only and mutable prefix tries for `string` and `[]E` slice keys |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Concrete prefix tries for `string` and `[]E` slice keys implementing `Map`, `MutableMap`, `Set`, and `MutableSet` |
 
 ## Runtime behavior and concurrency
 

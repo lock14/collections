@@ -208,9 +208,26 @@ func TestBitSet_Properties(t *testing.T) {
 		proptest.Panics(t, "ClearBit(neg)", func() { s.ClearBit(neg) })
 		proptest.Panics(t, "GetBit(neg)", func() { s.GetBit(neg) })
 		proptest.Panics(t, "Add(neg)", func() { s.Add(neg) })
-		proptest.Panics(t, "RemoveElement(neg)", func() { s.RemoveElement(neg) })
-		proptest.Panics(t, "Contains(neg)", func() { s.Contains(neg) })
 		proptest.Panics(t, "AddAll with neg", func() { s.AddAll(slices.Values([]int{1, neg, 2})) })
+
+		// Set-interface lookups and removals treat negative integers as absent.
+		sizeBefore := s.Size()
+		proptest.False(t, "Contains(neg)", s.Contains(neg))
+		s.RemoveElement(neg)
+		proptest.Equal(t, "RemoveElement(neg) preserves Size", s.Size(), sizeBefore)
+
+		negCol := intSliceCol{items: []int{neg}}
+		proptest.False(t, "ContainsAll(negCol)", s.ContainsAll(negCol))
+		s.RemoveAll(negCol)
+		proptest.Equal(t, "RemoveAll(negCol) preserves Size", s.Size(), sizeBefore)
+
+		hs := hashset.New[int]()
+		hs.Add(neg)
+		if !s.Empty() {
+			hs.Add(s.First())
+		}
+		hs.RetainAll(s)
+		proptest.False(t, "hashset.RetainAll(bitset) drops negative", hs.Contains(neg))
 
 		_, ok := s.Higher(math.MaxInt)
 		proptest.False(t, "Higher(MaxInt)", ok)

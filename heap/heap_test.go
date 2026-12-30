@@ -32,6 +32,11 @@ func TestNewConstructors(t *testing.T) {
 			wantPanic: true,
 		},
 		{
+			name:      "nil_option_panics",
+			build:     func() *Heap[int] { return Min[int](nil) },
+			wantPanic: true,
+		},
+		{
 			name: "zero_value_add_panics_immediately",
 			build: func() *Heap[int] {
 				var z Heap[int]
@@ -39,6 +44,70 @@ func TestNewConstructors(t *testing.T) {
 				return &z
 			},
 			wantPanic: true,
+		},
+		{
+			name: "zero_value_add_all_panics_when_non_empty",
+			build: func() *Heap[int] {
+				var z Heap[int]
+				z.AddAll(slices.Values([]int{1}))
+				return &z
+			},
+			wantPanic: true,
+		},
+		{
+			name: "recovered_panic_in_range_and_add_all_restores_flags",
+			build: func() *Heap[int] {
+				h := Min[int]()
+				h.AddAll(slices.Values([]int{1, 2, 3}))
+				func() {
+					defer func() { _ = recover() }()
+					for v := range h.All() {
+						if v == 2 {
+							panic("boom")
+						}
+					}
+				}()
+				if h.inBulk || h.selfIter {
+					panic("flags leaked after range panic")
+				}
+				func() {
+					defer func() { _ = recover() }()
+					h.AddAll(func(yield func(int) bool) {
+						for v := range h.All() {
+							if v == 2 {
+								panic("boom")
+							}
+							if !yield(v) {
+								return
+							}
+						}
+					})
+				}()
+				if h.inBulk || h.selfIter {
+					panic("flags leaked after AddAll panic")
+				}
+				return h
+			},
+			check: func(t *testing.T, h *Heap[int]) {
+				if h.Size() != 3 {
+					t.Errorf("Size() = %d, want 3", h.Size())
+				}
+			},
+		},
+		{
+			name: "empty_add_all_floyd_heapify",
+			build: func() *Heap[int] {
+				h := Min[int]()
+				h.AddAll(slices.Values([]int{5, 3, 4, 1, 2}))
+				return h
+			},
+			check: func(t *testing.T, h *Heap[int]) {
+				for i, exp := range []int{1, 2, 3, 4, 5} {
+					if got := h.Remove(); got != exp {
+						t.Errorf("at %d: got %d, want %d", i, got, exp)
+					}
+				}
+			},
 		},
 		{
 			name:  "default_capacity",

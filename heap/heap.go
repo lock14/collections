@@ -9,6 +9,7 @@
 // # Complexity
 //
 //   - Add, Remove: O(log n)
+//   - AddAll: O(k) on an empty heap; O(k log(n + k)) otherwise
 //   - Peek, Size, Empty: O(1)
 //   - Clear, All: O(n)
 //
@@ -79,7 +80,8 @@ func WithCapacity[T any](capacity int) Option[T] {
 type Heap[T any] struct {
 	elements   []T
 	comparator comparator.Comparator[T]
-	iterDepth  int
+	inBulk     bool
+	selfIter   bool
 }
 
 // New creates a new Heap with the given options. It panics if no comparator
@@ -87,6 +89,9 @@ type Heap[T any] struct {
 func New[T any](opts ...Option[T]) *Heap[T] {
 	cfg := defaultConfig[T]()
 	for _, opt := range opts {
+		if opt == nil {
+			panic("heap: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -138,12 +143,34 @@ func (h *Heap[T]) Add(t T) {
 	h.siftUp(len(h.elements) - 1)
 }
 
-// AddAll inserts all elements from the given sequence into the heap.
+// AddAll inserts all elements from the given sequence into the heap. On an
+// empty heap, it uses Floyd's O(k) bottom-up heapify. It panics if the heap
+// was not initialized with a comparator and the sequence is non-empty.
 func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
+	if h.Empty() {
+		for t := range sequence {
+			if h.comparator == nil {
+				panic("heap: comparator must be provided or use NewOrdered, Min, or Max")
+			}
+			h.elements = append(h.elements, t)
+		}
+		if len(h.elements) > 1 {
+			for i := (len(h.elements) >> 1) - 1; i >= 0; i-- {
+				h.siftDown(i)
+			}
+		}
+		return
+	}
+
+	prevBulk, prevSelf := h.inBulk, h.selfIter
+	h.inBulk = true
+	h.selfIter = false
+	defer h.restoreBulk(prevBulk, prevSelf)
+
 	var buf []T
 	buffered := false
 	for t := range sequence {
-		if buffered || h.iterDepth > 0 {
+		if buffered || h.selfIter {
 			buffered = true
 			buf = append(buf, t)
 			continue
@@ -193,14 +220,14 @@ func (h *Heap[T]) Empty() bool {
 // order.
 func (h *Heap[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		h.iterDepth++
+		if h.inBulk {
+			h.selfIter = true
+		}
 		for _, v := range h.elements {
 			if !yield(v) {
-				h.iterDepth--
 				return
 			}
 		}
-		h.iterDepth--
 	}
 }
 
@@ -241,12 +268,17 @@ func (h *Heap[T]) popRoot() T {
 	return root
 }
 
+func (h *Heap[T]) restoreBulk(prevBulk, prevSelf bool) {
+	h.inBulk = prevBulk
+	h.selfIter = prevSelf
+}
+
 func (h *Heap[T]) siftUp(cur int) {
 	elements := h.elements
 	item := elements[cur]
 	for cur > 0 {
 		p := (cur - 1) >> 1
-		if h.comparator(item, elements[p]) <= 0 {
+		if h.comparator(item, elements[p]) < 0 {
 			elements[cur] = elements[p]
 			cur = p
 		} else {

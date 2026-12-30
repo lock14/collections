@@ -18,7 +18,8 @@ func TestHashMap_Properties(t *testing.T) {
 		Key:   rapid.IntRange(-40, 40),
 		Value: rapid.IntRange(-100, 100),
 		CheckInternal: func(t *rapid.T, m collections.MutableMap[int, int]) {
-			proptest.Equal(t, "iterDepth quiescent", m.(*HashMap[int, int]).iterDepth, 0)
+			hm := m.(*HashMap[int, int])
+			proptest.True(t, "bulk flags quiescent", !hm.inBulk && !hm.selfIter)
 		},
 	})
 

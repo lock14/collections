@@ -87,7 +87,8 @@ type TreeMap[K any, V any] struct {
 	size       int
 	degree     int
 	comparator comparator.Comparator[K]
-	iterDepth  int
+	inBulk     bool
+	selfIter   bool
 }
 
 type kvPair[K, V any] struct {
@@ -102,6 +103,9 @@ func New[K any, V any](opts ...Option[K]) *TreeMap[K, V] {
 		degree: DefaultDegree,
 	}
 	for _, option := range opts {
+		if option == nil {
+			panic("treemap: option cannot be nil")
+		}
 		option(cfg)
 	}
 	if cfg.degree < 2 {
@@ -136,10 +140,15 @@ func (m *TreeMap[K, V]) Put(key K, value V) {
 // PutAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
 func (m *TreeMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	prevBulk, prevSelf := m.inBulk, m.selfIter
+	m.inBulk = true
+	m.selfIter = false
+	defer m.restoreBulk(prevBulk, prevSelf)
+
 	var buf []kvPair[K, V]
 	buffered := false
 	for k, v := range seq {
-		if buffered || m.iterDepth > 0 {
+		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, kvPair[K, V]{key: k, val: v})
 			continue
@@ -340,9 +349,10 @@ func (m *TreeMap[K, V]) Higher(key K) (K, V, bool) {
 // All returns an iterator over all key-value pairs in ascending key order.
 func (m *TreeMap[K, V]) All() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.inOrder(m.root, yield)
-		m.iterDepth--
 	}
 }
 
@@ -372,9 +382,10 @@ func (m *TreeMap[K, V]) Values() iter.Seq[V] {
 // order.
 func (m *TreeMap[K, V]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.reverseInOrder(m.root, yield)
-		m.iterDepth--
 	}
 }
 
@@ -405,9 +416,10 @@ func (m *TreeMap[K, V]) BackwardValues() iter.Seq[V] {
 func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.rangeInOrder(m.root, from, zero, true, false, yield)
-		m.iterDepth--
 	}
 }
 
@@ -416,9 +428,10 @@ func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 func (m *TreeMap[K, V]) To(to K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.rangeInOrder(m.root, zero, to, false, true, yield)
-		m.iterDepth--
 	}
 }
 
@@ -429,9 +442,10 @@ func (m *TreeMap[K, V]) Between(from, to K) iter.Seq2[K, V] {
 		if m.root == nil || m.comparator(from, to) >= 0 {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.rangeInOrder(m.root, from, to, true, true, yield)
-		m.iterDepth--
 	}
 }
 
@@ -453,6 +467,11 @@ func (m *TreeMap[K, V]) String() string {
 	}
 	sb.WriteByte(']')
 	return sb.String()
+}
+
+func (m *TreeMap[K, V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
 }
 
 func (m *TreeMap[K, V]) inOrder(n *node[K, V], yield func(K, V) bool) bool {

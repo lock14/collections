@@ -97,6 +97,8 @@ type MutableList[T any] interface {
 }
 
 // Queue represents a collection that holds elements prior to processing.
+// It shares the same structural method set as [Stack] and differs in FIFO or
+// priority ordering semantics.
 type Queue[T any] interface {
 	Collection[T]
 	// Peek returns the element at the front of the queue without removing it.
@@ -111,6 +113,8 @@ type MutableQueue[T any] interface {
 }
 
 // Stack represents a last-in, first-out (LIFO) stack of elements.
+// It shares the same structural method set as [Queue] and differs in LIFO
+// ordering semantics.
 type Stack[T any] interface {
 	Collection[T]
 	// Peek returns the element at the top of the stack without removing it. It

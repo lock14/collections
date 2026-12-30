@@ -130,6 +130,11 @@ func TestNew(t *testing.T) {
 			opts:      []Option{WithCapacity(-1)},
 			wantPanic: true,
 		},
+		{
+			name:      "nil option panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
 	}
 
 	for _, tc := range cases {
@@ -137,7 +142,11 @@ func TestNew(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if tc.wantPanic {
-				assertPanicsWithValue(t, "labeledgraph: capacity cannot be negative", func() {
+				want := "labeledgraph: capacity cannot be negative"
+				if tc.name == "nil option panics" {
+					want = "labeledgraph: option cannot be nil"
+				}
+				assertPanicsWithValue(t, want, func() {
 					New[int, string](tc.opts...)
 				})
 				return
@@ -583,6 +592,39 @@ func TestLabeledGraph_CloneAndEqual(t *testing.T) {
 			}
 		})
 	}
+
+	t.Run("nil labelEq panics even on empty graphs", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic for nil labelEq")
+			}
+		}()
+		New[int, string]().Equal(New[int, string](), nil)
+	})
+
+	t.Run("undirected Equal calls labelEq once per edge", func(t *testing.T) {
+		t.Parallel()
+		g1 := New[int, string]()
+		g2 := New[int, string]()
+		g1.AddEdge(1, 2, "a")
+		g1.AddEdge(2, 3, "b")
+		g1.AddEdge(1, 1, "loop")
+		g2.AddEdge(1, 2, "a")
+		g2.AddEdge(2, 3, "b")
+		g2.AddEdge(1, 1, "loop")
+
+		calls := 0
+		if !g1.Equal(g2, func(a, b string) bool {
+			calls++
+			return a == b
+		}) {
+			t.Fatal("expected graphs to be equal")
+		}
+		if calls != g1.Size() {
+			t.Errorf("labelEq called %d times, want %d", calls, g1.Size())
+		}
+	})
 }
 
 func TestLabeledGraph_Iterators(t *testing.T) {

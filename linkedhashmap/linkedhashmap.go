@@ -107,7 +107,8 @@ type LinkedHashMap[K comparable, V any] struct {
 	list        *node[K, V]
 	accessOrder keyOrder
 	maxElements int
-	iterDepth   int
+	inBulk      bool
+	selfIter    bool
 }
 
 type kvPair[K, V any] struct {
@@ -121,6 +122,9 @@ type kvPair[K, V any] struct {
 func New[K comparable, V any](opts ...Option) *LinkedHashMap[K, V] {
 	cfg := defaultConfig()
 	for _, opt := range opts {
+		if opt == nil {
+			panic("linkedhashmap: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -167,10 +171,15 @@ func (m *LinkedHashMap[K, V]) Put(key K, value V) {
 // PutAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
 func (m *LinkedHashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+	prevBulk, prevSelf := m.inBulk, m.selfIter
+	m.inBulk = true
+	m.selfIter = false
+	defer m.restoreBulk(prevBulk, prevSelf)
+
 	var buf []kvPair[K, V]
 	buffered := false
 	for k, v := range seq {
-		if buffered || m.iterDepth > 0 {
+		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, kvPair[K, V]{key: k, val: v})
 			continue
@@ -321,16 +330,16 @@ func (m *LinkedHashMap[K, V]) All() iter.Seq2[K, V] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.key, cur.value) {
-				m.iterDepth--
 				return
 			}
 			cur = next
 		}
-		m.iterDepth--
 	}
 }
 
@@ -340,16 +349,16 @@ func (m *LinkedHashMap[K, V]) Keys() iter.Seq[K] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.key) {
-				m.iterDepth--
 				return
 			}
 			cur = next
 		}
-		m.iterDepth--
 	}
 }
 
@@ -359,16 +368,16 @@ func (m *LinkedHashMap[K, V]) Values() iter.Seq[V] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.next; cur != m.list; {
 			next := cur.next
 			if !yield(cur.value) {
-				m.iterDepth--
 				return
 			}
 			cur = next
 		}
-		m.iterDepth--
 	}
 }
 
@@ -379,16 +388,16 @@ func (m *LinkedHashMap[K, V]) Backward() iter.Seq2[K, V] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.key, cur.value) {
-				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
-		m.iterDepth--
 	}
 }
 
@@ -398,16 +407,16 @@ func (m *LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.key) {
-				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
-		m.iterDepth--
 	}
 }
 
@@ -418,16 +427,16 @@ func (m *LinkedHashMap[K, V]) BackwardValues() iter.Seq[V] {
 		if m.list == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		for cur := m.list.prev; cur != m.list; {
 			prev := cur.prev
 			if !yield(cur.value) {
-				m.iterDepth--
 				return
 			}
 			cur = prev
 		}
-		m.iterDepth--
 	}
 }
 
@@ -453,6 +462,11 @@ func (m *LinkedHashMap[K, V]) String() string {
 
 func (m *LinkedHashMap[K, V]) removeEldest() bool {
 	return len(m.hashtable) > m.maxElements
+}
+
+func (m *LinkedHashMap[K, V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
 }
 
 func defaultConfig() *config {

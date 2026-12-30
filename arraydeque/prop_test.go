@@ -11,7 +11,6 @@ import (
 
 func assertRingInvariants[T comparable](t *rapid.T, d *ArrayDeque[T]) {
 	t.Helper()
-	proptest.Equal(t, "iterDepth quiescent", d.iterDepth, 0)
 	proptest.True(t, "0 <= size <= len(slice)", d.size >= 0 && d.size <= len(d.slice))
 	if len(d.slice) == 0 {
 		proptest.Equal(t, "empty slice front", d.front, 0)

@@ -54,6 +54,11 @@ func TestNew(t *testing.T) {
 			wantPanic: true,
 		},
 		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
+		{
 			name: "zero_value_struct",
 			check: func(t *testing.T, _ *ArrayDeque[int]) {
 				var z ArrayDeque[int]
@@ -1016,8 +1021,51 @@ func TestArrayDeque_EmptyPanicsAndGCZeroing(t *testing.T) {
 					t.Errorf("expected RemoveBack to zero vacated pointer slot")
 				}
 				d.Clear()
-				if backing[1] != nil || d.slice != nil {
-					t.Errorf("expected Clear to zero backing slice and release reference")
+				if backing[1] != nil || cap(d.slice) != 4 || !d.Empty() {
+					t.Errorf("expected Clear to zero backing slice and retain capacity 4, got cap=%d", cap(d.slice))
+				}
+			},
+		},
+		{
+			name: "clear_wrapped_ring_retains_capacity",
+			run: func(t *testing.T) {
+				d := New[*int](WithCapacity(4))
+				a, b, c := 1, 2, 3
+				d.AddBack(&a)
+				d.AddBack(&b)
+				_ = d.RemoveFront()
+				_ = d.RemoveFront()
+				d.AddBack(&a)
+				d.AddBack(&b)
+				d.AddBack(&c)
+				backing := d.slice
+				d.Clear()
+				if !d.Empty() || cap(d.slice) != 4 || d.front != 0 || d.back != 0 {
+					t.Errorf("unexpected state after wrapped Clear: size=%d cap=%d front=%d back=%d", d.Size(), cap(d.slice), d.front, d.back)
+				}
+				for i, p := range backing {
+					if p != nil {
+						t.Errorf("backing[%d] not zeroed after wrapped Clear", i)
+					}
+				}
+			},
+		},
+		{
+			name: "recovered_panic_in_range_leaves_deque_usable",
+			run: func(t *testing.T) {
+				d := New[int]()
+				d.AddAll(slices.Values([]int{1, 2, 3}))
+				func() {
+					defer func() { _ = recover() }()
+					for v := range d.All() {
+						if v == 2 {
+							panic("boom")
+						}
+					}
+				}()
+				d.AddAll(d.All())
+				if got := slices.Collect(d.All()); !slices.Equal(got, []int{1, 2, 3, 1, 2, 3}) {
+					t.Errorf("after recovered panic AddAll(All) = %v", got)
 				}
 			},
 		},

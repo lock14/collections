@@ -147,11 +147,6 @@ jobs:
         with:
           version: v2.15.0
 
-      - name: Install and run revive
-        run: |
-          go install github.com/mgechev/revive@latest
-          revive -config revive.toml -formatter friendly ./...
-
   govulncheck:
     name: Vulnerability Scan
     runs-on: ubuntu-latest

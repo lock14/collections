@@ -63,6 +63,11 @@ func TestNew(t *testing.T) {
 			opts:      []Option{WithCapacity(-1)},
 			wantPanic: true,
 		},
+		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
 	}
 	for _, tc := range cases {
 		tc := tc

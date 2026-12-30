@@ -45,6 +45,54 @@ func TestNew(t *testing.T) {
 			opts:      []Option{WithCapacity(-1)},
 			wantPanic: true,
 		},
+		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
+		{
+			name: "recovered_panic_in_range_and_put_all_restores_flags",
+			check: func(t *testing.T, m *HashMap[int, string]) {
+				m.Put(1, "a")
+				m.Put(2, "b")
+				func() {
+					defer func() { _ = recover() }()
+					for range m.All() {
+						panic("boom")
+					}
+				}()
+				if m.inBulk || m.selfIter {
+					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+				}
+				func() {
+					defer func() { _ = recover() }()
+					m.PutAll(func(yield func(int, string) bool) {
+						for k, v := range m.All() {
+							if !yield(k, v) {
+								return
+							}
+							panic("boom")
+						}
+					})
+				}()
+				// Exercise inBulk check across Keys and Values.
+				m.PutAll(func(yield func(int, string) bool) {
+					for k := range m.Keys() {
+						if !yield(k, "x") {
+							return
+						}
+					}
+					for v := range m.Values() {
+						if !yield(99, v) {
+							return
+						}
+					}
+				})
+				if m.inBulk || m.selfIter {
+					t.Fatalf("flags leaked after Keys/Values PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+				}
+			},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc

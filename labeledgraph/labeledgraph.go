@@ -100,6 +100,9 @@ type LabeledGraph[V comparable, L any] struct {
 func New[V comparable, L any](opts ...Option) *LabeledGraph[V, L] {
 	cfg := &config{}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("labeledgraph: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -299,7 +302,8 @@ func (g *LabeledGraph[V, L]) OutDegree(u V) (int, bool) {
 	return len(eu.out), true
 }
 
-// Clone returns a deep copy of the graph.
+// Clone returns a structural copy of the graph with independent vertex and
+// adjacency maps. Edge labels of type L are copied shallowly.
 func (g *LabeledGraph[V, L]) Clone() *LabeledGraph[V, L] {
 	cloned := &LabeledGraph[V, L]{
 		nodes:      make(map[V]edges[V, L], len(g.nodes)),
@@ -318,8 +322,12 @@ func (g *LabeledGraph[V, L]) Clone() *LabeledGraph[V, L] {
 }
 
 // Equal returns true if the two graphs are structurally identical and all edge
-// labels are equal according to the provided labelEq function.
+// labels are equal according to the provided labelEq function. It panics if
+// labelEq is nil.
 func (g *LabeledGraph[V, L]) Equal(other *LabeledGraph[V, L], labelEq func(L, L) bool) bool {
+	if labelEq == nil {
+		panic("labeledgraph: labelEq cannot be nil")
+	}
 	if g == nil || other == nil {
 		return g == other
 	}
@@ -333,7 +341,13 @@ func (g *LabeledGraph[V, L]) Equal(other *LabeledGraph[V, L], labelEq func(L, L)
 		}
 		for v, l1 := range eu.out {
 			l2, exists := otherEu.out[v]
-			if !exists || !labelEq(l1, l2) {
+			if !exists {
+				return false
+			}
+			if !g.isDirected && eu.id > g.nodes[v].id {
+				continue
+			}
+			if !labelEq(l1, l2) {
 				return false
 			}
 		}

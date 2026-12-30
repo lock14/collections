@@ -81,7 +81,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		{
 			name: "string_representation",
 			check: func(t *testing.T, m MutableMap[[]byte, int]) {
-				sm := m.(*sliceMap[byte, int])
+				sm := m.(*SliceMap[byte, int])
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
 				}
@@ -426,7 +426,7 @@ func TestSliceSet_Operations(t *testing.T) {
 		{
 			name: "prefix_operations_iterators_and_string",
 			check: func(t *testing.T, s MutableSet[[]byte]) {
-				ss := s.(*sliceSet[byte])
+				ss := s.(*SliceSet[byte])
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
 				}
@@ -516,5 +516,99 @@ func TestSliceTrie_ReadOnlyViews(t *testing.T) {
 	var roSet Set[[]byte] = s
 	if roSet.Size() != 1 || !roSet.Contains([]byte("go")) {
 		t.Fatalf("unexpected read-only set state: %s", roSet.String())
+	}
+}
+
+func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
+	t.Parallel()
+	deepKey := make([]byte, 100_000)
+	m := NewSliceMap[byte, int]()
+	m.Put(deepKey, 42)
+	if v, ok := m.Get(deepKey); !ok || v != 42 {
+		t.Fatalf("Get(deepKey) = (%d, %v), want (42, true)", v, ok)
+	}
+	count := 0
+	for range m.Values() {
+		count++
+	}
+	if count != 1 {
+		t.Fatalf("Values() count = %d, want 1", count)
+	}
+	count = 0
+	for k := range m.Keys() {
+		if len(k) != len(deepKey) {
+			t.Fatalf("Keys() len = %d, want %d", len(k), len(deepKey))
+		}
+		count++
+	}
+	if count != 1 {
+		t.Fatalf("Keys() count = %d, want 1", count)
+	}
+	m.Remove(deepKey)
+	if !m.Empty() {
+		t.Fatalf("expected empty map after Remove(deepKey), got size %d", m.Size())
+	}
+	m.Put(deepKey, 99)
+	m.RemovePrefix(deepKey[:50_000])
+	if !m.Empty() {
+		t.Fatalf("expected empty map after RemovePrefix(deepKey[:50k]), got size %d", m.Size())
+	}
+
+	// Cover RemovePrefix keeping a valued ancestor and inBulk checks in
+	// Values/ValuesWithPrefix.
+	m.Put(deepKey, 99)
+	m.Put(deepKey[:100], 100)
+	m.RemovePrefix(deepKey[:200])
+	if !m.ContainsKey(deepKey[:100]) {
+		t.Fatal("expected valued ancestor retained after RemovePrefix")
+	}
+	m.PutAll(func(yield func([]byte, int) bool) {
+		for range m.Values() {
+			break
+		}
+		for range m.ValuesWithPrefix(deepKey[:80]) {
+			break
+		}
+		_ = yield([]byte("x"), 1)
+	})
+	if m.inBulk || m.selfIter {
+		t.Fatalf("flags leaked after SliceMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+	}
+
+	// Transformed self-AddAll and panic recovery on SliceSet.
+	s := NewSliceSet[byte]()
+	s.AddAll(slices.Values([][]byte{{'a'}, {'b'}}))
+	s.AddAll(func(yield func([]byte) bool) {
+		for k := range s.All() {
+			if !yield(append(slices.Clone(k), '!')) {
+				return
+			}
+		}
+	})
+	if s.Size() != 4 || !s.Contains([]byte("a!")) || !s.Contains([]byte("b!")) {
+		t.Fatalf("transformed self-AddAll failed: %s", s.String())
+	}
+	func() {
+		defer func() { _ = recover() }()
+		for range s.All() {
+			panic("boom")
+		}
+	}()
+	if s.m.inBulk || s.m.selfIter {
+		t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
+	}
+	func() {
+		defer func() { _ = recover() }()
+		s.AddAll(func(yield func([]byte) bool) {
+			for k := range s.All() {
+				if !yield(k) {
+					return
+				}
+				panic("boom")
+			}
+		})
+	}()
+	if s.m.inBulk || s.m.selfIter {
+		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
 }

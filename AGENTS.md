@@ -14,8 +14,8 @@ This file defines architecture invariants, package layout, coding standards, and
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
   leaking resources, and support safe `AddAll` and `PutAll` self-iteration (`c.AddAll(c.All())`, `m.PutAll(m.All())`,
-  and `Backward()`). Update `iterDepth` guards explicitly rather than with `defer` inside `iter` closures so loops
-  retain `0 allocs/op`.
+  and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`PutAll`, never inside `iter`
+  closures) or bounds snapshots so loops retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
   Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
@@ -67,8 +67,8 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 
 | Receiver | Types |
 | :--- | :--- |
-| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*stringSet`, `*sliceSet[E]` |
-| `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*sliceMap[E, V]`, `*stringMap[V]` |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*StringSet`, `*SliceSet[E]` |
+| `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
 | `d` | `*ArrayDeque[T]` |
 | `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h` | `*Heap[T]` |

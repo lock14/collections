@@ -27,11 +27,23 @@ linters:
       require-specific: true
     revive:
       rules:
-        - name: exported
-        - name: package-comments
         - name: blank-imports
+        - name: context-as-argument
         - name: dot-imports
+        - name: error-return
+        - name: error-strings
+        - name: error-naming
+        - name: exported
+        - name: if-return
+        - name: increment-decrement
         - name: var-naming
+        - name: package-comments
+        - name: range
+        - name: receiver-naming
+        - name: time-naming
+        - name: unexported-return
+        - name: indent-error-flow
+        - name: errorf
   exclusions:
     generated: lax
     rules:

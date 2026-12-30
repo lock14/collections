@@ -26,7 +26,8 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 		New:  func() collections.MutableSequencedSet[int] { return New[int]() },
 		Elem: rapid.IntRange(-30, 30),
 		CheckInternal: func(t *rapid.T, s collections.MutableSequencedSet[int]) {
-			proptest.Equal(t, "iterDepth quiescent", s.(*LinkedHashSet[int]).iterDepth, 0)
+			lhs := s.(*LinkedHashSet[int])
+			proptest.True(t, "bulk flags quiescent", !lhs.inBulk && !lhs.selfIter)
 		},
 	})
 
@@ -69,7 +70,7 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				proptest.Equal(t, "iterDepth quiescent", s.iterDepth, 0)
+				proptest.True(t, "bulk flags quiescent", !s.inBulk && !s.selfIter)
 				proptest.Equal(t, "Size", s.Size(), len(order))
 				proptest.Equal(t, "Empty", s.Empty(), len(order) == 0)
 				if bounded {

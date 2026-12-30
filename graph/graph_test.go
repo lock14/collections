@@ -96,6 +96,11 @@ func TestNew(t *testing.T) {
 			opts:      []Option{WithCapacity(-1)},
 			wantPanic: true,
 		},
+		{
+			name:      "nil option panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
 	}
 
 	for _, tc := range cases {
@@ -103,7 +108,11 @@ func TestNew(t *testing.T) {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
 			if tc.wantPanic {
-				assertPanicsWithValue(t, "graph: capacity cannot be negative", func() {
+				want := "graph: capacity cannot be negative"
+				if tc.name == "nil option panics" {
+					want = "graph: option cannot be nil"
+				}
+				assertPanicsWithValue(t, want, func() {
 					New[int](tc.opts...)
 				})
 				return

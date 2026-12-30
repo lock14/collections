@@ -77,6 +77,9 @@ type Graph[V comparable] struct {
 func New[V comparable](opts ...Option) *Graph[V] {
 	cfg := &config{}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("graph: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -256,44 +259,22 @@ func (g *Graph[V]) OutEdges(u V) iter.Seq2[V, V] {
 
 // String returns a string representation of the graph.
 func (g *Graph[V]) String() string {
+	prefix, sep := "graph[", " - "
+	if g.Directed() {
+		prefix, sep = "digraph[", " -> "
+	}
 	if g.Order() == 0 {
-		if g.Directed() {
-			return "digraph[]"
-		}
-		return "graph[]"
+		return prefix + "]"
 	}
 	var sb strings.Builder
-	if g.Directed() {
-		sb.WriteString("digraph[")
-		first := true
-		for u, v := range g.Edges() {
-			if !first {
-				sb.WriteString(", ")
-			}
-			first = false
-			fmt.Fprintf(&sb, "%v -> %v", u, v)
-		}
-		for v := range g.Vertices() {
-			if deg, _ := g.Degree(v); deg == 0 {
-				if !first {
-					sb.WriteString(", ")
-				}
-				first = false
-				fmt.Fprint(&sb, v)
-			}
-		}
-		sb.WriteByte(']')
-		return sb.String()
-	}
-
-	sb.WriteString("graph[")
+	sb.WriteString(prefix)
 	first := true
 	for u, v := range g.Edges() {
 		if !first {
 			sb.WriteString(", ")
 		}
 		first = false
-		fmt.Fprintf(&sb, "%v - %v", u, v)
+		fmt.Fprintf(&sb, "%v%s%v", u, sep, v)
 	}
 	for v := range g.Vertices() {
 		if deg, _ := g.Degree(v); deg == 0 {

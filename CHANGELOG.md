@@ -27,8 +27,8 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
     `MutableNavigableMap` with configurable `WithDegree`.
   - `bitset`: Word-aligned non-negative integer `BitSet` implementing `MutableNavigableSet[int]` with `FromBytes` and
     `ToBytes` serialization.
-  - `trie`: Read-only (`Map`, `Set`) and mutable (`MutableMap`, `MutableSet`) prefix tries for `string` and `[]E` slice
-    keys.
+  - `trie`: Exported concrete `StringMap[V]`, `StringSet`, `SliceMap[E, V]`, and `SliceSet[E]` prefix tries implementing
+    read-only (`Map`, `Set`) and mutable (`MutableMap`, `MutableSet`) interfaces for `string` and `[]E` slice keys.
   - `graph` and `labeledgraph`: Undirected and directed `Graph[V]` and `LabeledGraph[V, L]` adjacency structures with
     `Edge[V, L]` and `LabeledEdges`, `LabeledIncidentEdges`, `LabeledInEdges`, and `LabeledOutEdges` iterators.
 
