@@ -155,22 +155,33 @@ func TestRope_EditLinesAndBounds(t *testing.T) {
 		t.Fatal("Clear failed")
 	}
 
-	// Bounds panics.
+	// Bounds panics on a multi-leaf rope.
+	ml := New(strings.Repeat("abcd\n", 300))
 	panics := []struct {
 		name string
 		fn   func()
 	}{
-		{name: "ByteAt_neg", fn: func() { r.ByteAt(-1) }},
-		{name: "ByteAt_oob", fn: func() { r.ByteAt(r.Len()) }},
-		{name: "Slice_oob", fn: func() { r.Slice(2, 1) }},
-		{name: "Insert_oob", fn: func() { r.Insert(r.Len()+1, "x") }},
-		{name: "Delete_oob", fn: func() { r.Delete(0, r.Len()+1) }},
-		{name: "Replace_oob", fn: func() { r.Replace(-1, 0, "x") }},
-		{name: "LineStart_oob", fn: func() { r.LineStart(r.LineCount()) }},
-		{name: "Line_oob", fn: func() { r.Line(-1) }},
-		{name: "OffsetToLineCol_oob", fn: func() { r.OffsetToLineCol(r.Len() + 1) }},
-		{name: "LineColToOffset_bad_line", fn: func() { r.LineColToOffset(r.LineCount(), 0) }},
-		{name: "LineColToOffset_bad_col", fn: func() { r.LineColToOffset(0, 999) }},
+		{name: "ByteAt_neg", fn: func() { ml.ByteAt(-1) }},
+		{name: "ByteAt_oob", fn: func() { ml.ByteAt(ml.Len()) }},
+		{name: "Slice_neg_start", fn: func() { ml.Slice(-1, 1) }},
+		{name: "Slice_inverted", fn: func() { ml.Slice(2, 1) }},
+		{name: "Slice_oob_end", fn: func() { ml.Slice(0, ml.Len()+1) }},
+		{name: "Insert_neg", fn: func() { ml.Insert(-1, "x") }},
+		{name: "Insert_oob", fn: func() { ml.Insert(ml.Len()+1, "x") }},
+		{name: "Delete_neg_start", fn: func() { ml.Delete(-1, 1) }},
+		{name: "Delete_inverted", fn: func() { ml.Delete(2, 1) }},
+		{name: "Delete_oob_end", fn: func() { ml.Delete(0, ml.Len()+1) }},
+		{name: "Replace_neg_start", fn: func() { ml.Replace(-1, 0, "x") }},
+		{name: "LineStart_neg", fn: func() { ml.LineStart(-1) }},
+		{name: "LineStart_oob", fn: func() { ml.LineStart(ml.LineCount()) }},
+		{name: "Line_neg", fn: func() { ml.Line(-1) }},
+		{name: "Line_oob", fn: func() { ml.Line(ml.LineCount()) }},
+		{name: "OffsetToLineCol_neg", fn: func() { ml.OffsetToLineCol(-1) }},
+		{name: "OffsetToLineCol_oob", fn: func() { ml.OffsetToLineCol(ml.Len() + 1) }},
+		{name: "LineColToOffset_neg_line", fn: func() { ml.LineColToOffset(-1, 0) }},
+		{name: "LineColToOffset_oob_line", fn: func() { ml.LineColToOffset(ml.LineCount(), 0) }},
+		{name: "LineColToOffset_neg_col", fn: func() { ml.LineColToOffset(0, -1) }},
+		{name: "LineColToOffset_oob_col", fn: func() { ml.LineColToOffset(0, 5) }},
 	}
 	for _, tc := range panics {
 		tc := tc

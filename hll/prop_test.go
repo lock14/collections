@@ -116,3 +116,31 @@ func TestSketch_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 }
+
+func FuzzFromBytes(f *testing.F) {
+	pop := New(WithPrecision(8))
+	pop.AddString("alpha")
+	pop.AddString("beta")
+	f.Add(New(WithPrecision(4)).ToBytes())
+	f.Add(pop.ToBytes())
+	f.Add([]byte{})
+	f.Add([]byte("HLL1\x01\x03"))
+	f.Fuzz(func(t *testing.T, data []byte) {
+		dec, err := FromBytes(data)
+		if err != nil {
+			return
+		}
+		if !slices.Equal(dec.ToBytes(), data) {
+			t.Fatal("ToBytes roundtrip mismatch")
+		}
+		if !dec.Compatible(dec) {
+			t.Fatal("decoded sketch not self-compatible")
+		}
+		_ = dec.Count()
+		cl := dec.Clone()
+		cl.Union(dec)
+		if !slices.Equal(cl.regs, dec.regs) {
+			t.Fatal("self-Union not idempotent")
+		}
+	})
+}

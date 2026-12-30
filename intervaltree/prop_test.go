@@ -332,3 +332,96 @@ func TestTree_EmpiricalComplexity(t *testing.T) {
 	})
 	_, _ = sinkVal, sinkBool
 }
+
+func checkIntervalAVLTest(t testing.TB, n *node[int, int]) (int, int, int) {
+	t.Helper()
+	if n == nil {
+		return 0, 0, 0
+	}
+	if n.start >= n.end {
+		t.Fatalf("invalid interval [%d,%d)", n.start, n.end)
+	}
+	lh, lc, lmax := checkIntervalAVLTest(t, n.left)
+	rh, rc, rmax := checkIntervalAVLTest(t, n.right)
+	if lh-rh < -1 || lh-rh > 1 {
+		t.Fatalf("AVL balance out of range: %d", lh-rh)
+	}
+	wantMax := n.end
+	if n.left != nil && lmax > wantMax {
+		wantMax = lmax
+	}
+	if n.right != nil && rmax > wantMax {
+		wantMax = rmax
+	}
+	if n.height != max(lh, rh)+1 || n.maxEnd != wantMax {
+		t.Fatal("invalid node height or maxEnd")
+	}
+	return n.height, lc + rc + 1, n.maxEnd
+}
+
+func FuzzIntervalTree(f *testing.F) {
+	f.Add([]byte{0, 5, 3, 0, 2, 10, 2, 4, 4, 3, 6, 1, 5, 3})
+	f.Add([]byte{0, 0, 1, 0, 1, 1, 0, 2, 1, 4, 0, 0})
+	f.Fuzz(func(t *testing.T, script []byte) {
+		if len(script) > 256 {
+			script = script[:256]
+		}
+		type iv struct{ s, e int }
+		tr := New[int, int]()
+		model := make(map[iv]int)
+		sortEntries := func(es []Entry[int, int]) {
+			slices.SortFunc(es, func(a, b Entry[int, int]) int {
+				if c := cmp.Compare(a.Start, b.Start); c != 0 {
+					return c
+				}
+				return cmp.Compare(a.End, b.End)
+			})
+		}
+		ops := 0
+		for i := 0; i+2 < len(script) && ops < 64; ops++ {
+			op := script[i] % 5
+			s := int(script[i+1]%40) - 20
+			e := s + int(script[i+2]%15) + 1
+			i += 3
+			switch op {
+			case 0:
+				tr.Set(s, e, ops)
+				model[iv{s, e}] = ops
+			case 1:
+				tr.Delete(s, e)
+				delete(model, iv{s, e})
+			case 2:
+				got := slices.Collect(tr.Overlapping(s, e))
+				var want []Entry[int, int]
+				for k, v := range model {
+					if k.s < e && k.e > s {
+						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
+					}
+				}
+				sortEntries(want)
+				if !slices.Equal(got, want) || tr.HasOverlap(s, e) != (len(want) > 0) {
+					t.Fatalf("Overlapping mismatch for [%d,%d)", s, e)
+				}
+			case 3:
+				got := slices.Collect(tr.Containing(s))
+				var want []Entry[int, int]
+				for k, v := range model {
+					if k.s <= s && s < k.e {
+						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
+					}
+				}
+				sortEntries(want)
+				if !slices.Equal(got, want) {
+					t.Fatalf("Containing mismatch for %d", s)
+				}
+			case 4:
+				tr.Clear()
+				clear(model)
+			}
+			_, cnt, _ := checkIntervalAVLTest(t, tr.root)
+			if cnt != len(model) || tr.Len() != len(model) {
+				t.Fatalf("size mismatch: cnt=%d Len=%d model=%d", cnt, tr.Len(), len(model))
+			}
+		}
+	})
+}

@@ -2,6 +2,7 @@ package bitset
 
 import (
 	"cmp"
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections"
@@ -168,4 +169,46 @@ func TestBitSet_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 	_ = sinkBool
+}
+
+func FuzzFromBytes(f *testing.F) {
+	pop := New()
+	pop.Add(0)
+	pop.Add(63)
+	pop.Add(130)
+	f.Add([]byte{})
+	f.Add([]byte{0})
+	f.Add([]byte{0xff, 0x01})
+	f.Add(pop.ToBytes())
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) > 4096 {
+			data = data[:4096]
+		}
+		s := FromBytes(data)
+		if s.maxWordInUse < 0 || s.maxWordInUse > len(s.bits) {
+			t.Fatalf("maxWordInUse=%d out of range [0,%d]", s.maxWordInUse, len(s.bits))
+		}
+		if s.maxWordInUse > 0 && s.bits[s.maxWordInUse-1] == 0 {
+			t.Fatal("top active word is zero")
+		}
+		for i := s.maxWordInUse; i < len(s.bits); i++ {
+			if s.bits[i] != 0 {
+				t.Fatalf("inactive word %d non-zero", i)
+			}
+		}
+		elems := slices.Collect(s.All())
+		if len(elems) != s.Len() || !slices.IsSorted(elems) {
+			t.Fatalf("All/Len/sort invariant broken: len=%d Len=%d", len(elems), s.Len())
+		}
+		if len(elems) > 0 {
+			last, ok := s.Last()
+			if !ok || last != elems[len(elems)-1] || s.BitLen() != last+1 {
+				t.Fatalf("Last/BitLen mismatch: last=%d ok=%v BitLen=%d", last, ok, s.BitLen())
+			}
+		}
+		round := FromBytes(s.ToBytes())
+		if round.Len() != s.Len() || !round.HasAll(s) || !s.HasAll(round) {
+			t.Fatal("FromBytes(ToBytes) roundtrip mismatch")
+		}
+	})
 }

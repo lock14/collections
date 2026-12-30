@@ -105,3 +105,73 @@ func TestMatcher_EmpiricalComplexity(t *testing.T) {
 	})
 	_ = sinkInt
 }
+
+func naiveByteMatches(patterns [][]byte, text []byte) []Match {
+	var out []Match
+	for end := 1; end <= len(text); end++ {
+		for idx, pat := range patterns {
+			if len(pat) <= end && slices.Equal(text[end-len(pat):end], pat) {
+				out = append(out, Match{
+					Pattern: idx,
+					Start:   end - len(pat),
+					End:     end,
+				})
+			}
+		}
+	}
+	return out
+}
+
+func FuzzMatcher(f *testing.F) {
+	f.Add([]byte{3, 1, 'a', 2, 'a', 'b', 1, 'b', 5, 'a', 'b', 'a', 'b', 'a'})
+	f.Add([]byte{2, 2, 0, 255, 1, 0, 4, 0, 255, 0, 0})
+	f.Add([]byte{2, 2, 'a', 'a', 2, 'a', 'a', 3, 'a', 'a', 'a'})
+	f.Fuzz(func(t *testing.T, data []byte) {
+		if len(data) < 2 {
+			return
+		}
+		numPats := int(data[0]) % 16
+		pos := 1
+		pats := make([][]byte, 0, numPats)
+		strPats := make([]string, 0, numPats)
+		for range numPats {
+			if pos >= len(data) {
+				break
+			}
+			pLen := int(data[pos])%16 + 1
+			pos++
+			if pos+pLen > len(data) {
+				break
+			}
+			p := data[pos : pos+pLen]
+			pos += pLen
+			pats = append(pats, p)
+			strPats = append(strPats, string(p))
+		}
+		if pos >= len(data) {
+			return
+		}
+		tLen := int(data[pos]) % 129
+		pos++
+		end := min(pos+tLen, len(data))
+		text := data[pos:end]
+		textStr := string(text)
+
+		want := naiveByteMatches(pats, text)
+		sortMatches(want)
+
+		mb := NewBytes(pats)
+		gotB := slices.Collect(mb.FindAll(text))
+		sortMatches(gotB)
+		if !slices.Equal(gotB, want) || mb.Count(text) != len(want) || mb.Contains(text) != (len(want) > 0) {
+			t.Fatalf("NewBytes mismatch: got=%v want=%v", gotB, want)
+		}
+
+		ms := New(strPats)
+		gotS := slices.Collect(ms.FindAllString(textStr))
+		sortMatches(gotS)
+		if !slices.Equal(gotS, want) || ms.CountString(textStr) != len(want) || ms.ContainsString(textStr) != (len(want) > 0) {
+			t.Fatalf("New mismatch: got=%v want=%v", gotS, want)
+		}
+	})
+}
