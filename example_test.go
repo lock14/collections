@@ -6,7 +6,6 @@ import (
 
 	"github.com/lock14/collections"
 	"github.com/lock14/collections/arraydeque"
-	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/treeset"
@@ -36,24 +35,6 @@ func ExampleSet() {
 	fmt.Println("Shared elements:", countShared(sorted, fastLookup))
 	// Output:
 	// Shared elements: 2
-}
-
-func ExampleList() {
-	normalize := func(list collections.List[int]) {
-		list.Insert(0, 100)
-		_ = list.RemoveAt(2)
-	}
-
-	nums := arraylist.Wrap([]int{10, 999, 20})
-	normalize(nums)
-
-	for v := range nums.Backward() {
-		fmt.Println(v)
-	}
-	// Output:
-	// 20
-	// 10
-	// 100
 }
 
 func ExampleDeque() {

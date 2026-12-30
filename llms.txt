@@ -8,29 +8,26 @@
 - [CONTRIBUTING.md](CONTRIBUTING.md): Architecture invariants, contract matrix, naming rules, testing, and releases.
 - [AGENTS.md](AGENTS.md): Always-on coding invariants and verification commands for repository agents.
 - [skills/go-collections/SKILL.md](skills/go-collections/SKILL.md): Consumer agent skill for choosing and using packages.
-- [collections.go](collections.go): Nine flat root interfaces (`Set`, `SequencedSet`, `SortedSet`, `Map`, `SequencedMap`,
-  `SortedMap`, `List`, `Deque`, `Queue`).
+- [collections.go](collections.go): Eight flat root interfaces (`Set`, `SequencedSet`, `SortedSet`, `Map`, `SequencedMap`,
+  `SortedMap`, `Deque`, `Queue`).
 
 ## Packages
 
 Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 
 - [arraydeque](https://pkg.go.dev/github.com/lock14/collections/arraydeque): Ring-buffer `collections.Deque[T]`.
-- [arraylist](https://pkg.go.dev/github.com/lock14/collections/arraylist): Slice-backed `collections.List[T]`.
 - [bimap](https://pkg.go.dev/github.com/lock14/collections/bimap): Bidirectional 1-to-1 `collections.Map[K, V]`.
 - [bitset](https://pkg.go.dev/github.com/lock14/collections/bitset): Word-aligned dense integer `collections.SortedSet[int]`.
 - [bloom](https://pkg.go.dev/github.com/lock14/collections/bloom): Probabilistic membership filter using `maphash.Comparable`.
 - [comparator](https://pkg.go.dev/github.com/lock14/collections/comparator): Generic `Comparator[T]`, `NaturalOrder`, and `Reverse`.
 - [disjointset](https://pkg.go.dev/github.com/lock14/collections/disjointset): Union-find with union by size and path halving.
 - [graph](https://pkg.go.dev/github.com/lock14/collections/graph): Unlabeled `Undirected[V]` and `Directed[V]` graphs.
-- [hashmap](https://pkg.go.dev/github.com/lock14/collections/hashmap): Generic wrapper around Go's built-in map.
 - [hashset](https://pkg.go.dev/github.com/lock14/collections/hashset): Hash-backed `collections.Set[T]`.
 - [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap implementing `collections.Queue[T]`.
 - [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented AVL interval tree for `[Start, End)`.
 - [labeledgraph](https://pkg.go.dev/github.com/lock14/collections/labeledgraph): Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs.
 - [linkedhashmap](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap): Insertion- or access-ordered `collections.SequencedMap[K, V]` and LRU cache.
 - [linkedhashset](https://pkg.go.dev/github.com/lock14/collections/linkedhashset): Insertion- or access-ordered `collections.SequencedSet[T]` and LRU set.
-- [linkedlist](https://pkg.go.dev/github.com/lock14/collections/linkedlist): Doubly linked `collections.List[T]` and `collections.Deque[T]`.
 - [multiset](https://pkg.go.dev/github.com/lock14/collections/multiset): Hash-backed bag tracking positive element counts.
 - [prioritymap](https://pkg.go.dev/github.com/lock14/collections/prioritymap): Indexed binary heap with key reprioritization and deletion.
 - [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular buffer.

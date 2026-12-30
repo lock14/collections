@@ -50,11 +50,10 @@ func main() {
 Configurable collections accept non-generic functional options (`Option`) and expose standard Go 1.24 `iter` iterators
 for traversal:
 
-- **Preallocate capacity, bulk-populate, or wrap existing storage**: Pass `WithCapacity(n)` to `New` on slice-backed,
-  map-backed, or graph collections (such as `arraydeque.New`, `hashmap.New`, or `graph.New`) to avoid resize
-  allocations. Populate collections and maps in bulk with `AddAll` and `SetAll`, or call `arraylist.Wrap` and
-  `hashmap.Wrap` to adapt existing Go slices and maps without copying. Prefer built-in `[]T` and `map[K]V` when you do
-  not need to satisfy `collections` interfaces.
+- **Preallocate capacity and bulk-populate**: Pass `WithCapacity(n)` to `New` on slice-backed, map-backed, or graph
+  collections (such as `arraydeque.New`, `hashset.New`, or `graph.NewUndirected`) to avoid resize allocations. Populate
+  collections and maps in bulk with `AddAll` and `SetAll`. Prefer built-in `[]T` and `map[K]V` when you do not need
+  specialized semantics or `collections` interfaces.
 - **Configure ordering and B-tree degree**: Use `New` for `cmp.Ordered` types, or call `NewFunc` with a custom
   comparator function from package `comparator` (`heap.NewMax` constructs a max-heap for `cmp.Ordered` elements). Tune
   B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
@@ -77,28 +76,25 @@ for traversal:
 
 ## Package reference
 
-The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines nine flat generic interfaces
-across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `SortedMap`), and sequences (`List`,
-`Deque`, `Queue`). Concrete implementations live in dedicated subpackages:
+The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines eight flat generic interfaces
+across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `SortedMap`), and sequences (`Deque`,
+`Queue`). Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
-| [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List | `ArrayList[T]` | Slice-backed dynamic list implementing `collections.List[T]` (`New` and `Wrap`) |
 | [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map implementing `collections.Map[K, V]` (`New`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
 | [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]` | Generic Bloom filter using `maphash.Comparable` with zero-allocation `Add` and `Has` (`New` and `NewWithParams`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
 | [`disjointset`](https://pkg.go.dev/github.com/lock14/collections/disjointset) | Partition | `DisjointSet[T]` | Union-find structure with union by size and path halving (`New`) |
 | [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Undirected[V]`, `Directed[V]` | Unlabeled undirected and directed graphs (`NewUndirected` and `NewDirected`) |
-| [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
 | [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set implementing `collections.Set[T]` (`New`) |
 | [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap implementing `collections.Queue[T]` (`New`, `NewMax`, and `NewFunc`) |
 | [`intervaltree`](https://pkg.go.dev/github.com/lock14/collections/intervaltree) | Interval tree | `Tree[K, V]` | Augmented AVL tree for half-open `[Start, End)` overlap and point queries (`New` and `NewFunc`) |
 | [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `Undirected[V, L]`, `Directed[V, L]` | Undirected and directed graphs with typed edge labels (`NewUndirected` and `NewDirected`) |
 | [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Sequenced map with insertion or access order (`New` and `NewLRU`) |
 | [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |
-| [`linkedlist`](https://pkg.go.dev/github.com/lock14/collections/linkedlist) | List and deque | `LinkedList[T]` | Doubly linked list implementing `collections.List[T]` and `collections.Deque[T]` (`New`) |
 | [`multiset`](https://pkg.go.dev/github.com/lock14/collections/multiset) | Multiset | `MultiSet[T]` | Hash-backed bag tracking positive element multiplicities (`New`) |
 | [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap supporting reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
 | [`ringbuffer`](https://pkg.go.dev/github.com/lock14/collections/ringbuffer) | Circular buffer | `RingBuffer[T]` | Fixed-capacity overwriting ring buffer (`New`) |
@@ -117,8 +113,8 @@ handling, and concurrency:
 - **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`,
   `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of panicking.
   Targeted removals (`Delete`, `DeleteVertex`, and `DeleteEdge`) act as silent no-ops when absent.
-- **Idiomatic panics**: Out-of-bounds indexing (`Get`, `Set`, `Insert`, and `RemoveAt`), invalid constructor options, and
-  mutating a zero-value comparator-backed collection panic with a clear error message.
+- **Idiomatic panics**: Out-of-bounds indexing (`Get` and `Set`), invalid constructor options, and mutating a zero-value
+  comparator-backed collection panic with a clear error message.
 - **External synchronization**: Collections are not thread-safe by design, matching Go's built-in slices and maps.
   Protect concurrent access across goroutines with an external lock such as `sync.Mutex`.
 

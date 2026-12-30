@@ -5,7 +5,7 @@
 // pairing a Go hash map with a circular doubly linked list. Choose
 // linkedhashmap for deterministic encounter-order iteration or bounded least
 // recently used (LRU) caching. For unordered O(1) maps with lower per-entry
-// overhead, use package hashmap; for sorted key order, use package treemap.
+// overhead, use a built-in Go map; for sorted key order, use package treemap.
 //
 // # Complexity
 //

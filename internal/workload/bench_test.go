@@ -7,18 +7,15 @@ import (
 	"testing"
 
 	"github.com/lock14/collections/arraydeque"
-	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/bimap"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/disjointset"
-	"github.com/lock14/collections/hashmap"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/intervaltree"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
-	"github.com/lock14/collections/linkedlist"
 	"github.com/lock14/collections/multiset"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
@@ -381,30 +378,6 @@ func BenchmarkWorkload_WorkQueue_FIFO(b *testing.B) {
 		b.ReportMetric(livePerElem, "live-B/elem")
 		runtime.KeepAlive(q)
 	})
-
-	b.Run("linkedlist", func(b *testing.B) {
-		base := forceGC()
-		q := linkedlist.New[*sessionPayload]()
-		for i := 0; i < queueDepth; i++ {
-			q.PushBack(payload)
-		}
-		livePerElem := float64(heapDelta(forceGC().HeapAlloc, base.HeapAlloc)) / float64(queueDepth)
-
-		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			for j := 0; j < batchSize; j++ {
-				q.PushBack(payload)
-			}
-			for j := 0; j < batchSize; j++ {
-				p, _ := q.PopFront()
-				benchSinkInt = int(p.Data[0])
-			}
-		}
-		b.StopTimer()
-		b.ReportMetric(livePerElem, "live-B/elem")
-		runtime.KeepAlive(q)
-	})
 }
 
 func BenchmarkWorkload_Heap_EventScheduler(b *testing.B) {
@@ -514,82 +487,6 @@ func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
 		runtime.KeepAlive(primary)
 		runtime.KeepAlive(filter)
 	})
-}
-
-func BenchmarkWorkload_HashMap_SessionLookup(b *testing.B) {
-	const (
-		keyCount = 20000
-		traceLen = 65536
-	)
-
-	keys := make([]string, keyCount)
-	for i := range keys {
-		keys[i] = fmt.Sprintf("session:%06d", i)
-	}
-	trace := buildZipfTrace(keyCount, traceLen, 131)
-
-	b.Run("hashmap", func(b *testing.B) {
-		m := hashmap.New[string, sessionPayload](hashmap.WithCapacity(keyCount))
-		for _, k := range keys {
-			m.Set(k, sessionPayload{UserID: k, TenantID: "acme"})
-		}
-
-		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			k := keys[trace[i&(traceLen-1)]]
-			if i%20 < 17 {
-				v, ok := m.Get(k)
-				benchSinkBool = ok
-				benchSinkInt = int(v.Data[0])
-			} else {
-				m.Set(k, sessionPayload{UserID: k, TenantID: "acme"})
-			}
-		}
-	})
-
-	b.Run("builtin_map", func(b *testing.B) {
-		m := make(map[string]sessionPayload, keyCount)
-		for _, k := range keys {
-			m[k] = sessionPayload{UserID: k, TenantID: "acme"}
-		}
-
-		b.ReportAllocs()
-		b.ResetTimer()
-		for i := 0; i < b.N; i++ {
-			k := keys[trace[i&(traceLen-1)]]
-			if i%20 < 17 {
-				v, ok := m[k]
-				benchSinkBool = ok
-				benchSinkInt = int(v.Data[0])
-			} else {
-				m[k] = sessionPayload{UserID: k, TenantID: "acme"}
-			}
-		}
-	})
-}
-
-func BenchmarkWorkload_ArrayList_BatchBuffer(b *testing.B) {
-	const batchSize = 256
-
-	l := arraylist.New[recordPayload](arraylist.WithCapacity(batchSize))
-	b.ReportAllocs()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for j := 0; j < batchSize; j++ {
-			l.PushBack(recordPayload{ID: int64(j), Score: float64(j)})
-		}
-		var sum int64
-		for j := 0; j < batchSize; j += 4 {
-			sum += l.Get(j).ID
-		}
-		for j := 0; j < 16; j++ {
-			v, _ := l.PopBack()
-			sum += v.ID
-		}
-		benchSinkInt = int(sum)
-		l.Clear()
-	}
 }
 
 func BenchmarkWorkload_Bloom_URLPrefilter(b *testing.B) {
