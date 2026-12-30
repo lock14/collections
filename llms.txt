@@ -102,6 +102,7 @@ Domain subpackages define specialized interfaces and types:
 - `hashset`: Hash-backed `HashSet[T]` implementing `collections.Set[T]` (`New`, `Option`, `WithCapacity`).
 - `heap`: Binary priority `Heap[T]` implementing `collections.Queue[T]` (`New`, `NewMax`, `NewFunc`, `Option`,
   `WithCapacity`, `DefaultCapacity`).
+- `intervaltree`: Augmented AVL interval `Tree[K, V]` for half-open `[Start, End)` queries (`New`, `NewFunc`).
 - `labeledgraph`: Edge-labeled `Undirected[V, L]` and `Directed[V, L]` graphs (`Edge[V, L]`, `NewUndirected`,
   `NewDirected`, `Option`, `WithCapacity`).
 - `linkedhashmap`: Sequenced `LinkedHashMap[K, V]` implementing `collections.SequencedMap[K, V]` (`New`, `NewLRU`,
@@ -109,6 +110,7 @@ Domain subpackages define specialized interfaces and types:
 - `linkedhashset`: Sequenced `LinkedHashSet[T]` implementing `collections.SequencedSet[T]` (`New`, `NewLRU`, `Option`,
   `WithInsertionOrder`, `WithAccessOrder`, `WithCapacity`, `WithMaxElements`).
 - `linkedlist`: Doubly linked `LinkedList[T]` implementing `collections.List[T]` and `collections.Deque[T]` (`New`).
+- `multiset`: Hash-backed `MultiSet[T]` tracking element multiplicities (`New`, `Option`, `WithCapacity`).
 - `prioritymap`: Indexed binary heap `PriorityMap[K, P]` (`New`, `NewMax`, `NewFunc`, `Option`, `WithCapacity`).
 - `ringbuffer`: Fixed-capacity overwriting `RingBuffer[T]` (`New`).
 - `treemap`: B-tree `TreeMap[K, V]` implementing `collections.SortedMap[K, V]` (`New`, `NewFunc`, `Option`,
