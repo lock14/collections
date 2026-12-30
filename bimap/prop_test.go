@@ -1,6 +1,7 @@
 package bimap
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -21,18 +22,58 @@ func assertBiMapInvariants[K, V comparable](t *rapid.T, m *BiMap[K, V]) {
 func TestBiMap_Properties(t *testing.T) {
 	t.Parallel()
 
+	// BiMap enforces a 1-to-1 bijection, so duplicate values across distinct
+	// keys displace the previous pair rather than matching proptest.Map's
+	// many-to-one value model.
+	proptest.Check(t, "BiMap/Iterators_repeatability_reentrancy_and_strict_stop", func(t *rapid.T) {
+		m := New[int, int]()
+		n := rapid.IntRange(0, 20).Draw(t, "n")
+		for i := range n {
+			m.Set(i, i*3+1)
+		}
+		assertBiMapInvariants(t, m)
+		proptest.Equal(t, "Len", m.Len(), n)
+
+		seen1 := make(map[int]int, n)
+		for k, v := range m.All() {
+			seen1[k] = v
+		}
+		seen2 := make(map[int]int, n)
+		for k, v := range m.All() {
+			seen2[k] = v
+		}
+		proptest.Equal(t, "All repeatable len", len(seen1), len(seen2))
+		for k, v := range seen1 {
+			proptest.Equal(t, "All repeatable val", seen2[k], v)
+		}
+		proptest.Equal(t, "Keys len", len(slices.Collect(m.Keys())), n)
+		proptest.Equal(t, "Values len", len(slices.Collect(m.Values())), n)
+
+		if n > 0 {
+			stops := 0
+			for range m.All() {
+				stops++
+				break
+			}
+			proptest.Equal(t, "All strict stop", stops, 1)
+		}
+	})
+
 	proptest.Check(t, "BiMap/Atomic_bijection_model", func(t *rapid.T) {
 		m := New[int, int]()
 		model := make(map[int]int)
 		invModel := make(map[int]int)
+		keyGen := rapid.IntRange(0, 20)
+		valGen := rapid.IntRange(0, 20)
 
-		steps := rapid.IntRange(0, 120).Draw(t, "steps")
-		for range steps {
-			op := rapid.IntRange(0, 4).Draw(t, "op")
-			switch op {
-			case 0, 1: // Set
-				k := rapid.IntRange(0, 20).Draw(t, "k")
-				v := rapid.IntRange(0, 20).Draw(t, "v")
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertBiMapInvariants(t, m)
+				proptest.Equal(t, "Len matches", m.Len(), len(model))
+			},
+			"Set": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
+				v := valGen.Draw(t, "v")
 				m.Set(k, v)
 				if oldV, ok := model[k]; ok {
 					delete(invModel, oldV)
@@ -42,41 +83,92 @@ func TestBiMap_Properties(t *testing.T) {
 				}
 				model[k] = v
 				invModel[v] = k
-			case 2: // Delete
-				k := rapid.IntRange(0, 20).Draw(t, "k")
+			},
+			"Delete": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
 				m.Delete(k)
 				if v, ok := model[k]; ok {
 					delete(model, k)
 					delete(invModel, v)
 				}
-			case 3: // DeleteValue
-				v := rapid.IntRange(0, 20).Draw(t, "v")
+			},
+			"DeleteValue": func(t *rapid.T) {
+				v := valGen.Draw(t, "v")
 				m.DeleteValue(v)
 				if k, ok := invModel[v]; ok {
 					delete(invModel, v)
 					delete(model, k)
 				}
-			case 4: // Lookup & rare Clear
-				if rapid.IntRange(0, 12).Draw(t, "clearChance") == 0 {
-					m.Clear()
-					clear(model)
-					clear(invModel)
-				} else {
-					k := rapid.IntRange(0, 20).Draw(t, "k")
-					gotV, ok := m.Get(k)
-					wantV, wOk := model[k]
-					proptest.Equal(t, "Get ok", ok, wOk)
-					proptest.Equal(t, "Get val", gotV, wantV)
-					v := rapid.IntRange(0, 20).Draw(t, "v")
-					gotK, kOk := m.GetKey(v)
-					wantK, wkOk := invModel[v]
-					proptest.Equal(t, "GetKey ok", kOk, wkOk)
-					proptest.Equal(t, "GetKey val", gotK, wantK)
+			},
+			"Get_GetKey": func(t *rapid.T) {
+				k := keyGen.Draw(t, "k")
+				gotV, ok := m.Get(k)
+				wantV, wOk := model[k]
+				proptest.Equal(t, "Get ok", ok, wOk)
+				proptest.Equal(t, "Get val", gotV, wantV)
+				proptest.Equal(t, "Has matches", m.Has(k), wOk)
+
+				v := valGen.Draw(t, "v")
+				gotK, kOk := m.GetKey(v)
+				wantK, wkOk := invModel[v]
+				proptest.Equal(t, "GetKey ok", kOk, wkOk)
+				proptest.Equal(t, "GetKey val", gotK, wantK)
+				proptest.Equal(t, "HasValue matches", m.HasValue(v), wkOk)
+			},
+			"Clone": func(t *rapid.T) {
+				cl := m.Clone()
+				assertBiMapInvariants(t, cl)
+				proptest.Equal(t, "Clone Len", cl.Len(), m.Len())
+				for k, v := range model {
+					gotV, ok := cl.Get(k)
+					proptest.True(t, "Clone Get ok", ok)
+					proptest.Equal(t, "Clone Get val", gotV, v)
 				}
-			}
-			proptest.Equal(t, "Len matches", m.Len(), len(model))
-			assertBiMapInvariants(t, m)
-		}
+			},
+			"SetAll_Self": func(t *rapid.T) {
+				m.SetAll(m.All())
+				assertBiMapInvariants(t, m)
+				proptest.Equal(t, "Len unchanged after self SetAll", m.Len(), len(model))
+			},
+			"Clear": func(_ *rapid.T) {
+				m.Clear()
+				clear(model)
+				clear(invModel)
+			},
+		})
+	})
+
+	proptest.Check(t, "BiMap/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		m := New[int, int]()
+		m.Set(1, 10)
+		m.Set(2, 20)
+		proptest.Panics(t, "panic during SetAll", func() {
+			m.SetAll(func(yield func(int, int) bool) {
+				for k, v := range m.All() {
+					if !yield(k, v) {
+						return
+					}
+					panic("boom")
+				}
+			})
+		})
+		assertBiMapInvariants(t, m)
+	})
+
+	proptest.Check(t, "BiMap/ZeroValue_usable", func(t *rapid.T) {
+		var m BiMap[int, int]
+		proptest.Equal(t, "zero Len", m.Len(), 0)
+		proptest.Equal(t, "zero String", m.String(), "map[]")
+		k := rapid.IntRange(-20, 20).Draw(t, "k")
+		v := rapid.IntRange(-20, 20).Draw(t, "v")
+		m.Set(k, v)
+		assertBiMapInvariants(t, &m)
+		gotV, ok := m.Get(k)
+		proptest.True(t, "Get ok", ok)
+		proptest.Equal(t, "Get val", gotV, v)
+		gotK, ok := m.GetKey(v)
+		proptest.True(t, "GetKey ok", ok)
+		proptest.Equal(t, "GetKey val", gotK, k)
 	})
 }
 
@@ -87,47 +179,79 @@ func TestBiMap_Complexity(t *testing.T) {
 		m.Set(i, i+10000)
 	}
 
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = m.Get(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Get allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = m.GetKey(n/2 + 10000)
-	}); allocs != 0 {
-		t.Fatalf("GetKey allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = m.Has(n / 2)
-	}); allocs != 0 {
-		t.Fatalf("Has allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = m.HasValue(n/2 + 10000)
-	}); allocs != 0 {
-		t.Fatalf("HasValue allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range m.All() {
-			break
+	var sinkInt int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Get", func() { sinkInt, sinkBool = m.Get(n / 2) })
+	proptest.AssertZeroAllocs(t, "GetKey", func() { sinkInt, sinkBool = m.GetKey(n/2 + 10000) })
+	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = m.Has(n / 2) })
+	proptest.AssertZeroAllocs(t, "HasValue", func() { sinkBool = m.HasValue(n/2 + 10000) })
+	proptest.AssertZeroAllocs(t, "Len", func() { sinkInt = m.Len() })
+
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
+		sum := 0
+		for k, v := range m.All() {
+			sum += k + v
 		}
-	}); allocs != 0 {
-		t.Fatalf("All early break allocated %.2f allocs/op, want 0", allocs)
-	}
+		sinkInt = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() {
+		sum := 0
+		for k := range m.Keys() {
+			sum += k
+		}
+		sinkInt = sum
+	})
+	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() {
+		sum := 0
+		for v := range m.Values() {
+			sum += v
+		}
+		sinkInt = sum
+	})
+	_, _ = sinkInt, sinkBool
 }
 
 func TestBiMap_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	proptest.AssertBigO(t, "BiMap.GetKey", proptest.BigO1, []int{1024, 4096, 16384, 65536}, func(n int) func(iters int) {
+	var sinkInt int
+	var sinkBool bool
+	proptest.AssertBigO(t, "Get", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		m := New[int, int](WithCapacity(n))
 		for i := range n {
 			m.Set(i, i*3+1)
 		}
 		return func(iters int) {
 			for i := range iters {
-				_, _ = m.GetKey((i%n)*3 + 1)
+				sinkInt, sinkBool = m.Get(i % n)
 			}
 		}
 	})
+
+	proptest.AssertBigO(t, "GetKey", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n))
+		for i := range n {
+			m.Set(i, i*3+1)
+		}
+		return func(iters int) {
+			for i := range iters {
+				sinkInt, sinkBool = m.GetKey((i%n)*3 + 1)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Set_Delete", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int](WithCapacity(n * 2))
+		for i := range n {
+			m.Set(i, i+n*2)
+		}
+		return func(iters int) {
+			for i := range iters {
+				k := n + (i % n)
+				m.Set(k, k+n*2)
+				m.Delete(k)
+			}
+		}
+	})
+	_, _ = sinkInt, sinkBool
 }

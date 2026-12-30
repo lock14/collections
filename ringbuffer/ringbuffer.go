@@ -43,9 +43,11 @@ var _ fmt.Stringer = (*RingBuffer[int])(nil)
 // element when full. Zero-value reads behave safely as an empty buffer;
 // construct with New before pushing elements.
 type RingBuffer[T any] struct {
-	data []T
-	head int
-	size int
+	data     []T
+	head     int
+	size     int
+	inBulk   bool
+	selfIter bool
 }
 
 // New creates a RingBuffer with the given fixed capacity. It panics if
@@ -85,10 +87,30 @@ func (r *RingBuffer[T]) Push(value T) (T, bool) {
 	return zero, false
 }
 
-// PushAll appends all values from seq to the buffer. It panics if the buffer
-// has zero capacity and seq is non-empty.
+// PushAll appends all values from seq to the buffer. It is safe to pass
+// r.All() or r.Backward() to PushAll. It panics if the buffer has zero
+// capacity and seq is non-empty.
 func (r *RingBuffer[T]) PushAll(seq iter.Seq[T]) {
+	prevBulk := r.inBulk
+	r.inBulk = true
+	r.selfIter = false
+	defer func() {
+		r.inBulk = prevBulk
+		r.selfIter = false
+	}()
+
+	var snapshot []T
 	for v := range seq {
+		if r.selfIter {
+			if snapshot == nil {
+				snapshot = make([]T, 0, r.size)
+			}
+			snapshot = append(snapshot, v)
+			continue
+		}
+		r.Push(v)
+	}
+	for _, v := range snapshot {
 		r.Push(v)
 	}
 }
@@ -210,6 +232,9 @@ func (r *RingBuffer[T]) All() iter.Seq[T] {
 	size := r.size
 	capacity := len(r.data)
 	return func(yield func(T) bool) {
+		if r.inBulk {
+			r.selfIter = true
+		}
 		for i := range size {
 			idx := head + i
 			if idx >= capacity {
@@ -229,6 +254,9 @@ func (r *RingBuffer[T]) Backward() iter.Seq[T] {
 	size := r.size
 	capacity := len(r.data)
 	return func(yield func(T) bool) {
+		if r.inBulk {
+			r.selfIter = true
+		}
 		for i := size - 1; i >= 0; i-- {
 			idx := head + i
 			if idx >= capacity {

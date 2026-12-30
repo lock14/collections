@@ -1,6 +1,7 @@
 package bloom
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -65,6 +66,82 @@ func TestFilter_Properties(t *testing.T) {
 		}
 	})
 
+	proptest.Check(t, "Union_associative_and_idempotent", func(t *rapid.T) {
+		base := New[int](128, 0.01)
+		a := base.Clone()
+		b := base.Clone()
+		c := base.Clone()
+		a.AddAll(slices.Values(rapid.SliceOfN(rapid.IntRange(-100, 100), 0, 15).Draw(t, "a")))
+		b.AddAll(slices.Values(rapid.SliceOfN(rapid.IntRange(-100, 100), 0, 15).Draw(t, "b")))
+		c.AddAll(slices.Values(rapid.SliceOfN(rapid.IntRange(-100, 100), 0, 15).Draw(t, "c")))
+
+		// Idempotence: a U a == a.
+		aa := a.Clone()
+		aa.Union(a)
+		proptest.Equal(t, "idempotent SetBits", aa.SetBits(), a.SetBits())
+
+		// Associativity: (a U b) U c == a U (b U c).
+		lhs := a.Clone()
+		lhs.Union(b)
+		lhs.Union(c)
+
+		bc := b.Clone()
+		bc.Union(c)
+		rhs := a.Clone()
+		rhs.Union(bc)
+
+		proptest.Equal(t, "associative SetBits", lhs.SetBits(), rhs.SetBits())
+		proptest.True(t, "associative words equal", slices.Equal(lhs.words, rhs.words))
+	})
+
+	proptest.Check(t, "Clone_independence", func(t *rapid.T) {
+		a := New[int](128, 0.01)
+		xs := rapid.SliceOfN(rapid.IntRange(0, 100), 0, 20).Draw(t, "xs")
+		ys := rapid.SliceOfN(rapid.IntRange(101, 200), 0, 20).Draw(t, "ys")
+		a.AddAll(slices.Values(xs))
+		b := a.Clone()
+		bitsBefore := a.SetBits()
+		b.AddAll(slices.Values(ys))
+		proptest.Equal(t, "original SetBits unchanged", a.SetBits(), bitsBefore)
+		for _, x := range xs {
+			proptest.True(t, "clone has original", b.Has(x))
+		}
+	})
+
+	proptest.Check(t, "ComparableStructKeys_zero_false_negatives", func(t *rapid.T) {
+		type key struct {
+			tenant string
+			id     int64
+			flag   bool
+		}
+		f := New[key](128, 0.01)
+		n := rapid.IntRange(0, 30).Draw(t, "n")
+		keys := make([]key, n)
+		for i := range n {
+			k := key{
+				tenant: rapid.StringOfN(rapid.RuneFrom([]rune("abcde")), 1, 8, 8).Draw(t, "tenant"),
+				id:     rapid.Int64Range(-1000, 1000).Draw(t, "id"),
+				flag:   rapid.Bool().Draw(t, "flag"),
+			}
+			keys[i] = k
+			f.Add(k)
+		}
+		for _, k := range keys {
+			proptest.True(t, "struct key present", f.Has(k))
+		}
+	})
+
+	proptest.Check(t, "AddAll_matches_Add", func(t *rapid.T) {
+		xs := rapid.SliceOfN(rapid.IntRange(-200, 200), 0, 40).Draw(t, "xs")
+		a := New[int](128, 0.01)
+		b := a.Clone()
+		for _, x := range xs {
+			a.Add(x)
+		}
+		b.AddAll(slices.Values(xs))
+		proptest.True(t, "words identical", slices.Equal(a.words, b.words))
+	})
+
 	t.Run("EmpiricalFPR_within_budget", func(t *testing.T) {
 		t.Parallel()
 		const n = 2000
@@ -122,6 +199,15 @@ func TestFilter_EmpiricalComplexity(t *testing.T) {
 		return func(iters int) {
 			for i := range iters {
 				sinkBool = f.Has(i % n)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Add_FixedFPR", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		f := New[int](n, 0.01)
+		return func(iters int) {
+			for i := range iters {
+				f.Add(i % n)
 			}
 		}
 	})

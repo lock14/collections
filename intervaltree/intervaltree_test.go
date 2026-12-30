@@ -245,3 +245,70 @@ func TestTree_QueriesAndEarlyBreaks(t *testing.T) {
 		t.Fatalf("Containing left early break = %d, want 1", n)
 	}
 }
+
+func TestTree_DeleteRotationsAndTieBreaking(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name   string
+		insert [][2]int
+		del    [2]int
+	}{
+		{
+			name:   "delete triggers LL rotation",
+			insert: [][2]int{{20, 25}, {10, 15}, {30, 35}, {5, 10}},
+			del:    [2]int{30, 35},
+		},
+		{
+			name:   "delete triggers LR rotation",
+			insert: [][2]int{{20, 25}, {10, 15}, {30, 35}, {15, 18}},
+			del:    [2]int{30, 35},
+		},
+		{
+			name:   "delete triggers RR rotation",
+			insert: [][2]int{{20, 25}, {10, 15}, {30, 35}, {35, 40}},
+			del:    [2]int{10, 15},
+		},
+		{
+			name:   "delete triggers RL rotation",
+			insert: [][2]int{{20, 25}, {10, 15}, {30, 35}, {25, 28}},
+			del:    [2]int{10, 15},
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			tr := New[int, int]()
+			for i, iv := range tc.insert {
+				tr.Set(iv[0], iv[1], i)
+			}
+			tr.Delete(tc.del[0], tc.del[1])
+			if tr.Has(tc.del[0], tc.del[1]) || tr.Len() != len(tc.insert)-1 {
+				t.Fatalf("unexpected state after delete: len=%d", tr.Len())
+			}
+			if b := nodeHeight(tr.root.left) - nodeHeight(tr.root.right); b < -1 || b > 1 {
+				t.Fatalf("root unbalanced after delete: balance=%d", b)
+			}
+		})
+	}
+
+	// Same-Start tie-breaking across CRUD and overlap queries.
+	tr := New[int, string]()
+	tr.Set(10, 30, "wide")
+	tr.Set(10, 15, "short")
+	tr.Set(10, 20, "mid")
+	var got []string
+	for e := range tr.All() {
+		got = append(got, e.Value)
+	}
+	want := []string{"short", "mid", "wide"}
+	if !slices.Equal(got, want) {
+		t.Fatalf("same-start order = %v, want %v", got, want)
+	}
+	tr.Delete(10, 20)
+	if tr.Has(10, 20) || !tr.Has(10, 15) || !tr.Has(10, 30) {
+		t.Fatalf("same-start delete affected sibling interval")
+	}
+}

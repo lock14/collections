@@ -2,9 +2,11 @@ package intervaltree
 
 import (
 	"cmp"
+	"math"
 	"slices"
 	"testing"
 
+	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -60,21 +62,46 @@ func TestTree_Properties(t *testing.T) {
 		tr := New[int, int]()
 		type iv struct{ s, e int }
 		model := make(map[iv]int)
-
-		steps := rapid.IntRange(0, 120).Draw(t, "steps")
-		for range steps {
-			op := rapid.IntRange(0, 4).Draw(t, "op")
+		sortEntries := func(es []Entry[int, int]) {
+			slices.SortFunc(es, func(a, b Entry[int, int]) int {
+				if c := cmp.Compare(a.Start, b.Start); c != 0 {
+					return c
+				}
+				return cmp.Compare(a.End, b.End)
+			})
+		}
+		drawIv := func(t *rapid.T) (int, int) {
 			s := rapid.IntRange(-20, 20).Draw(t, "s")
 			e := s + rapid.IntRange(1, 15).Draw(t, "len")
-			switch op {
-			case 0, 1: // Set
+			return s, e
+		}
+
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertTreeInvariants(t, tr)
+				proptest.Equal(t, "Len matches model", tr.Len(), len(model))
+			},
+			"Set": func(t *rapid.T) {
+				s, e := drawIv(t)
 				v := rapid.IntRange(-50, 50).Draw(t, "v")
 				tr.Set(s, e, v)
 				model[iv{s, e}] = v
-			case 2: // Delete
+			},
+			"Delete": func(t *rapid.T) {
+				s, e := drawIv(t)
 				tr.Delete(s, e)
 				delete(model, iv{s, e})
-			case 3: // Overlapping & HasOverlap
+			},
+			"Get_Has": func(t *rapid.T) {
+				s, e := drawIv(t)
+				got, ok := tr.Get(s, e)
+				want, wOk := model[iv{s, e}]
+				proptest.Equal(t, "Get ok", ok, wOk)
+				proptest.Equal(t, "Get val", got, want)
+				proptest.Equal(t, "Has matches", tr.Has(s, e), wOk)
+			},
+			"Overlapping_HasOverlap": func(t *rapid.T) {
+				s, e := drawIv(t)
 				got := slices.Collect(tr.Overlapping(s, e))
 				var want []Entry[int, int]
 				for k, v := range model {
@@ -82,89 +109,171 @@ func TestTree_Properties(t *testing.T) {
 						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
 					}
 				}
-				slices.SortFunc(want, func(a, b Entry[int, int]) int {
-					if c := cmp.Compare(a.Start, b.Start); c != 0 {
-						return c
-					}
-					return cmp.Compare(a.End, b.End)
-				})
+				sortEntries(want)
 				proptest.True(t, "Overlapping matches brute force", slices.Equal(got, want))
 				proptest.Equal(t, "HasOverlap matches", tr.HasOverlap(s, e), len(want) > 0)
-			case 4: // Containing & rare Clear
-				if rapid.IntRange(0, 12).Draw(t, "clearChance") == 0 {
-					tr.Clear()
-					clear(model)
-				} else {
-					pt := rapid.IntRange(-25, 35).Draw(t, "pt")
-					got := slices.Collect(tr.Containing(pt))
-					var want []Entry[int, int]
-					for k, v := range model {
-						if k.s <= pt && pt < k.e {
-							want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
-						}
+			},
+			"Containing": func(t *rapid.T) {
+				pt := rapid.IntRange(-25, 35).Draw(t, "pt")
+				got := slices.Collect(tr.Containing(pt))
+				var want []Entry[int, int]
+				for k, v := range model {
+					if k.s <= pt && pt < k.e {
+						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
 					}
-					slices.SortFunc(want, func(a, b Entry[int, int]) int {
-						if c := cmp.Compare(a.Start, b.Start); c != 0 {
-							return c
-						}
-						return cmp.Compare(a.End, b.End)
-					})
-					proptest.True(t, "Containing matches brute force", slices.Equal(got, want))
 				}
+				sortEntries(want)
+				proptest.True(t, "Containing matches brute force", slices.Equal(got, want))
+			},
+			"All": func(t *rapid.T) {
+				got := slices.Collect(tr.All())
+				var want []Entry[int, int]
+				for k, v := range model {
+					want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
+				}
+				sortEntries(want)
+				proptest.True(t, "All matches sorted model", slices.Equal(got, want))
+			},
+			"Clear": func(_ *rapid.T) {
+				tr.Clear()
+				clear(model)
+			},
+		})
+	})
+
+	proptest.Check(t, "Tree/ReverseComparator_isomorphism", func(t *rapid.T) {
+		rev := comparator.Reverse(comparator.NaturalOrder[int]())
+		fwdTr := New[int, int]()
+		revTr := NewFunc[int, int](rev)
+
+		n := rapid.IntRange(0, 30).Draw(t, "n")
+		for i := range n {
+			a := rapid.IntRange(-20, 20).Draw(t, "a")
+			b := a + rapid.IntRange(1, 10).Draw(t, "len")
+			fwdTr.Set(a, b, i)
+			// Under reverse order, b < a, so [b, a) is valid.
+			revTr.Set(b, a, i)
+		}
+		assertTreeInvariants(t, fwdTr)
+		assertTreeInvariants(t, revTr)
+		proptest.Equal(t, "Len matches", fwdTr.Len(), revTr.Len())
+
+		fwdAll := slices.Collect(fwdTr.All())
+		revAll := slices.Collect(revTr.All())
+		proptest.Equal(t, "All length matches", len(fwdAll), len(revAll))
+		for _, e := range fwdAll {
+			got, ok := revTr.Get(e.End, e.Start)
+			proptest.True(t, "rev Get ok", ok)
+			proptest.Equal(t, "rev Get val", got, e.Value)
+		}
+	})
+
+	proptest.Check(t, "Tree/Float64_NaN_and_signed_zero_ordering", func(t *rapid.T) {
+		tr := New[float64, int]()
+		special := []float64{
+			math.NaN(), math.Inf(-1), -10.0, -1.0, math.Copysign(0, -1), 0.0, 1.0, 10.0, math.Inf(1),
+		}
+		n := rapid.IntRange(0, 25).Draw(t, "n")
+		for i := range n {
+			a := rapid.SampledFrom(special).Draw(t, "a")
+			b := rapid.SampledFrom(special).Draw(t, "b")
+			if cmp.Compare(a, b) < 0 {
+				tr.Set(a, b, i)
 			}
-			proptest.Equal(t, "Len matches model", tr.Len(), len(model))
-			assertTreeInvariants(t, tr)
+		}
+		assertTreeInvariants(t, tr)
+	})
+
+	proptest.Check(t, "Tree/SameStart_different_End_tiebreaking", func(t *rapid.T) {
+		tr := New[int, int]()
+		start := rapid.IntRange(-10, 10).Draw(t, "start")
+		ends := rapid.SliceOfN(rapid.IntRange(start+1, start+30), 1, 20).Draw(t, "ends")
+		for i, e := range ends {
+			tr.Set(start, e, i)
+		}
+		assertTreeInvariants(t, tr)
+		all := slices.Collect(tr.All())
+		for i := 1; i < len(all); i++ {
+			proptest.Equal(t, "same start", all[i].Start, start)
+			proptest.True(t, "strictly increasing end", all[i-1].End < all[i].End)
 		}
 	})
 }
 
 func TestTree_Complexity(t *testing.T) {
-	const n = 50000
-	tr := New[int, int]()
+	const n = 50_000
+	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
+	tr := NewFunc[int, int](cmpFn)
 	for i := range n {
 		tr.Set(i*10, i*10+5, i)
 	}
-
-	if allocs := testing.AllocsPerRun(200, func() {
-		_, _ = tr.Get(250000, 250005)
-	}); allocs != 0 {
-		t.Fatalf("Get allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = tr.Has(250000, 250005)
-	}); allocs != 0 {
-		t.Fatalf("Has allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		_ = tr.HasOverlap(250005, 250010)
-	}); allocs != 0 {
-		t.Fatalf("HasOverlap allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range tr.Overlapping(250000, 250005) {
-			break
-		}
-	}); allocs != 0 {
-		t.Fatalf("Overlapping early break allocated %.2f allocs/op, want 0", allocs)
-	}
-	if allocs := testing.AllocsPerRun(200, func() {
-		for range tr.Containing(250002) {
-			break
-		}
-	}); allocs != 0 {
-		t.Fatalf("Containing early break allocated %.2f allocs/op, want 0", allocs)
-	}
-
-	// Verify AVL height stays strictly O(log n) at N = 50,000.
+	logN := int64(math.Log2(float64(n + 1)))
 	if h := nodeHeight(tr.root); h > 25 {
 		t.Fatalf("AVL height %d exceeds 25 for N=%d", h, n)
 	}
+
+	*calls = 0
+	_, _ = tr.Get(250000, 250005)
+	proptest.AssertMaxCalls(t, "Get", *calls, 4*logN+4)
+
+	*calls = 0
+	tr.Set(250006, 250009, -1)
+	proptest.AssertMaxCalls(t, "Set_Insert", *calls, 12*logN+12)
+
+	*calls = 0
+	tr.Delete(250006, 250009)
+	proptest.AssertMaxCalls(t, "Delete", *calls, 12*logN+12)
+
+	*calls = 0
+	_ = tr.HasOverlap(250005, 250010)
+	proptest.AssertMaxCalls(t, "HasOverlap_Disjoint", *calls, 8*logN+8)
+
+	*calls = 0
+	_ = tr.HasOverlap(250000, 250005)
+	proptest.AssertMaxCalls(t, "HasOverlap_Hit", *calls, 8*logN+8)
+
+	*calls = 0
+	for range tr.Overlapping(250000, 250005) {
+	}
+	proptest.AssertMaxCalls(t, "Overlapping_SingleHit", *calls, 10*logN+10)
+
+	*calls = 0
+	for range tr.Containing(250002) {
+	}
+	proptest.AssertMaxCalls(t, "Containing_SingleHit", *calls, 10*logN+10)
+
+	var sinkVal int
+	var sinkBool bool
+	proptest.AssertZeroAllocs(t, "Get_ZeroAllocs", func() { sinkVal, sinkBool = tr.Get(250000, 250005) })
+	proptest.AssertZeroAllocs(t, "Has_ZeroAllocs", func() { sinkBool = tr.Has(250000, 250005) })
+	proptest.AssertZeroAllocs(t, "HasOverlap_Hit_ZeroAllocs", func() { sinkBool = tr.HasOverlap(250000, 250005) })
+	proptest.AssertZeroAllocs(t, "HasOverlap_Disjoint_ZeroAllocs", func() { sinkBool = tr.HasOverlap(250005, 250010) })
+	proptest.AssertZeroAllocsIter(t, "Overlapping_SingleHit_Iter", func() {
+		for e := range tr.Overlapping(250000, 250005) {
+			sinkVal = e.Value
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "Containing_SingleHit_Iter", func() {
+		for e := range tr.Containing(250002) {
+			sinkVal = e.Value
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "All_FullScan_Iter", func() {
+		sum := 0
+		for e := range tr.All() {
+			sum += e.Value
+		}
+		sinkVal = sum
+	})
+	_, _ = sinkVal, sinkBool
 }
 
 func TestTree_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	proptest.AssertBigO(t, "IntervalTree.Overlapping", proptest.BigOLogN, []int{1024, 4096, 16384, 65536}, func(n int) func(iters int) {
+	var sinkVal int
+	var sinkBool bool
+	proptest.AssertBigO(t, "Overlapping", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
 		tr := New[int, int]()
 		for i := range n {
 			tr.Set(i*10, i*10+5, i)
@@ -172,9 +281,51 @@ func TestTree_EmpiricalComplexity(t *testing.T) {
 		return func(iters int) {
 			for i := range iters {
 				s := (i % n) * 10
-				for range tr.Overlapping(s, s+5) {
+				for e := range tr.Overlapping(s, s+5) {
+					sinkVal = e.Value
 				}
 			}
 		}
 	})
+
+	proptest.AssertBigO(t, "HasOverlap", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		tr := New[int, int]()
+		for i := range n {
+			tr.Set(i*10, i*10+5, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				s := (i % n) * 10
+				sinkBool = tr.HasOverlap(s+5, s+10)
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Containing", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		tr := New[int, int]()
+		for i := range n {
+			tr.Set(i*10, i*10+5, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				for e := range tr.Containing((i%n)*10 + 2) {
+					sinkVal = e.Value
+				}
+			}
+		}
+	})
+
+	proptest.AssertBigO(t, "Get", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		tr := New[int, int]()
+		for i := range n {
+			tr.Set(i*10, i*10+5, i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				s := (i % n) * 10
+				sinkVal, sinkBool = tr.Get(s, s+5)
+			}
+		}
+	})
+	_, _ = sinkVal, sinkBool
 }

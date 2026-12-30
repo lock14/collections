@@ -201,3 +201,32 @@ func TestFilter_OperationsAndCloneUnion(t *testing.T) {
 		t.Fatalf("String() = %q, want bloom[bits=4 hashes=2]", got)
 	}
 }
+
+func TestFilter_CompatibilityAndZeroClone(t *testing.T) {
+	t.Parallel()
+
+	var zero Filter[string]
+	if cl := zero.Clone(); cl.BitLen() != 0 || cl.HashCount() != 0 {
+		t.Fatalf("Clone of zero value should remain zero, got bits=%d hashes=%d", cl.BitLen(), cl.HashCount())
+	}
+
+	a := NewWithParams[string](128, 3)
+	cases := []struct {
+		name  string
+		other *Filter[string]
+	}{
+		{name: "nil filter", other: nil},
+		{name: "different bit len", other: NewWithParams[string](256, 3)},
+		{name: "different hash count", other: NewWithParams[string](128, 4)},
+		{name: "different seed", other: NewWithParams[string](128, 3)},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if a.Compatible(tc.other) {
+				t.Fatalf("expected Compatible == false for %s", tc.name)
+			}
+		})
+	}
+}

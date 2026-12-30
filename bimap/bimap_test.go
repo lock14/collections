@@ -187,3 +187,23 @@ func TestBiMap_BijectionAndOperations(t *testing.T) {
 		t.Fatalf("unexpected state after Clear: len=%d str=%q", m.Len(), m.String())
 	}
 }
+
+func TestBiMap_SimultaneousDisplacement(t *testing.T) {
+	t.Parallel()
+
+	m := New[string, int]()
+	m.Set("k1", 1)
+	m.Set("k2", 2)
+	// Setting ("k1", 2) must displace both ("k1", 1) and ("k2", 2).
+	m.Set("k1", 2)
+
+	if m.Len() != 1 || m.Has("k2") || m.HasValue(1) {
+		t.Fatalf("expected simultaneous displacement, got len=%d str=%s", m.Len(), m.String())
+	}
+	if v, ok := m.Get("k1"); !ok || v != 2 {
+		t.Fatalf("Get(k1) = (%d, %v), want (2, true)", v, ok)
+	}
+	if k, ok := m.GetKey(2); !ok || k != "k1" {
+		t.Fatalf("GetKey(2) = (%q, %v), want (k1, true)", k, ok)
+	}
+}

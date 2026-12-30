@@ -204,3 +204,26 @@ func TestMultiSet_OperationsAndPanics(t *testing.T) {
 		})
 	}
 }
+
+func TestMultiSet_SetCountTransitions(t *testing.T) {
+	t.Parallel()
+
+	s := New[string]()
+	s.SetCount("a", 3)
+	s.SetCount("a", 3) // unchanged
+	if s.Count("a") != 3 || s.Len() != 3 {
+		t.Fatalf("unchanged SetCount failed: count=%d len=%d", s.Count("a"), s.Len())
+	}
+	s.SetCount("a", 7) // increase
+	if s.Count("a") != 7 || s.Len() != 7 {
+		t.Fatalf("increase SetCount failed: count=%d len=%d", s.Count("a"), s.Len())
+	}
+	s.SetCount("a", 2) // decrease
+	if s.Count("a") != 2 || s.Len() != 2 {
+		t.Fatalf("decrease SetCount failed: count=%d len=%d", s.Count("a"), s.Len())
+	}
+	s.SetCount("a", 0) // remove
+	if s.Has("a") || s.Len() != 0 || s.UniqueLen() != 0 {
+		t.Fatalf("zero SetCount failed: len=%d unique=%d", s.Len(), s.UniqueLen())
+	}
+}
