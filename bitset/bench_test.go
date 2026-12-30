@@ -1,6 +1,7 @@
 package bitset_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/lock14/collections/bitset"
@@ -11,24 +12,108 @@ var (
 	sinkBool bool
 )
 
-func BenchmarkBitSet_Add(b *testing.B) {
-	b.ReportAllocs()
-	s := bitset.New(bitset.WithCapacity(b.N))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		s.Add(i)
+func BenchmarkBitSet_SetBit_Default(b *testing.B) {
+	for _, size := range []int{1024, 16384} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				s := bitset.New()
+				for i := range size {
+					s.SetBit(i)
+				}
+				sinkInt = s.Len()
+			}
+		})
 	}
 }
 
-func BenchmarkBitSet_Has(b *testing.B) {
-	b.ReportAllocs()
-	s := bitset.New(bitset.WithCapacity(10000))
-	for i := 0; i < 10000; i += 2 {
-		s.Add(i)
+func BenchmarkBitSet_SetBit_WithCapacity(b *testing.B) {
+	for _, size := range []int{1024, 16384} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				s := bitset.New(bitset.WithCapacity(size))
+				for i := range size {
+					s.SetBit(i)
+				}
+				sinkInt = s.Len()
+			}
+		})
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		sinkBool = s.Has(i % 10000)
-		sinkInt = s.Len()
+}
+
+func BenchmarkBitSet_GetBit(b *testing.B) {
+	const size = 16384
+	s := bitset.New(bitset.WithCapacity(size))
+	for i := 0; i < size; i += 2 {
+		s.SetBit(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkBool = s.GetBit(i & (size - 1))
+	}
+}
+
+func BenchmarkBitSet_SetClearBit(b *testing.B) {
+	const size = 4096
+	s := bitset.New(bitset.WithCapacity(size))
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		idx := i & (size - 1)
+		s.SetBit(idx)
+		s.ClearBit(idx)
+	}
+}
+
+func BenchmarkBitSet_FlipRange(b *testing.B) {
+	const size = 16384
+	s := bitset.New(bitset.WithCapacity(size))
+	b.ReportAllocs()
+	for b.Loop() {
+		s.FlipRange(100, size-100)
+	}
+}
+
+func BenchmarkBitSet_Floor(b *testing.B) {
+	const size = 16384
+	s := bitset.New(bitset.WithCapacity(size))
+	for i := 0; i < size; i += 4 {
+		s.SetBit(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkInt, sinkBool = s.Floor(i & (size - 1))
+	}
+}
+
+func BenchmarkBitSet_All(b *testing.B) {
+	const size = 16384
+	s := bitset.New(bitset.WithCapacity(size))
+	for i := 0; i < size; i += 8 {
+		s.SetBit(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for v := range s.All() {
+			sum += v
+		}
+		sinkInt = sum
+	}
+}
+
+func BenchmarkBitSet_Backward(b *testing.B) {
+	const size = 16384
+	s := bitset.New(bitset.WithCapacity(size))
+	for i := 0; i < size; i += 8 {
+		s.SetBit(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for v := range s.Backward() {
+			sum += v
+		}
+		sinkInt = sum
 	}
 }

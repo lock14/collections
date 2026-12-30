@@ -1,32 +1,88 @@
 package hashset_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/lock14/collections/hashset"
 )
 
 var (
+	sinkInt  int
 	sinkBool bool
 )
 
-func BenchmarkHashSet_Add(b *testing.B) {
-	b.ReportAllocs()
-	s := hashset.New[int]()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		s.Add(i)
+func BenchmarkHashSet_Add_Default(b *testing.B) {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				s := hashset.New[int]()
+				for i := range size {
+					s.Add(i)
+				}
+				sinkInt = s.Len()
+			}
+		})
+	}
+}
+
+func BenchmarkHashSet_Add_WithCapacity(b *testing.B) {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				s := hashset.New[int](hashset.WithCapacity(size))
+				for i := range size {
+					s.Add(i)
+				}
+				sinkInt = s.Len()
+			}
+		})
 	}
 }
 
 func BenchmarkHashSet_Has(b *testing.B) {
-	b.ReportAllocs()
-	s := hashset.New[int](hashset.WithCapacity(1000))
-	for i := 0; i < 1000; i++ {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			s := hashset.New[int](hashset.WithCapacity(size))
+			for i := range size {
+				s.Add(i)
+			}
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				sinkBool = s.Has(i % size)
+			}
+		})
+	}
+}
+
+func BenchmarkHashSet_AddDelete(b *testing.B) {
+	const size = 1024
+	s := hashset.New[int](hashset.WithCapacity(size * 2))
+	for i := range size {
 		s.Add(i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		sinkBool = s.Has(i % 1000)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		k := size + (i % size)
+		s.Add(k)
+		s.Delete(k)
+	}
+}
+
+func BenchmarkHashSet_All(b *testing.B) {
+	const size = 1024
+	s := hashset.New[int](hashset.WithCapacity(size))
+	for i := range size {
+		s.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for v := range s.All() {
+			sum += v
+		}
+		sinkInt = sum
 	}
 }
