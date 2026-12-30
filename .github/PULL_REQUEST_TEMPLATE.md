@@ -17,9 +17,10 @@ Summarize the problem or motivation in one or two short sentences, then list the
 - [ ] **Generics and type safety**: Uses Go generics cleanly and avoids unnecessary `any` boxing or runtime assertions.
 - [ ] **Interface compliance**: Concrete structs declare compile-time assertions (`var _ collections.Interface = (*Type)(nil)`).
 - [ ] **Standard iteration**: Exposes Go 1.23+ `iter.Seq` or `iter.Seq2` iterators that stop when `yield` returns `false`.
-- [ ] **Zero-allocation reads**: Read paths such as `Get`, `Contains`, `Peek`, and `Size` report `0 B/op` and `0 allocs/op`.
+- [ ] **Zero-allocation reads**: Read paths such as `Get`, `Has`, `Peek`, and `Len` report `0 B/op` and `0 allocs/op`.
 - [ ] **Stringer**: Implements `fmt.Stringer` matching Go slice `[e1 e2]`, map `map[k:v]`, or graph formatting.
-- [ ] **Panic semantics**: Out-of-bounds indexing and empty extractions panic, and targeted deletions act as silent no-ops.
+- [ ] **Zero-value and panic semantics**: Non-comparator zero values work safely, empty extractions return comma-OK,
+  out-of-bounds indexing and invalid options panic, and targeted deletions act as silent no-ops.
 - [ ] **Package layout**: Follows the five-file layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`, `bench_test.go`, `example_test.go`).
 
 ## Verification

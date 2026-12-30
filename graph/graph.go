@@ -1,29 +1,26 @@
 // Package graph provides generic unlabeled directed and undirected graphs.
 //
-// [Graph] implements [fmt.Stringer] and delegates storage to
-// [labeledgraph.LabeledGraph] with zero-sized edge labels. Choose graph when
-// edges represent connectivity without weights or metadata. When edges carry
-// weights or labels, use package labeledgraph.
+// [Graph] implements [fmt.Stringer] and embeds [labeledgraph.LabeledGraph]
+// storage by value with zero-sized edge labels. Choose graph when edges
+// represent connectivity without weights or metadata. When edges carry weights
+// or labels, use package labeledgraph.
 //
 // # Complexity
 //
-//   - AddVertex, ContainsVertex, AddEdge, ContainsEdge, RemoveEdge, Degree,
-//     InDegree, OutDegree: average O(1)
-//   - Order, Size, Directed, Clear: O(1)
-//   - RemoveVertex, Neighbors, Successors, Predecessors, IncidentEdges,
+//   - AddVertex, HasVertex, AddEdge, HasEdge, DeleteEdge, Degree, InDegree,
+//     OutDegree: average O(1)
+//   - VertexCount, EdgeCount, Directed, Clear: O(1)
+//   - DeleteVertex, Neighbors, Successors, Predecessors, IncidentEdges,
 //     InEdges, OutEdges: O(deg(v))
 //   - Vertices, Edges, Clone, Equal: O(V + E)
 //
 // # Construction and behavior
 //
-// Construct an undirected graph with [New], or pass [WithDirected] for a
-// directed graph and [WithCapacity] to preallocate vertex storage.
-// [Graph.AddEdge] inserts missing endpoints automatically. On undirected
-// graphs, [Graph.Edges], [Graph.Size], and [Graph.String] each count or yield
-// every edge (including self-loops) once.
-//
-// [New] panics if capacity is negative. Do not use a zero-value [Graph]
-// directly.
+// Construct an undirected graph with [New], or a directed graph with
+// [NewDirected] (or [WithDirected]). Preallocate vertex storage with
+// [WithCapacity]. The zero value of [Graph] is an empty undirected graph ready
+// to use. [New] and [NewDirected] panic if capacity is negative or an option
+// is nil.
 //
 // # Concurrency
 //
@@ -40,13 +37,13 @@ import (
 
 var _ fmt.Stringer = (*Graph[int])(nil)
 
-// config holds configuration values for New to use when constructing a Graph.
+// config holds configuration values for constructing a Graph.
 type config struct {
 	directed bool
 	capacity int
 }
 
-// Option represents a configuration option for constructing a Graph.
+// Option configures a Graph.
 type Option func(c *config)
 
 // WithDirected configures New to return a directed graph.
@@ -56,24 +53,22 @@ func WithDirected() Option {
 	}
 }
 
-// WithCapacity configures New to preallocate the graph with the given vertex
-// capacity. New panics if capacity is negative.
+// WithCapacity preallocates vertex storage. Constructors panic if capacity is
+// negative.
 func WithCapacity(capacity int) Option {
 	return func(c *config) {
 		c.capacity = capacity
 	}
 }
 
-type void struct{}
-
-// Graph is a graph with vertices of type V. Do not use a zero-value Graph
-// directly; construct one with New.
+// Graph is an unlabeled graph with vertices of type V. The zero value is an
+// empty undirected graph ready to use.
 type Graph[V comparable] struct {
-	delegate *labeledgraph.LabeledGraph[V, void]
+	inner labeledgraph.LabeledGraph[V, struct{}]
 }
 
-// New returns a new Graph constructed according to the given options. It
-// panics if configured with a negative capacity.
+// New returns a new Graph configured with opts. It panics if capacity is
+// negative or an option is nil.
 func New[V comparable](opts ...Option) *Graph[V] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -85,176 +80,145 @@ func New[V comparable](opts ...Option) *Graph[V] {
 	if cfg.capacity < 0 {
 		panic("graph: capacity cannot be negative")
 	}
-	delegateOps := []labeledgraph.Option{labeledgraph.WithCapacity(cfg.capacity)}
+	innerOpts := []labeledgraph.Option{labeledgraph.WithCapacity(cfg.capacity)}
 	if cfg.directed {
-		delegateOps = append(delegateOps, labeledgraph.WithDirected())
+		innerOpts = append(innerOpts, labeledgraph.WithDirected())
 	}
 	return &Graph[V]{
-		delegate: labeledgraph.New[V, void](delegateOps...),
+		inner: *labeledgraph.New[V, struct{}](innerOpts...),
 	}
 }
 
-// AddVertex adds the given vertex to the graph if not already present.
+// NewDirected returns a new directed Graph configured with opts. It panics if
+// capacity is negative or an option is nil.
+func NewDirected[V comparable](opts ...Option) *Graph[V] {
+	allOpts := make([]Option, 0, len(opts)+1)
+	allOpts = append(allOpts, WithDirected())
+	allOpts = append(allOpts, opts...)
+	return New[V](allOpts...)
+}
+
+// AddVertex adds v to the graph if not already present.
 func (g *Graph[V]) AddVertex(v V) {
-	g.delegate.AddVertex(v)
+	g.inner.AddVertex(v)
 }
 
-// RemoveVertex removes the given vertex and all incident edges from the graph.
-func (g *Graph[V]) RemoveVertex(v V) {
-	g.delegate.RemoveVertex(v)
+// DeleteVertex removes v and all incident edges from the graph.
+func (g *Graph[V]) DeleteVertex(v V) {
+	g.inner.DeleteVertex(v)
 }
 
-// AddEdge adds the edge (u, v) to the graph, inserting missing vertices if
-// needed.
+// AddEdge adds edge (u, v), inserting missing vertices if needed.
 func (g *Graph[V]) AddEdge(u, v V) {
-	g.delegate.AddEdge(u, v, void{})
+	g.inner.AddEdge(u, v, struct{}{})
 }
 
-// RemoveEdge removes the edge (u, v) from the graph if present.
-func (g *Graph[V]) RemoveEdge(u, v V) {
-	g.delegate.RemoveEdge(u, v)
+// DeleteEdge removes edge (u, v) if present.
+func (g *Graph[V]) DeleteEdge(u, v V) {
+	g.inner.DeleteEdge(u, v)
 }
 
 // Clear removes all vertices and edges from the graph.
 func (g *Graph[V]) Clear() {
-	g.delegate.Clear()
+	g.inner.Clear()
 }
 
-// ContainsVertex returns whether the given vertex is contained in the graph.
-func (g *Graph[V]) ContainsVertex(v V) bool {
-	return g.delegate.ContainsVertex(v)
+// HasVertex reports whether v is in the graph.
+func (g *Graph[V]) HasVertex(v V) bool {
+	return g.inner.HasVertex(v)
 }
 
-// ContainsEdge returns whether the edge (u, v) is contained in the graph.
-func (g *Graph[V]) ContainsEdge(u, v V) bool {
-	return g.delegate.ContainsEdge(u, v)
+// HasEdge reports whether edge (u, v) is in the graph.
+func (g *Graph[V]) HasEdge(u, v V) bool {
+	return g.inner.HasEdge(u, v)
 }
 
-// Directed returns whether this graph is directed.
+// Directed reports whether this graph is directed.
 func (g *Graph[V]) Directed() bool {
-	return g.delegate.Directed()
+	return g.inner.Directed()
 }
 
-// Order returns the number of vertices in the graph.
-func (g *Graph[V]) Order() int {
-	return g.delegate.Order()
+// VertexCount returns the number of vertices in the graph.
+func (g *Graph[V]) VertexCount() int {
+	return g.inner.VertexCount()
 }
 
-// Size returns the number of edges in the graph.
-func (g *Graph[V]) Size() int {
-	return g.delegate.Size()
+// EdgeCount returns the number of edges in the graph.
+func (g *Graph[V]) EdgeCount() int {
+	return g.inner.EdgeCount()
 }
 
-// Degree returns the number of edges incident to the given vertex and true if
-// the vertex exists in the graph. If the vertex is not in the graph, 0 and
-// false are returned.
-//   - For directed graphs, Degree is the sum of InDegree and OutDegree.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all
-//     synonymous.
+// Degree returns the number of edges incident to u and reports whether u
+// exists in the graph.
 func (g *Graph[V]) Degree(u V) (int, bool) {
-	return g.delegate.Degree(u)
+	return g.inner.Degree(u)
 }
 
-// InDegree returns the number of edges coming into the given vertex and true
-// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
-// false are returned.
-//   - For directed graphs, InDegree is the number of incoming edges
-//     terminating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all
-//     synonymous.
+// InDegree returns the number of incoming edges to u and reports whether u
+// exists in the graph.
 func (g *Graph[V]) InDegree(u V) (int, bool) {
-	return g.delegate.InDegree(u)
+	return g.inner.InDegree(u)
 }
 
-// OutDegree returns the number of edges going out of the given vertex and true
-// if the vertex exists in the graph. If the vertex is not in the graph, 0 and
-// false are returned.
-//   - For directed graphs, OutDegree is the number of outgoing edges
-//     originating at the vertex.
-//   - For undirected graphs, Degree, InDegree, and OutDegree are all
-//     synonymous.
+// OutDegree returns the number of outgoing edges from u and reports whether u
+// exists in the graph.
 func (g *Graph[V]) OutDegree(u V) (int, bool) {
-	return g.delegate.OutDegree(u)
+	return g.inner.OutDegree(u)
 }
 
 // Clone returns a deep copy of the graph.
 func (g *Graph[V]) Clone() *Graph[V] {
 	return &Graph[V]{
-		delegate: g.delegate.Clone(),
+		inner: *g.inner.Clone(),
 	}
 }
 
-// Equal returns true if the two graphs are structurally identical.
+// Equal reports whether g and other are structurally identical.
 func (g *Graph[V]) Equal(other *Graph[V]) bool {
 	if g == nil || other == nil {
 		return g == other
 	}
-	return g.delegate.Equal(other.delegate, func(void, void) bool { return true })
+	return g.inner.Equal(&other.inner, func(struct{}, struct{}) bool { return true })
 }
 
 // Vertices returns an iterator over all vertices in the graph.
 func (g *Graph[V]) Vertices() iter.Seq[V] {
-	return g.delegate.Vertices()
+	return g.inner.Vertices()
 }
 
 // Neighbors is an alias for Successors.
 func (g *Graph[V]) Neighbors(v V) iter.Seq[V] {
-	return g.delegate.Neighbors(v)
+	return g.inner.Neighbors(v)
 }
 
-// Successors returns an iterator over the successors of the given vertex in
-// the graph, or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Successors is the set of vertices v such that
-//     (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all
-//     synonymous.
+// Successors returns an iterator over successors of u.
 func (g *Graph[V]) Successors(u V) iter.Seq[V] {
-	return g.delegate.Successors(u)
+	return g.inner.Successors(u)
 }
 
-// Predecessors returns an iterator over the predecessors of the given vertex
-// in the graph, or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, Predecessors is the set of vertices u such that
-//     (u, v) is an edge in the graph.
-//   - For undirected graphs, Predecessors, Successors, and Neighbors are all
-//     synonymous.
+// Predecessors returns an iterator over predecessors of v.
 func (g *Graph[V]) Predecessors(v V) iter.Seq[V] {
-	return g.delegate.Predecessors(v)
+	return g.inner.Predecessors(v)
 }
 
 // Edges returns an iterator over all edges in the graph.
-//   - For directed graphs, each directed edge (u, v) is yielded once.
-//   - For undirected graphs, each edge is yielded once (including self-loops)
-//     with unspecified endpoint order.
 func (g *Graph[V]) Edges() iter.Seq2[V, V] {
-	return g.delegate.Edges()
+	return g.inner.Edges()
 }
 
-// IncidentEdges returns an iterator over all edges incident to the given
-// vertex, or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, IncidentEdges yields incoming edges as (u, v) and
-//     outgoing edges as (v, w), yielding any self-loop (v, v) once.
-//   - For undirected graphs, each incident edge is yielded once as (v, w).
+// IncidentEdges returns an iterator over all edges incident to v.
 func (g *Graph[V]) IncidentEdges(v V) iter.Seq2[V, V] {
-	return g.delegate.IncidentEdges(v)
+	return g.inner.IncidentEdges(v)
 }
 
-// InEdges returns an iterator over the edges coming into the given vertex, or
-// an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, each incoming edge terminating at v is yielded
-//     once as (u, v).
-//   - For undirected graphs, each incident edge is yielded once as (u, v).
+// InEdges returns an iterator over incoming edges terminating at v.
 func (g *Graph[V]) InEdges(v V) iter.Seq2[V, V] {
-	return g.delegate.InEdges(v)
+	return g.inner.InEdges(v)
 }
 
-// OutEdges returns an iterator over the edges going out of the given vertex,
-// or an empty sequence if the vertex is not in the graph.
-//   - For directed graphs, each outgoing edge originating at u is yielded
-//     once as (u, v).
-//   - For undirected graphs, each incident edge is yielded once as (u, v).
+// OutEdges returns an iterator over outgoing edges originating at u.
 func (g *Graph[V]) OutEdges(u V) iter.Seq2[V, V] {
-	return g.delegate.OutEdges(u)
+	return g.inner.OutEdges(u)
 }
 
 // String returns a string representation of the graph.
@@ -263,7 +227,7 @@ func (g *Graph[V]) String() string {
 	if g.Directed() {
 		prefix, sep = "digraph[", " -> "
 	}
-	if g.Order() == 0 {
+	if g.VertexCount() == 0 {
 		return prefix + "]"
 	}
 	var sb strings.Builder

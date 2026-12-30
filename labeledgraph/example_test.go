@@ -13,9 +13,17 @@ import (
 func ExampleNew() {
 	g := labeledgraph.New[string, int](labeledgraph.WithDirected(), labeledgraph.WithCapacity(16))
 	g.AddEdge("A", "B", 5)
-	fmt.Println(g.Directed(), g.Order(), g.Size())
+	fmt.Println(g.Directed(), g.VertexCount(), g.EdgeCount())
 	// Output:
 	// true 2 1
+}
+
+func ExampleNewDirected() {
+	g := labeledgraph.NewDirected[string, int](labeledgraph.WithCapacity(16))
+	g.AddEdge("A", "B", 5)
+	fmt.Println(g.Directed(), g.HasEdge("A", "B"), g.HasEdge("B", "A"))
+	// Output:
+	// true true false
 }
 
 func ExampleLabeledGraph() {
@@ -27,8 +35,8 @@ func ExampleLabeledGraph() {
 	g.AddEdge("Bob", "Charlie", "Likes")
 	g.AddEdge("Alice", "Charlie", "Dislikes")
 
-	for e := range g.LabeledOutEdges("Alice") {
-		fmt.Printf("%s %s %s\n", e.From, e.Label, e.To)
+	for v, lbl := range g.LabeledOutEdges("Alice") {
+		fmt.Printf("Alice %s %s\n", lbl, v)
 	}
 
 	// Unordered output:
@@ -36,11 +44,11 @@ func ExampleLabeledGraph() {
 	// Alice Dislikes Charlie
 }
 
-func ExampleLabeledGraph_ContainsVertex() {
+func ExampleLabeledGraph_HasVertex() {
 	g := labeledgraph.New[int, string]()
 	g.AddVertex(1)
-	fmt.Println(g.ContainsVertex(1))
-	fmt.Println(g.ContainsVertex(2))
+	fmt.Println(g.HasVertex(1))
+	fmt.Println(g.HasVertex(2))
 	// Output:
 	// true
 	// false
@@ -49,29 +57,29 @@ func ExampleLabeledGraph_ContainsVertex() {
 func ExampleLabeledGraph_AddVertex() {
 	g := labeledgraph.New[int, string]()
 	g.AddVertex(1)
-	fmt.Println(g.ContainsVertex(1))
+	fmt.Println(g.HasVertex(1))
 	// Output:
 	// true
 }
 
-func ExampleLabeledGraph_RemoveVertex() {
+func ExampleLabeledGraph_DeleteVertex() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
-	g.RemoveVertex(1)
-	fmt.Println(g.ContainsVertex(1))
-	fmt.Println(g.ContainsVertex(2))
-	fmt.Println(g.ContainsEdge(1, 2))
+	g.DeleteVertex(1)
+	fmt.Println(g.HasVertex(1))
+	fmt.Println(g.HasVertex(2))
+	fmt.Println(g.HasEdge(1, 2))
 	// Output:
 	// false
 	// true
 	// false
 }
 
-func ExampleLabeledGraph_ContainsEdge() {
+func ExampleLabeledGraph_HasEdge() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
-	fmt.Println(g.ContainsEdge(1, 2))
-	fmt.Println(g.ContainsEdge(2, 3))
+	fmt.Println(g.HasEdge(1, 2))
+	fmt.Println(g.HasEdge(2, 3))
 	// Output:
 	// true
 	// false
@@ -80,16 +88,16 @@ func ExampleLabeledGraph_ContainsEdge() {
 func ExampleLabeledGraph_AddEdge() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
-	fmt.Println(g.ContainsEdge(1, 2))
+	fmt.Println(g.HasEdge(1, 2))
 	// Output:
 	// true
 }
 
-func ExampleLabeledGraph_RemoveEdge() {
+func ExampleLabeledGraph_DeleteEdge() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
-	g.RemoveEdge(1, 2)
-	fmt.Println(g.ContainsEdge(1, 2))
+	g.DeleteEdge(1, 2)
+	fmt.Println(g.HasEdge(1, 2))
 	// Output:
 	// false
 }
@@ -114,20 +122,20 @@ func ExampleLabeledGraph_Directed() {
 	// true
 }
 
-func ExampleLabeledGraph_Order() {
+func ExampleLabeledGraph_VertexCount() {
 	g := labeledgraph.New[int, string]()
 	g.AddVertex(1)
 	g.AddVertex(2)
-	fmt.Println(g.Order())
+	fmt.Println(g.VertexCount())
 	// Output:
 	// 2
 }
 
-func ExampleLabeledGraph_Size() {
+func ExampleLabeledGraph_EdgeCount() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
 	g.AddEdge(2, 3, "B")
-	fmt.Println(g.Size())
+	fmt.Println(g.EdgeCount())
 	// Output:
 	// 2
 }
@@ -340,8 +348,8 @@ func ExampleLabeledGraph_LabeledInEdges() {
 	g.AddEdge(3, 2, "B")
 	g.AddEdge(2, 4, "C")
 
-	for e := range g.LabeledInEdges(2) {
-		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	for u, lbl := range g.LabeledInEdges(2) {
+		fmt.Printf("%d->2: %s\n", u, lbl)
 	}
 	// Unordered output:
 	// 1->2: A
@@ -354,8 +362,8 @@ func ExampleLabeledGraph_LabeledOutEdges() {
 	g.AddEdge(2, 3, "B")
 	g.AddEdge(2, 4, "C")
 
-	for e := range g.LabeledOutEdges(2) {
-		fmt.Printf("%d->%d: %s\n", e.From, e.To, e.Label)
+	for v, lbl := range g.LabeledOutEdges(2) {
+		fmt.Printf("2->%d: %s\n", v, lbl)
 	}
 	// Unordered output:
 	// 2->3: B
@@ -366,8 +374,8 @@ func ExampleLabeledGraph_Clear() {
 	g := labeledgraph.New[int, string]()
 	g.AddEdge(1, 2, "A")
 	g.Clear()
-	fmt.Println(g.Order())
-	fmt.Println(g.Size())
+	fmt.Println(g.VertexCount())
+	fmt.Println(g.EdgeCount())
 	// Output:
 	// 0
 	// 0
@@ -377,12 +385,12 @@ func ExampleLabeledGraph_Clone() {
 	g1 := labeledgraph.New[int, string]()
 	g1.AddEdge(1, 2, "A")
 	g2 := g1.Clone()
-	fmt.Println(g1.ContainsEdge(1, 2))
-	fmt.Println(g2.ContainsEdge(1, 2))
+	fmt.Println(g1.HasEdge(1, 2))
+	fmt.Println(g2.HasEdge(1, 2))
 
-	g1.RemoveEdge(1, 2)
-	fmt.Println(g1.ContainsEdge(1, 2))
-	fmt.Println(g2.ContainsEdge(1, 2))
+	g1.DeleteEdge(1, 2)
+	fmt.Println(g1.HasEdge(1, 2))
+	fmt.Println(g2.HasEdge(1, 2))
 	// Output:
 	// true
 	// true
@@ -439,9 +447,9 @@ func ExampleLabeledGraph_shortestPath() {
 	start := "A"
 
 	// Priority queue to select the node with the minimum distance
-	pq := heap.New[pathNode](heap.WithComparator(func(a, b pathNode) int {
+	pq := heap.NewFunc[pathNode](func(a, b pathNode) int {
 		return cmp.Compare(a.dist, b.dist)
-	}))
+	})
 
 	// Map to store the shortest known distance to each node
 	distances := make(map[string]int)
@@ -450,24 +458,24 @@ func ExampleLabeledGraph_shortestPath() {
 	previous := make(map[string]string)
 
 	distances[start] = 0
-	pq.Add(pathNode{vertex: start, dist: 0})
+	pq.Push(pathNode{vertex: start, dist: 0})
 
-	for !pq.Empty() {
-		current := pq.Remove()
+	for pq.Len() > 0 {
+		current, _ := pq.Pop()
 
 		// Skip stale queue entries when a shorter path already exists.
 		if current.dist > distances[current.vertex] {
 			continue
 		}
 
-		for e := range g.LabeledOutEdges(current.vertex) {
-			newDist := current.dist + e.Label
+		for to, weight := range g.LabeledOutEdges(current.vertex) {
+			newDist := current.dist + weight
 
 			// Record the neighbor if unvisited or reachable via a shorter path.
-			if d, visited := distances[e.To]; !visited || newDist < d {
-				distances[e.To] = newDist
-				previous[e.To] = current.vertex
-				pq.Add(pathNode{vertex: e.To, dist: newDist})
+			if d, visited := distances[to]; !visited || newDist < d {
+				distances[to] = newDist
+				previous[to] = current.vertex
+				pq.Push(pathNode{vertex: to, dist: newDist})
 			}
 		}
 	}
@@ -516,10 +524,10 @@ func ExampleLabeledGraph_minimumSpanningTree() {
 	g.AddEdge("H", "I", 7)
 
 	// Priority queue to select the minimum weight edge.
-	pq := heap.New[labeledgraph.Edge[string, int]](
-		heap.WithComparator(func(a, b labeledgraph.Edge[string, int]) int {
+	pq := heap.NewFunc[labeledgraph.Edge[string, int]](
+		func(a, b labeledgraph.Edge[string, int]) int {
 			return cmp.Compare(a.Label, b.Label)
-		}),
+		},
 	)
 
 	visited := hashset.New[string]()
@@ -531,14 +539,16 @@ func ExampleLabeledGraph_minimumSpanningTree() {
 	visited.Add(start)
 
 	// Add all edges from the start vertex to the queue.
-	pq.AddAll(g.LabeledOutEdges(start))
+	for to, weight := range g.LabeledOutEdges(start) {
+		pq.Push(labeledgraph.Edge[string, int]{From: start, To: to, Label: weight})
+	}
 
-	for !pq.Empty() {
-		e := pq.Remove()
+	for pq.Len() > 0 {
+		e, _ := pq.Pop()
 
 		// If the destination is already visited, this edge forms a cycle in
 		// the MST.
-		if visited.Contains(e.To) {
+		if visited.Has(e.To) {
 			continue
 		}
 
@@ -548,9 +558,9 @@ func ExampleLabeledGraph_minimumSpanningTree() {
 		totalCost += e.Label
 
 		// Add new outgoing edges from the newly visited vertex to the queue.
-		for next := range g.LabeledOutEdges(e.To) {
-			if !visited.Contains(next.To) {
-				pq.Add(next)
+		for to, weight := range g.LabeledOutEdges(e.To) {
+			if !visited.Has(to) {
+				pq.Push(labeledgraph.Edge[string, int]{From: e.To, To: to, Label: weight})
 			}
 		}
 	}

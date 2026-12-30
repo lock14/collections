@@ -1,29 +1,29 @@
 // Package heap provides a generic binary heap priority queue.
 //
-// [Heap] implements [collections.MutableQueue] and [fmt.Stringer] over a
-// contiguous slice. Choose heap when repeatedly extracting the minimum or
-// maximum element according to natural ordering or a custom
-// [comparator.Comparator]. For full sorted iteration, range queries, or
-// membership lookups, use package treeset.
+// [Heap] implements [collections.Queue] and [fmt.Stringer] over a contiguous
+// slice. Choose heap when repeatedly extracting the minimum or maximum element
+// according to natural ordering or a custom [comparator.Comparator]. For full
+// sorted iteration, range queries, or membership lookups, use package treeset.
 //
 // # Complexity
 //
-//   - Add, Remove: O(log n)
+//   - Push, Pop: O(log n)
 //   - AddAll: O(k) on an empty heap; O(k log(n + k)) otherwise
-//   - Peek, Size, Empty: O(1)
+//   - Peek, Len: O(1)
 //   - Clear, All: O(n)
 //
 // # Construction and behavior
 //
-// Construct a min-heap or max-heap for [cmp.Ordered] types with [Min], [Max],
-// or [NewOrdered], or supply a custom comparator via [New] and
-// [WithComparator]. All constructors accept [WithCapacity] (default
+// Construct a min-heap or max-heap for [cmp.Ordered] types with [New] or
+// [NewMax], or supply a custom comparator via [NewFunc]. All constructors
+// accept non-generic [Option] values such as [WithCapacity] (default
 // [DefaultCapacity]). [Heap.All] yields elements in internal heap-slice order
 // rather than sorted order.
 //
-// [New], [NewOrdered], [Min], and [Max] panic if capacity is negative or if no
-// non-nil comparator is configured. [Heap.Peek] and [Heap.Remove] panic when
-// the heap is empty. Do not use a zero-value [Heap] directly.
+// Zero-value reads (Len, Peek, Pop, All, Clear, String) behave safely as an
+// empty heap. Mutating a zero-value [Heap] via Push or non-empty AddAll panics
+// because no comparator is configured. [Heap.Peek] and [Heap.Pop] return
+// (zero, false) when empty.
 //
 // # Concurrency
 //
@@ -41,8 +41,8 @@ import (
 )
 
 var (
-	_ collections.MutableQueue[int] = (*Heap[int])(nil)
-	_ fmt.Stringer                  = (*Heap[int])(nil)
+	_ collections.Queue[int] = (*Heap[int])(nil)
+	_ fmt.Stringer           = (*Heap[int])(nil)
 )
 
 const (
@@ -50,33 +50,24 @@ const (
 	DefaultCapacity = 10
 )
 
-// config holds the configuration for a Heap.
-type config[T any] struct {
-	capacity   int
-	comparator comparator.Comparator[T]
+// config holds configuration for a Heap.
+type config struct {
+	capacity int
 }
 
-// Option is a function that configures a Heap.
-type Option[T any] func(*config[T])
-
-// WithComparator configures the comparator used by the Heap.
-// Passing a nil comparator causes New to panic.
-func WithComparator[T any](cmpFunc comparator.Comparator[T]) Option[T] {
-	return func(cfg *config[T]) {
-		cfg.comparator = cmpFunc
-	}
-}
+// Option configures a Heap.
+type Option func(*config)
 
 // WithCapacity configures the initial preallocated capacity of the Heap.
-// Passing a negative capacity causes New to panic.
-func WithCapacity[T any](capacity int) Option[T] {
-	return func(cfg *config[T]) {
+// Passing a negative capacity causes constructors to panic.
+func WithCapacity(capacity int) Option {
+	return func(cfg *config) {
 		cfg.capacity = capacity
 	}
 }
 
-// Heap is a binary heap priority queue. Do not use a zero-value Heap directly;
-// construct one with New, NewOrdered, Min, or Max.
+// Heap is a binary heap priority queue. Zero-value reads behave safely as an
+// empty heap; construct with New, NewMax, or NewFunc before pushing elements.
 type Heap[T any] struct {
 	elements   []T
 	comparator comparator.Comparator[T]
@@ -84,10 +75,25 @@ type Heap[T any] struct {
 	selfIter   bool
 }
 
-// New creates a new Heap with the given options. It panics if no comparator
-// (or a nil comparator) is configured, or if capacity is negative.
-func New[T any](opts ...Option[T]) *Heap[T] {
-	cfg := defaultConfig[T]()
+// New creates a min-heap for cmp.Ordered types using natural ordering. It
+// panics if capacity is negative or an option is nil.
+func New[T cmp.Ordered](opts ...Option) *Heap[T] {
+	return NewFunc(comparator.NaturalOrder[T](), opts...)
+}
+
+// NewMax creates a max-heap for cmp.Ordered types using reversed natural
+// ordering. It panics if capacity is negative or an option is nil.
+func NewMax[T cmp.Ordered](opts ...Option) *Heap[T] {
+	return NewFunc(comparator.Reverse(comparator.NaturalOrder[T]()), opts...)
+}
+
+// NewFunc creates a heap ordered by cmpFunc. It panics if cmpFunc is nil, if
+// capacity is negative, or if an option is nil.
+func NewFunc[T any](cmpFunc comparator.Comparator[T], opts ...Option) *Heap[T] {
+	if cmpFunc == nil {
+		panic("heap: comparator cannot be nil")
+	}
+	cfg := defaultConfig()
 	for _, opt := range opts {
 		if opt == nil {
 			panic("heap: option cannot be nil")
@@ -97,60 +103,30 @@ func New[T any](opts ...Option[T]) *Heap[T] {
 	if cfg.capacity < 0 {
 		panic("heap: capacity cannot be negative")
 	}
-	if cfg.comparator == nil {
-		panic("heap: comparator must be provided or use NewOrdered, Min, or Max")
-	}
 	return &Heap[T]{
 		elements:   make([]T, 0, cfg.capacity),
-		comparator: cfg.comparator,
+		comparator: cmpFunc,
 	}
 }
 
-// NewOrdered creates a new min-heap for ordered types using natural ordering
-// and optional configuration. It panics if a subsequent option sets a nil
-// comparator or negative capacity.
-func NewOrdered[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
-	allOpts := make([]Option[T], 0, len(opts)+1)
-	allOpts = append(allOpts, WithComparator(comparator.NaturalOrder[T]()))
-	allOpts = append(allOpts, opts...)
-	return New[T](allOpts...)
-}
-
-// Min creates a new min-heap using natural ordering and optional
-// configuration. It panics if a subsequent option sets a nil comparator or
-// negative capacity.
-func Min[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
-	return NewOrdered[T](opts...)
-}
-
-// Max creates a new max-heap using reversed natural ordering and optional
-// configuration. It panics if a subsequent option sets a nil comparator or
-// negative capacity.
-func Max[T cmp.Ordered](opts ...Option[T]) *Heap[T] {
-	allOpts := make([]Option[T], 0, len(opts)+1)
-	allOpts = append(allOpts, WithComparator(comparator.Reverse(comparator.NaturalOrder[T]())))
-	allOpts = append(allOpts, opts...)
-	return New[T](allOpts...)
-}
-
-// Add inserts the specified element into the heap. It panics if the heap was
-// not initialized with a comparator.
-func (h *Heap[T]) Add(t T) {
+// Push inserts t into the heap. It panics if the heap was not initialized with
+// a comparator.
+func (h *Heap[T]) Push(t T) {
 	if h.comparator == nil {
-		panic("heap: comparator must be provided or use NewOrdered, Min, or Max")
+		panic("heap: comparator is nil; construct with New, NewMax, or NewFunc")
 	}
 	h.elements = append(h.elements, t)
 	h.siftUp(len(h.elements) - 1)
 }
 
-// AddAll inserts all elements from the given sequence into the heap. On an
-// empty heap, it uses Floyd's O(k) bottom-up heapify. It panics if the heap
-// was not initialized with a comparator and the sequence is non-empty.
+// AddAll inserts all elements from sequence into the heap. On an empty heap,
+// it uses Floyd's O(k) bottom-up heapify. It panics if the heap has no
+// comparator and sequence is non-empty.
 func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
-	if h.Empty() {
+	if len(h.elements) == 0 {
 		for t := range sequence {
 			if h.comparator == nil {
-				panic("heap: comparator must be provided or use NewOrdered, Min, or Max")
+				panic("heap: comparator is nil; construct with New, NewMax, or NewFunc")
 			}
 			h.elements = append(h.elements, t)
 		}
@@ -175,20 +151,21 @@ func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
 			buf = append(buf, t)
 			continue
 		}
-		h.Add(t)
+		h.Push(t)
 	}
 	for _, t := range buf {
-		h.Add(t)
+		h.Push(t)
 	}
 }
 
-// Remove removes and returns the top element from the heap. It panics if the
-// heap is empty.
-func (h *Heap[T]) Remove() T {
-	if h.Empty() {
-		panic("heap: cannot remove from an empty heap")
+// Pop removes and returns the top element and reports whether the heap was
+// non-empty.
+func (h *Heap[T]) Pop() (T, bool) {
+	if len(h.elements) == 0 {
+		var zero T
+		return zero, false
 	}
-	return h.popRoot()
+	return h.popRoot(), true
 }
 
 // Clear removes all elements from the heap while retaining its capacity.
@@ -197,23 +174,19 @@ func (h *Heap[T]) Clear() {
 	h.elements = h.elements[:0]
 }
 
-// Peek returns the top element from the heap without removing it. It panics if
-// the heap is empty.
-func (h *Heap[T]) Peek() T {
-	if h.Empty() {
-		panic("heap: cannot peek from an empty heap")
+// Peek returns the top element without removing it and reports whether the
+// heap is non-empty.
+func (h *Heap[T]) Peek() (T, bool) {
+	if len(h.elements) == 0 {
+		var zero T
+		return zero, false
 	}
-	return h.elements[0]
+	return h.elements[0], true
 }
 
-// Size returns the number of elements in the heap.
-func (h *Heap[T]) Size() int {
+// Len returns the number of elements in the heap.
+func (h *Heap[T]) Len() int {
 	return len(h.elements)
-}
-
-// Empty returns true if the heap contains no elements.
-func (h *Heap[T]) Empty() bool {
-	return len(h.elements) == 0
 }
 
 // All returns an iterator over all elements in the heap in internal slice
@@ -234,7 +207,7 @@ func (h *Heap[T]) All() iter.Seq[T] {
 // String returns a string representation of the heap elements matching Go
 // slice formatting.
 func (h *Heap[T]) String() string {
-	if h.Empty() {
+	if len(h.elements) == 0 {
 		return "[]"
 	}
 	var sb strings.Builder
@@ -249,8 +222,8 @@ func (h *Heap[T]) String() string {
 	return sb.String()
 }
 
-func defaultConfig[T any]() *config[T] {
-	return &config[T]{
+func defaultConfig() *config {
+	return &config{
 		capacity: DefaultCapacity,
 	}
 }

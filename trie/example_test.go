@@ -9,8 +9,8 @@ import (
 func ExampleMap() {
 	// Populate a MutableMap and pass it to a helper accepting read-only Map.
 	routes := trie.NewMap[string]()
-	routes.Put("/api/v1/users", "users-service")
-	routes.Put("/api/v1/orders", "orders-service")
+	routes.Set("/api/v1/users", "users-service")
+	routes.Set("/api/v1/orders", "orders-service")
 
 	resolve := func(table trie.Map[string, string], path string) string {
 		_, target, ok := table.LongestPrefixOf(path)
@@ -31,14 +31,14 @@ func ExampleMap() {
 func ExampleNewMap() {
 	m := trie.NewMap[int]()
 
-	m.Put("apple", 1)
-	m.Put("app", 2)
-	m.Put("ape", 3)
-	m.Put("bat", 4)
+	m.Set("apple", 1)
+	m.Set("app", 2)
+	m.Set("ape", 3)
+	m.Set("bat", 4)
 
 	v, ok := m.Get("app")
 	fmt.Printf("Get('app'): %d, %v\n", v, ok)
-	fmt.Printf("Size: %d\n", m.Size())
+	fmt.Printf("Size: %d\n", m.Len())
 
 	// Output:
 	// Get('app'): 2, true
@@ -67,8 +67,8 @@ func ExampleNewSet() {
 func ExampleNewSliceMap() {
 	m := trie.NewSliceMap[byte, string]()
 
-	m.Put([]byte{192, 168, 0, 1}, "router")
-	m.Put([]byte{192, 168, 0, 100}, "laptop")
+	m.Set([]byte{192, 168, 0, 1}, "router")
+	m.Set([]byte{192, 168, 0, 100}, "laptop")
 
 	k, v, ok := m.LongestPrefixOf([]byte{192, 168, 0, 100, 255})
 	fmt.Printf("Matched: %v -> %s (found: %v)\n", k, v, ok)
@@ -92,10 +92,10 @@ func ExampleNewSliceSet() {
 func ExampleMap_KeysWithPrefix() {
 	m := trie.NewMap[int]()
 
-	m.Put("apple", 1)
-	m.Put("app", 2)
-	m.Put("ape", 3)
-	m.Put("bat", 4)
+	m.Set("apple", 1)
+	m.Set("app", 2)
+	m.Set("ape", 3)
+	m.Set("bat", 4)
 
 	fmt.Println("Keys with prefix 'ap':")
 	for k := range m.KeysWithPrefix("ap") {
@@ -112,9 +112,9 @@ func ExampleMap_KeysWithPrefix() {
 func ExampleMap_LongestPrefixOf() {
 	m := trie.NewMap[int]()
 
-	m.Put("/api/", 1)
-	m.Put("/api/v1/", 2)
-	m.Put("/api/v1/users", 3)
+	m.Set("/api/", 1)
+	m.Set("/api/v1/", 2)
+	m.Set("/api/v1/users", 3)
 
 	query := "/api/v1/users/123/profile"
 	k, v, ok := m.LongestPrefixOf(query)
@@ -126,8 +126,8 @@ func ExampleMap_LongestPrefixOf() {
 
 func ExampleMap_ShortestPrefixOf() {
 	m := trie.NewMap[string]()
-	m.Put("/api", "root-api")
-	m.Put("/api/v1", "v1-api")
+	m.Set("/api", "root-api")
+	m.Set("/api/v1", "v1-api")
 
 	k, v, ok := m.ShortestPrefixOf("/api/v1/items")
 	fmt.Println(k, v, ok)
@@ -138,9 +138,9 @@ func ExampleMap_ShortestPrefixOf() {
 
 func ExampleMap_PrefixesOf() {
 	m := trie.NewMap[int]()
-	m.Put("a", 1)
-	m.Put("ab", 2)
-	m.Put("abc", 3)
+	m.Set("a", 1)
+	m.Set("ab", 2)
+	m.Set("abc", 3)
 
 	for k, v := range m.PrefixesOf("abcd") {
 		fmt.Printf("%s: %d\n", k, v)
@@ -152,14 +152,14 @@ func ExampleMap_PrefixesOf() {
 	// abc: 3
 }
 
-func ExampleMutableMap_PutAll() {
+func ExampleMap_SetAll() {
 	defaults := trie.NewMap[int]()
-	defaults.Put("timeout", 30)
-	defaults.Put("retries", 3)
+	defaults.Set("timeout", 30)
+	defaults.Set("retries", 3)
 
 	cfg := trie.NewMap[int]()
-	cfg.Put("retries", 5)
-	cfg.PutAll(defaults.All())
+	cfg.Set("retries", 5)
+	cfg.SetAll(defaults.All())
 
 	for k, v := range cfg.All() {
 		fmt.Printf("%s: %d\n", k, v)
@@ -170,13 +170,13 @@ func ExampleMutableMap_PutAll() {
 	// timeout: 30
 }
 
-func ExampleMutableMap_RemovePrefix() {
+func ExampleMap_DeletePrefix() {
 	m := trie.NewMap[int]()
-	m.Put("tmp/a", 1)
-	m.Put("tmp/b", 2)
-	m.Put("var/log", 3)
+	m.Set("tmp/a", 1)
+	m.Set("tmp/b", 2)
+	m.Set("var/log", 3)
 
-	m.RemovePrefix("tmp/")
+	m.DeletePrefix("tmp/")
 	fmt.Println(m)
 
 	// Output:

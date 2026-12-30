@@ -1,26 +1,25 @@
 // Package hashmap provides a generic hash map wrapping Go's built-in map.
 //
-// [HashMap] implements [collections.MutableMap] and [fmt.Stringer]. Choose
-// hashmap for average O(1) lookups and updates when iteration order does not
-// matter. For insertion or least recently used ordering, use package
-// linkedhashmap; for sorted keys and range queries, use package treemap.
+// [HashMap] implements [collections.Map] and [fmt.Stringer]. Choose hashmap
+// when you need a collections.Map interface or zero-copy map wrapping via
+// [Wrap]; for ordinary Go code, prefer a built-in map[K]V directly.
 //
 // # Complexity
 //
-//   - Get, Put, Remove, ContainsKey: average O(1)
-//   - PutAll: average O(k) for k input entries
-//   - Size, Empty, Clear: O(1)
+//   - Get, Set, Delete, Has: average O(1)
+//   - SetAll: average O(k) for k input entries
+//   - Len, Clear: O(1)
 //   - All, Keys, Values: O(n) in unspecified Go map iteration order
 //
 // # Construction and behavior
 //
 // Construct an empty map with [New] and optional [WithCapacity], or wrap an
-// existing built-in map in place with [Wrap] (mutations alias the provided map
-// until [HashMap.Clear] is called; passing nil allocates a fresh map).
-// [HashMap.Get] returns (zero, false) for absent keys, and [HashMap.Remove]
-// acts as a silent no-op when a key is absent.
+// existing built-in map in place with [Wrap]. The zero value of [HashMap] is
+// an empty map ready to use and initializes lazily on first write.
+// [HashMap.Get] returns (zero, false) for absent keys, and [HashMap.Delete] is
+// a silent no-op when a key is absent.
 //
-// [New] panics if capacity is negative. Do not write to a zero-value [HashMap].
+// [New] panics if capacity is negative or an option is nil.
 //
 // # Concurrency
 //
@@ -36,8 +35,8 @@ import (
 )
 
 var (
-	_ collections.MutableMap[int, int] = (*HashMap[int, int])(nil)
-	_ fmt.Stringer                     = (*HashMap[int, int])(nil)
+	_ collections.Map[int, int] = (*HashMap[int, int])(nil)
+	_ fmt.Stringer              = (*HashMap[int, int])(nil)
 )
 
 // config holds configuration values for a HashMap.
@@ -56,8 +55,8 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// HashMap wraps Go's built-in map to implement collections.MutableMap. Do not
-// write to a zero-value HashMap; construct one with New or Wrap.
+// HashMap wraps Go's built-in map to implement collections.Map.
+// The zero value of HashMap is an empty map ready to use.
 type HashMap[K comparable, V any] struct {
 	m        map[K]V
 	inBulk   bool
@@ -70,7 +69,7 @@ type kvPair[K, V any] struct {
 }
 
 // New creates an empty HashMap configured with the given options. It panics if
-// configured with a negative capacity.
+// capacity is negative or an option is nil.
 func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 	cfg := &config{}
 	for _, opt := range opts {
@@ -89,25 +88,25 @@ func New[K comparable, V any](opts ...Option) *HashMap[K, V] {
 
 // Wrap wraps an existing built-in map without copying its entries. Mutations
 // through the returned HashMap directly modify raw (and vice versa) until
-// Clear is called, which allocates a fresh backing map. If raw is nil, a new
-// empty map is allocated so that subsequent writes do not panic.
+// Clear is called. If raw is nil, the returned HashMap is empty and ready to
+// use.
 func Wrap[K comparable, V any](raw map[K]V) *HashMap[K, V] {
-	if raw == nil {
-		raw = make(map[K]V)
-	}
 	return &HashMap[K, V]{
 		m: raw,
 	}
 }
 
-// Put associates the specified value with the specified key in the map.
-func (m *HashMap[K, V]) Put(key K, value V) {
+// Set associates value with key in the map.
+func (m *HashMap[K, V]) Set(key K, value V) {
+	if m.m == nil {
+		m.m = make(map[K]V)
+	}
 	m.m[key] = value
 }
 
-// PutAll copies all key-value pairs from seq into the map, overwriting values
+// SetAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
-func (m *HashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+func (m *HashMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
 	prevBulk, prevSelf := m.inBulk, m.selfIter
 	m.inBulk = true
 	m.selfIter = false
@@ -121,15 +120,15 @@ func (m *HashMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
 			buf = append(buf, kvPair[K, V]{key: k, val: v})
 			continue
 		}
-		m.m[k] = v
+		m.Set(k, v)
 	}
 	for _, entry := range buf {
 		m.m[entry.key] = entry.val
 	}
 }
 
-// Remove removes the mapping for the specified key from the map if present.
-func (m *HashMap[K, V]) Remove(key K) {
+// Delete removes the entry for key if present.
+func (m *HashMap[K, V]) Delete(key K) {
 	delete(m.m, key)
 }
 
@@ -138,27 +137,21 @@ func (m *HashMap[K, V]) Clear() {
 	m.m = make(map[K]V)
 }
 
-// Get returns the value associated with the specified key and a boolean
-// indicating whether it was found.
+// Get returns the value associated with key and reports whether it was found.
 func (m *HashMap[K, V]) Get(key K) (V, bool) {
 	v, ok := m.m[key]
 	return v, ok
 }
 
-// ContainsKey returns true if the map contains a mapping for the specified key.
-func (m *HashMap[K, V]) ContainsKey(key K) bool {
+// Has reports whether the map contains key.
+func (m *HashMap[K, V]) Has(key K) bool {
 	_, ok := m.m[key]
 	return ok
 }
 
-// Size returns the number of key-value pairs in the map.
-func (m *HashMap[K, V]) Size() int {
+// Len returns the number of key-value pairs in the map.
+func (m *HashMap[K, V]) Len() int {
 	return len(m.m)
-}
-
-// Empty returns true if the map contains no key-value pairs.
-func (m *HashMap[K, V]) Empty() bool {
-	return len(m.m) == 0
 }
 
 // All returns an iterator over all key-value pairs in the map.

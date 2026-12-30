@@ -10,15 +10,13 @@ import (
 )
 
 var (
-	_ Map[string, int]                    = (*StringMap[int])(nil)
-	_ MutableMap[string, int]             = (*StringMap[int])(nil)
-	_ collections.MutableMap[string, int] = (*StringMap[int])(nil)
-	_ fmt.Stringer                        = (*StringMap[int])(nil)
+	_ Map[string, int]             = (*StringMap[int])(nil)
+	_ collections.Map[string, int] = (*StringMap[int])(nil)
+	_ fmt.Stringer                 = (*StringMap[int])(nil)
 
-	_ Set[string]                    = (*StringSet)(nil)
-	_ MutableSet[string]             = (*StringSet)(nil)
-	_ collections.MutableSet[string] = (*StringSet)(nil)
-	_ fmt.Stringer                   = (*StringSet)(nil)
+	_ Set[string]             = (*StringSet)(nil)
+	_ collections.Set[string] = (*StringSet)(nil)
+	_ fmt.Stringer            = (*StringSet)(nil)
 )
 
 type stringEdge[V any] struct {
@@ -33,8 +31,8 @@ type stringNode[V any] struct {
 	hasValue bool
 }
 
-// StringMap is a compressed radix-tree map for string keys. Do not use a
-// zero-value StringMap directly; construct one with NewMap.
+// StringMap is a compressed radix-tree map for string keys. The zero value of
+// StringMap is an empty map ready to use.
 type StringMap[V any] struct {
 	root     *stringNode[V]
 	size     int
@@ -57,10 +55,10 @@ type stringValFrame[V any] struct {
 	idx  int
 }
 
-// StringSet is a compressed radix-tree set for string elements. Do not use a
-// zero-value StringSet directly; construct one with NewSet.
+// StringSet is a compressed radix-tree set for string elements. The zero value
+// of StringSet is an empty set ready to use.
 type StringSet struct {
-	m *StringMap[struct{}]
+	m StringMap[struct{}]
 }
 
 func newStringMap[V any]() *StringMap[V] {
@@ -71,12 +69,19 @@ func newStringMap[V any]() *StringMap[V] {
 
 func newStringSet() *StringSet {
 	return &StringSet{
-		m: newStringMap[struct{}](),
+		m: *newStringMap[struct{}](),
 	}
 }
 
-// Put associates the specified value with the specified key in the map.
-func (m *StringMap[V]) Put(key string, value V) {
+func (m *StringMap[V]) ensureRoot() {
+	if m.root == nil {
+		m.root = &stringNode[V]{}
+	}
+}
+
+// Set associates value with key in the map.
+func (m *StringMap[V]) Set(key string, value V) {
+	m.ensureRoot()
 	node := m.root
 	rem := key
 	for len(rem) > 0 {
@@ -122,9 +127,9 @@ func (m *StringMap[V]) Put(key string, value V) {
 	node.value = value
 }
 
-// PutAll copies all key-value pairs from seq into the map, overwriting values
+// SetAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
-func (m *StringMap[V]) PutAll(seq iter.Seq2[string, V]) {
+func (m *StringMap[V]) SetAll(seq iter.Seq2[string, V]) {
 	prevBulk, prevSelf := m.inBulk, m.selfIter
 	m.inBulk = true
 	m.selfIter = false
@@ -138,15 +143,18 @@ func (m *StringMap[V]) PutAll(seq iter.Seq2[string, V]) {
 			buf = append(buf, stringEntry[V]{key: k, val: v})
 			continue
 		}
-		m.Put(k, v)
+		m.Set(k, v)
 	}
 	for _, entry := range buf {
-		m.Put(entry.key, entry.val)
+		m.Set(entry.key, entry.val)
 	}
 }
 
-// Remove removes the mapping for the specified key from the map if present.
-func (m *StringMap[V]) Remove(key string) {
+// Delete removes the mapping for key if present.
+func (m *StringMap[V]) Delete(key string) {
+	if m.root == nil {
+		return
+	}
 	var parent, grandparent *stringNode[V]
 	pIdx, gpIdx := -1, -1
 	node := m.root
@@ -192,9 +200,11 @@ func (m *StringMap[V]) Remove(key string) {
 	}
 }
 
-// RemovePrefix removes all key-value pairs whose keys start with the given
-// prefix.
-func (m *StringMap[V]) RemovePrefix(prefix string) {
+// DeletePrefix removes all entries whose keys start with prefix.
+func (m *StringMap[V]) DeletePrefix(prefix string) {
+	if m.root == nil {
+		return
+	}
 	if prefix == "" {
 		m.Clear()
 		return
@@ -248,20 +258,15 @@ func (m *StringMap[V]) Get(key string) (V, bool) {
 	return zero, false
 }
 
-// ContainsKey returns true if the map contains a mapping for the specified key.
-func (m *StringMap[V]) ContainsKey(key string) bool {
+// Has reports whether the map contains key.
+func (m *StringMap[V]) Has(key string) bool {
 	node := m.findExact(key)
 	return node != nil && node.hasValue
 }
 
-// Size returns the number of key-value pairs in the map.
-func (m *StringMap[V]) Size() int {
+// Len returns the number of key-value pairs in the map.
+func (m *StringMap[V]) Len() int {
 	return m.size
-}
-
-// Empty returns true if the map contains no key-value pairs.
-func (m *StringMap[V]) Empty() bool {
-	return m.size == 0
 }
 
 // HasPrefix returns true if at least one key in the map starts with the given
@@ -281,6 +286,9 @@ func (m *StringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 	var longestKey string
 	var longestVal V
 	var found bool
+	if node == nil {
+		return longestKey, longestVal, false
+	}
 
 	if node.hasValue {
 		longestKey = ""
@@ -313,6 +321,10 @@ func (m *StringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 // given query.
 func (m *StringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	node := m.root
+	if node == nil {
+		var zero V
+		return "", zero, false
+	}
 	if node.hasValue {
 		return "", node.value, true
 	}
@@ -422,6 +434,9 @@ func (m *StringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V] {
 func (m *StringMap[V]) PrefixesOf(query string) iter.Seq2[string, V] {
 	return func(yield func(string, V) bool) {
 		node := m.root
+		if node == nil {
+			return
+		}
 		if m.inBulk {
 			m.selfIter = true
 		}
@@ -472,9 +487,9 @@ func (m *StringMap[V]) String() string {
 	return sb.String()
 }
 
-// Add inserts the specified element into the set.
+// Add inserts item into the set.
 func (s *StringSet) Add(item string) {
-	s.m.Put(item, struct{}{})
+	s.m.Set(item, struct{}{})
 }
 
 // AddAll inserts all elements from the given sequence into the set.
@@ -499,30 +514,19 @@ func (s *StringSet) AddAll(sequence iter.Seq[string]) {
 	}
 }
 
-// Remove removes and returns an element from the set.
-// It panics if the set is empty.
-func (s *StringSet) Remove() string {
-	for k := range s.m.Keys() {
-		s.m.Remove(k)
-		return k
-	}
-	panic("trie: cannot remove from an empty set")
+// Delete removes item from the set if present.
+func (s *StringSet) Delete(item string) {
+	s.m.Delete(item)
 }
 
-// RemoveElement removes the specified element from the set if present.
-func (s *StringSet) RemoveElement(item string) {
-	s.m.Remove(item)
+// DeleteAll removes all elements of other from this set.
+func (s *StringSet) DeleteAll(other collections.Set[string]) {
+	setDeleteAll(s, s, other)
 }
 
-// RemoveAll removes all elements of the specified collection from this set.
-func (s *StringSet) RemoveAll(other collections.Collection[string]) {
-	setRemoveAll(s, s, other)
-}
-
-// RetainAll retains only the elements in this set that are contained in the
-// specified collection.
-func (s *StringSet) RetainAll(other collections.Collection[string]) {
-	if s.Empty() {
+// RetainAll retains only elements in this set that are also in other.
+func (s *StringSet) RetainAll(other collections.Set[string]) {
+	if s.Len() == 0 {
 		return
 	}
 	if otherSet, ok := other.(*StringSet); ok && otherSet == s {
@@ -530,16 +534,16 @@ func (s *StringSet) RetainAll(other collections.Collection[string]) {
 	}
 	newMap := newStringMap[struct{}]()
 	for t := range other.All() {
-		if s.Contains(t) {
-			newMap.Put(t, struct{}{})
+		if s.Has(t) {
+			newMap.Set(t, struct{}{})
 		}
 	}
-	s.m = newMap
+	s.m = *newMap
 }
 
-// RemovePrefix removes all elements that start with the given prefix.
-func (s *StringSet) RemovePrefix(prefix string) {
-	s.m.RemovePrefix(prefix)
+// DeletePrefix removes all elements starting with prefix.
+func (s *StringSet) DeletePrefix(prefix string) {
+	s.m.DeletePrefix(prefix)
 }
 
 // Clear removes all elements from the set.
@@ -547,25 +551,19 @@ func (s *StringSet) Clear() {
 	s.m.Clear()
 }
 
-// Contains returns true if this set contains the specified element.
-func (s *StringSet) Contains(item string) bool {
-	return s.m.ContainsKey(item)
+// Has reports whether item is in the set.
+func (s *StringSet) Has(item string) bool {
+	return s.m.Has(item)
 }
 
-// ContainsAll returns true if this set contains all elements of the specified
-// collection.
-func (s *StringSet) ContainsAll(other collections.Collection[string]) bool {
-	return setContainsAll(s, s, other)
+// HasAll reports whether this set contains all elements of other.
+func (s *StringSet) HasAll(other collections.Set[string]) bool {
+	return setHasAll(s, s, other)
 }
 
-// Size returns the number of elements in the set.
-func (s *StringSet) Size() int {
-	return s.m.Size()
-}
-
-// Empty returns true if the set contains no elements.
-func (s *StringSet) Empty() bool {
-	return s.m.Empty()
+// Len returns the number of elements in the set.
+func (s *StringSet) Len() int {
+	return s.m.Len()
 }
 
 // HasPrefix returns true if at least one element in the set starts with the
@@ -614,7 +612,7 @@ func (s *StringSet) PrefixesOf(query string) iter.Seq[string] {
 
 // String returns the string representation of the set.
 func (s *StringSet) String() string {
-	if s.Empty() {
+	if s.Len() == 0 {
 		return "[]"
 	}
 	var sb strings.Builder
@@ -638,6 +636,9 @@ func (m *StringMap[V]) restoreBulk(prevBulk, prevSelf bool) {
 
 func (m *StringMap[V]) findExact(key string) *stringNode[V] {
 	node := m.root
+	if node == nil {
+		return nil
+	}
 	rem := key
 	for len(rem) > 0 {
 		idx, ok := findStringChild(node.children, rem[0])
@@ -656,6 +657,9 @@ func (m *StringMap[V]) findExact(key string) *stringNode[V] {
 
 func (m *StringMap[V]) findPrefix(prefix string) (*stringNode[V], string) {
 	node := m.root
+	if node == nil {
+		return nil, ""
+	}
 	rem := prefix
 	for len(rem) > 0 {
 		idx, ok := findStringChild(node.children, rem[0])

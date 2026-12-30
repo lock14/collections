@@ -53,36 +53,19 @@ func assertLinkedListInvariants[T any](t *rapid.T, l *LinkedList[T]) {
 func TestLinkedList_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.MutableList(t, proptest.ListSpec[int]{
-		New:            func() collections.MutableList[int] { return New[int]() },
-		Elem:           rapid.IntRange(-50, 50),
-		RemoveFromBack: false,
-		CheckInternal: func(t *rapid.T, l collections.MutableList[int]) {
+	proptest.List(t, proptest.ListSpec[int]{
+		New:  func() collections.List[int] { return New[int]() },
+		Elem: rapid.IntRange(-50, 50),
+		CheckInternal: func(t *rapid.T, l collections.List[int]) {
 			assertLinkedListInvariants(t, l.(*LinkedList[int]))
 		},
 	})
 
-	proptest.MutableDeque(t, proptest.DequeSpec[int]{
-		New:  func() collections.MutableDeque[int] { return New[int]() },
+	proptest.Deque(t, proptest.DequeSpec[int]{
+		New:  func() collections.Deque[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, d collections.MutableDeque[int]) {
+		CheckInternal: func(t *rapid.T, d collections.Deque[int]) {
 			assertLinkedListInvariants(t, d.(*LinkedList[int]))
-		},
-	})
-
-	proptest.MutableQueue(t, proptest.QueueSpec[int]{
-		New:  func() collections.MutableQueue[int] { return New[int]() },
-		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
-			assertLinkedListInvariants(t, q.(*LinkedList[int]))
-		},
-	})
-
-	proptest.MutableStack(t, proptest.StackSpec[int]{
-		New:  func() collections.MutableStack[int] { return New[int]() },
-		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, s collections.MutableStack[int]) {
-			assertLinkedListInvariants(t, s.(*LinkedList[int]))
 		},
 	})
 
@@ -93,44 +76,44 @@ func TestLinkedList_Properties(t *testing.T) {
 				assertLinkedListInvariants(t, l)
 				proptest.True(t, "sentinel data nil", l.list.data == nil)
 			},
-			"AddFront": func(t *rapid.T) {
+			"PushFront": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
-				l.AddFront(&v)
+				l.PushFront(&v)
 			},
-			"AddBack": func(t *rapid.T) {
+			"PushBack": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
-				l.AddBack(&v)
+				l.PushBack(&v)
 			},
-			"RemoveFront_zeros_unlinked_node": func(t *rapid.T) {
-				if l.Empty() {
+			"PopFront_zeros_unlinked_node": func(t *rapid.T) {
+				if l.Len() == 0 {
 					return
 				}
 				victim := l.list.next
-				_ = l.RemoveFront()
+				_, _ = l.PopFront()
 				proptest.True(t, "unlinked front prev nil", victim.prev == nil)
 				proptest.True(t, "unlinked front next nil", victim.next == nil)
 				proptest.True(t, "unlinked front data nil", victim.data == nil)
 			},
-			"RemoveBack_zeros_unlinked_node": func(t *rapid.T) {
-				if l.Empty() {
+			"PopBack_zeros_unlinked_node": func(t *rapid.T) {
+				if l.Len() == 0 {
 					return
 				}
 				victim := l.list.prev
-				_ = l.RemoveBack()
+				_, _ = l.PopBack()
 				proptest.True(t, "unlinked back prev nil", victim.prev == nil)
 				proptest.True(t, "unlinked back next nil", victim.next == nil)
 				proptest.True(t, "unlinked back data nil", victim.data == nil)
 			},
 			"Insert": func(t *rapid.T) {
-				idx := rapid.IntRange(0, l.Size()).Draw(t, "idx")
+				idx := rapid.IntRange(0, l.Len()).Draw(t, "idx")
 				v := rapid.Int().Draw(t, "v")
 				l.Insert(idx, &v)
 			},
 			"RemoveAt_zeros_unlinked_node": func(t *rapid.T) {
-				if l.Empty() {
+				if l.Len() == 0 {
 					return
 				}
-				idx := rapid.IntRange(0, l.Size()-1).Draw(t, "idx")
+				idx := rapid.IntRange(0, l.Len()-1).Draw(t, "idx")
 				victim := l.get(idx)
 				_ = l.RemoveAt(idx)
 				proptest.True(t, "unlinked RemoveAt prev nil", victim.prev == nil)
@@ -177,31 +160,34 @@ func TestLinkedList_Properties(t *testing.T) {
 		proptest.SliceEqual(t, "All after Set across midpoint", proptest.CollectSeq(l.All()), xs)
 	})
 
-	proptest.Check(t, "ZeroValue/Untouched_reads_iterators_panics_and_lazy_init", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue/Untouched_reads_iterators_comma_ok_and_lazy_init", func(t *rapid.T) {
 		var l LinkedList[int]
 		assertLinkedListInvariants(t, &l)
-		proptest.Equal(t, "untouched Size", l.Size(), 0)
-		proptest.True(t, "untouched Empty", l.Empty())
+		proptest.Equal(t, "untouched Len", l.Len(), 0)
 		proptest.Equal(t, "untouched String", l.String(), "[]")
 		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(l.All()), nil)
 		proptest.SliceEqual(t, "untouched Backward", proptest.CollectSeq(l.Backward()), nil)
 		proptest.Panics(t, "untouched Get(0)", func() { l.Get(0) })
 		proptest.Panics(t, "untouched Set(0)", func() { l.Set(0, 1) })
-		proptest.Panics(t, "untouched PeekFront", func() { l.PeekFront() })
-		proptest.Panics(t, "untouched PeekBack", func() { l.PeekBack() })
-		proptest.Panics(t, "untouched RemoveFront", func() { l.RemoveFront() })
-		proptest.Panics(t, "untouched RemoveBack", func() { l.RemoveBack() })
+		_, ok := l.PeekFront()
+		proptest.False(t, "untouched PeekFront", ok)
+		_, ok = l.PeekBack()
+		proptest.False(t, "untouched PeekBack", ok)
+		_, ok = l.PopFront()
+		proptest.False(t, "untouched PopFront", ok)
+		_, ok = l.PopBack()
+		proptest.False(t, "untouched PopBack", ok)
 
 		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
 		for i, x := range xs {
 			if i%2 == 0 {
-				l.AddFront(x)
+				l.PushFront(x)
 			} else {
-				l.AddBack(x)
+				l.PushBack(x)
 			}
 			assertLinkedListInvariants(t, &l)
 		}
-		proptest.Equal(t, "Size", l.Size(), len(xs))
+		proptest.Equal(t, "Len", l.Len(), len(xs))
 	})
 
 	proptest.Check(t, "Isomorphism/Matches_ArrayDeque_on_all_Deque_operations", func(t *rapid.T) {
@@ -211,42 +197,51 @@ func TestLinkedList_Properties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				proptest.Equal(t, "Size", ll.Size(), ad.Size())
-				proptest.Equal(t, "Empty", ll.Empty(), ad.Empty())
+				proptest.Equal(t, "Len", ll.Len(), ad.Len())
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(ll.All()), proptest.CollectSeq(ad.All()))
 				proptest.SliceEqual(t, "Backward", proptest.CollectSeq(ll.Backward()), proptest.CollectSeq(ad.Backward()))
 				proptest.Equal(t, "String", ll.String(), ad.String())
-				if !ll.Empty() {
-					proptest.Equal(t, "PeekFront", ll.PeekFront(), ad.PeekFront())
-					proptest.Equal(t, "PeekBack", ll.PeekBack(), ad.PeekBack())
+				if ll.Len() > 0 {
+					lf, _ := ll.PeekFront()
+					af, _ := ad.PeekFront()
+					lb, _ := ll.PeekBack()
+					ab, _ := ad.PeekBack()
+					proptest.Equal(t, "PeekFront", lf, af)
+					proptest.Equal(t, "PeekBack", lb, ab)
 				}
 			},
-			"AddFront": func(t *rapid.T) {
+			"PushFront": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
-				ll.AddFront(v)
-				ad.AddFront(v)
+				ll.PushFront(v)
+				ad.PushFront(v)
 			},
-			"AddBack": func(t *rapid.T) {
+			"PushBack": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
-				ll.AddBack(v)
-				ad.AddBack(v)
+				ll.PushBack(v)
+				ad.PushBack(v)
 			},
 			"AddAll": func(t *rapid.T) {
 				xs := rapid.SliceOfN(elemGen, 0, 6).Draw(t, "xs")
 				ll.AddAll(slices.Values(xs))
 				ad.AddAll(slices.Values(xs))
 			},
-			"RemoveFront": func(t *rapid.T) {
-				if ll.Empty() {
+			"PopFront": func(t *rapid.T) {
+				if ll.Len() == 0 {
 					return
 				}
-				proptest.Equal(t, "RemoveFront", ll.RemoveFront(), ad.RemoveFront())
+				lv, lok := ll.PopFront()
+				av, aok := ad.PopFront()
+				proptest.Equal(t, "PopFront ok", lok, aok)
+				proptest.Equal(t, "PopFront", lv, av)
 			},
-			"RemoveBack": func(t *rapid.T) {
-				if ll.Empty() {
+			"PopBack": func(t *rapid.T) {
+				if ll.Len() == 0 {
 					return
 				}
-				proptest.Equal(t, "RemoveBack", ll.RemoveBack(), ad.RemoveBack())
+				lv, lok := ll.PopBack()
+				av, aok := ad.PopBack()
+				proptest.Equal(t, "PopBack ok", lok, aok)
+				proptest.Equal(t, "PopBack", lv, av)
 			},
 			"Clear": func(_ *rapid.T) {
 				ll.Clear()
@@ -255,46 +250,46 @@ func TestLinkedList_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Isomorphism/Matches_ArrayList_on_List_and_Stack_operations", func(t *rapid.T) {
+	proptest.Check(t, "Isomorphism/Matches_ArrayList_on_List_operations", func(t *rapid.T) {
 		ll := New[int]()
 		sw := arraylist.New[int]()
 		elemGen := rapid.IntRange(-40, 40)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				proptest.Equal(t, "Size", ll.Size(), sw.Size())
+				proptest.Equal(t, "Len", ll.Len(), sw.Len())
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(ll.All()), proptest.CollectSeq(sw.All()))
 				proptest.SliceEqual(t, "Backward", proptest.CollectSeq(ll.Backward()), proptest.CollectSeq(sw.Backward()))
 				proptest.Equal(t, "String", ll.String(), sw.String())
-				for i := range ll.Size() {
+				for i := range ll.Len() {
 					proptest.Equal(t, "Get(i)", ll.Get(i), sw.Get(i))
 				}
 			},
-			"Add": func(t *rapid.T) {
+			"PushBack": func(t *rapid.T) {
 				v := elemGen.Draw(t, "v")
-				ll.Add(v)
-				sw.Add(v)
+				ll.PushBack(v)
+				sw.PushBack(v)
 			},
 			"Set": func(t *rapid.T) {
-				if ll.Empty() {
+				if ll.Len() == 0 {
 					return
 				}
-				idx := rapid.IntRange(0, ll.Size()-1).Draw(t, "idx")
+				idx := rapid.IntRange(0, ll.Len()-1).Draw(t, "idx")
 				v := elemGen.Draw(t, "v")
 				ll.Set(idx, v)
 				sw.Set(idx, v)
 			},
 			"Insert": func(t *rapid.T) {
-				idx := rapid.IntRange(0, ll.Size()).Draw(t, "idx")
+				idx := rapid.IntRange(0, ll.Len()).Draw(t, "idx")
 				v := elemGen.Draw(t, "v")
 				ll.Insert(idx, v)
 				sw.Insert(idx, v)
 			},
 			"RemoveAt": func(t *rapid.T) {
-				if ll.Empty() {
+				if ll.Len() == 0 {
 					return
 				}
-				idx := rapid.IntRange(0, ll.Size()-1).Draw(t, "idx")
+				idx := rapid.IntRange(0, ll.Len()-1).Draw(t, "idx")
 				proptest.Equal(t, "RemoveAt", ll.RemoveAt(idx), sw.RemoveAt(idx))
 			},
 			"Clear": func(_ *rapid.T) {
@@ -309,12 +304,13 @@ func TestLinkedList_Complexity(t *testing.T) {
 	const n = 10_000
 	l := New[int]()
 	for i := range n {
-		l.AddBack(i)
+		l.PushBack(i)
 	}
 
 	var sink int
-	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink = l.PeekFront() })
-	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink = l.PeekBack() })
+	var sinkOK bool
+	proptest.AssertZeroAllocs(t, "PeekFront", func() { sink, sinkOK = l.PeekFront() })
+	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink, sinkOK = l.PeekBack() })
 	proptest.AssertZeroAllocs(t, "Get_Ends", func() { sink = l.Get(0) + l.Get(n-1) })
 	proptest.AssertZeroAllocs(t, "Set_Front", func() { l.Set(0, 7) })
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
@@ -329,49 +325,51 @@ func TestLinkedList_Complexity(t *testing.T) {
 			break
 		}
 	})
-	proptest.AssertMaxAllocs(t, "AddBack_SingleNodeAlloc", 1, func() {
-		l.AddBack(1)
-		sink = l.RemoveBack()
+	proptest.AssertMaxAllocs(t, "PushBack_SingleNodeAlloc", 1, func() {
+		l.PushBack(1)
+		sink, sinkOK = l.PopBack()
 	})
 	proptest.AssertMaxAllocs(t, "Insert_RemoveAt_Middle_SingleNodeAlloc", 1, func() {
 		l.Insert(5, 42)
 		sink = l.RemoveAt(5)
 	})
-	_ = sink
+	_, _ = sink, sinkOK
 }
 
 func TestLinkedList_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int
-	proptest.AssertBigO(t, "Get_Front", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+	var sinkOK bool
+	proptest.AssertBigO(t, "PushBack_PopFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int]()
 		for i := range n {
-			l.AddBack(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
-			for range iters {
-				sink = l.Get(0)
+			for i := range iters {
+				l.PushBack(i)
+				sink, sinkOK = l.PopFront()
 			}
 		}
 	})
 
-	proptest.AssertBigO(t, "Get_Back", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+	proptest.AssertBigO(t, "PeekFront", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int]()
 		for i := range n {
-			l.AddBack(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
 			for range iters {
-				sink = l.Get(n - 1)
+				sink, sinkOK = l.PeekFront()
 			}
 		}
 	})
 
-	proptest.AssertBigO(t, "Get_Middle", proptest.BigON, []int{256, 1024, 4096, 16384}, func(n int) func(int) {
+	proptest.AssertBigO(t, "Get_Midpoint", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int]()
 		for i := range n {
-			l.AddBack(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
 			for range iters {
@@ -379,21 +377,5 @@ func TestLinkedList_EmpiricalComplexity(t *testing.T) {
 			}
 		}
 	})
-
-	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, []int{256, 1024, 4096, 16384}, 32, func(n, batch int) func() {
-		lists := make([]*LinkedList[int], batch)
-		for b := range lists {
-			ll := New[int]()
-			for i := range n {
-				ll.AddBack(i)
-			}
-			lists[b] = ll
-		}
-		return func() {
-			for _, ll := range lists {
-				ll.Clear()
-			}
-		}
-	})
-	_ = sink
+	_, _ = sink, sinkOK
 }

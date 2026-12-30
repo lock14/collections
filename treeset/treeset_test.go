@@ -5,21 +5,58 @@ import (
 	"slices"
 	"testing"
 
+	"github.com/lock14/collections"
 	"github.com/lock14/collections/comparator"
 )
 
-type testSliceCollection[T any] []T
+type testForeignSet[T comparable] map[T]struct{}
 
-func (c testSliceCollection[T]) All() iter.Seq[T] {
-	return slices.Values(c)
+func (c testForeignSet[T]) Add(v T)      { c[v] = struct{}{} }
+func (c testForeignSet[T]) Delete(v T)   { delete(c, v) }
+func (c testForeignSet[T]) Has(v T) bool { _, ok := c[v]; return ok }
+func (c testForeignSet[T]) Len() int     { return len(c) }
+func (c testForeignSet[T]) Clear()       { clear(c) }
+func (c testForeignSet[T]) All() iter.Seq[T] {
+	return func(yield func(T) bool) {
+		for k := range c {
+			if !yield(k) {
+				return
+			}
+		}
+	}
+}
+func (c testForeignSet[T]) AddAll(seq iter.Seq[T]) {
+	for v := range seq {
+		c[v] = struct{}{}
+	}
+}
+func (c testForeignSet[T]) HasAll(other collections.Set[T]) bool {
+	for v := range other.All() {
+		if !c.Has(v) {
+			return false
+		}
+	}
+	return true
+}
+func (c testForeignSet[T]) DeleteAll(other collections.Set[T]) {
+	for v := range other.All() {
+		delete(c, v)
+	}
+}
+func (c testForeignSet[T]) RetainAll(other collections.Set[T]) {
+	for v := range c {
+		if !other.Has(v) {
+			delete(c, v)
+		}
+	}
 }
 
-func (c testSliceCollection[T]) Size() int {
-	return len(c)
-}
-
-func (c testSliceCollection[T]) Empty() bool {
-	return len(c) == 0
+func makeForeignSet[T comparable](xs ...T) testForeignSet[T] {
+	s := make(testForeignSet[T], len(xs))
+	for _, x := range xs {
+		s[x] = struct{}{}
+	}
+	return s
 }
 
 func TestTreeSet_Constructors(t *testing.T) {
@@ -30,32 +67,75 @@ func TestTreeSet_Constructors(t *testing.T) {
 		check     func(*testing.T)
 	}{
 		{
-			name:      "missing_comparator_panics",
+			name:      "nil_comparator_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				New[int]()
+				NewFunc[int](nil)
 			},
 		},
 		{
 			name:      "invalid_degree_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				NewOrdered[int](WithDegree[int](1))
+				New[int](WithDegree(1))
 			},
 		},
 		{
 			name:      "nil_option_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
-				NewOrdered[int](nil)
+				New[int](nil)
+			},
+		},
+		{
+			name:      "zero_value_add_panics",
+			wantPanic: true,
+			check: func(_ *testing.T) {
+				var s TreeSet[int]
+				s.Add(1)
+			},
+		},
+		{
+			name:      "zero_value_non_empty_add_all_panics",
+			wantPanic: true,
+			check: func(_ *testing.T) {
+				var s TreeSet[int]
+				s.AddAll(slices.Values([]int{1}))
+			},
+		},
+		{
+			name: "zero_value_reads_safe",
+			check: func(t *testing.T) {
+				var s TreeSet[int]
+				if s.Len() != 0 || s.Has(1) {
+					t.Fatalf("expected empty zero-value TreeSet")
+				}
+				if _, ok := s.First(); ok {
+					t.Fatalf("expected First ok=false")
+				}
+				if _, ok := s.Last(); ok {
+					t.Fatalf("expected Last ok=false")
+				}
+				if _, ok := s.PopFirst(); ok {
+					t.Fatalf("expected PopFirst ok=false")
+				}
+				if _, ok := s.PopLast(); ok {
+					t.Fatalf("expected PopLast ok=false")
+				}
+				s.AddAll(slices.Values([]int(nil)))
+				s.Delete(1)
+				s.Clear()
+				if got := s.String(); got != "[]" {
+					t.Fatalf("String() = %q, want []", got)
+				}
 			},
 		},
 		{
 			name: "custom_degree_and_comparator",
 			check: func(t *testing.T) {
-				s := New[int](
-					WithDegree[int](4),
-					WithComparator(comparator.Reverse(comparator.NaturalOrder[int]())),
+				s := NewFunc[int](
+					comparator.Reverse(comparator.NaturalOrder[int]()),
+					WithDegree(4),
 				)
 				s.Add(1)
 				s.Add(3)
@@ -66,22 +146,20 @@ func TestTreeSet_Constructors(t *testing.T) {
 			},
 		},
 		{
-			name: "new_ordered_option_precedence_and_slice_non_aliasing",
+			name: "option_slice_non_aliasing",
 			check: func(t *testing.T) {
-				opts := make([]Option[int], 1, 4)
-				opts[0] = WithComparator(comparator.Reverse(comparator.NaturalOrder[int]()))
+				opts := make([]Option, 1, 4)
+				opts[0] = WithDegree(4)
 				sentinelCalled := false
 				fullSlice := opts[:2]
-				fullSlice[1] = func(*config[int]) { sentinelCalled = true }
+				fullSlice[1] = func(*config) { sentinelCalled = true }
 
-				s := NewOrdered[int](opts...)
+				s := New[int](opts...)
 				if sentinelCalled {
-					t.Fatalf("NewOrdered overwrote or read spare capacity of caller slice")
+					t.Fatalf("New overwrote or read spare capacity of caller slice")
 				}
-				s.Add(10)
-				s.Add(20)
-				if s.First() != 20 {
-					t.Errorf("expected custom ReverseOrder comparator to win in NewOrdered, got First()=%d", s.First())
+				if s.degree != 4 {
+					t.Fatalf("degree = %d, want 4", s.degree)
 				}
 			},
 		},
@@ -112,119 +190,103 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 		check func(*testing.T, *TreeSet[int])
 	}{
 		{
-			name: "add_duplicate_contains_remove_element_and_clear",
+			name: "add_duplicate_has_delete_and_clear",
 			check: func(t *testing.T, s *TreeSet[int]) {
 				s.Add(1)
 				s.Add(2)
 				s.Add(2)
 				s.Add(3)
-				if s.Size() != 3 || !s.Contains(2) || s.Contains(4) {
+				if s.Len() != 3 || !s.Has(2) || s.Has(4) {
 					t.Errorf("unexpected set state: %s", s.String())
 				}
-				s.RemoveElement(2)
-				s.RemoveElement(99)
-				if s.Contains(2) || s.Size() != 2 {
-					t.Errorf("RemoveElement failed: %s", s.String())
+				s.Delete(2)
+				s.Delete(99)
+				if s.Has(2) || s.Len() != 2 {
+					t.Errorf("Delete failed: %s", s.String())
 				}
 				s.Clear()
-				if !s.Empty() || s.Size() != 0 {
+				if s.Len() != 0 {
 					t.Errorf("Clear failed")
 				}
 			},
 		},
 		{
-			name: "remove_returns_smallest_and_panics_when_empty",
-			check: func(t *testing.T, s *TreeSet[int]) {
-				s.AddAll(slices.Values([]int{30, 10, 20}))
-				if got := s.Remove(); got != 10 || s.Size() != 2 {
-					t.Errorf("Remove() = %d, want 10", got)
-				}
-				s.Clear()
-				defer func() {
-					if r := recover(); r == nil {
-						t.Errorf("expected panic on empty Remove()")
-					}
-				}()
-				s.Remove()
-			},
-		},
-		{
-			name: "contains_all_including_self_alias",
+			name: "has_all_including_self_alias",
 			check: func(t *testing.T, s *TreeSet[int]) {
 				s.AddAll(slices.Values([]int{1, 2, 3}))
-				if !s.ContainsAll(s) {
-					t.Errorf("expected ContainsAll(self) to return true")
+				if !s.HasAll(s) {
+					t.Errorf("expected HasAll(self) to return true")
 				}
 				s.AddAll(s.All())
 				s.AddAll(s.Backward())
 				if got := slices.Collect(s.All()); !slices.Equal(got, []int{1, 2, 3}) {
 					t.Errorf("self AddAll = %v", got)
 				}
-				d2 := NewOrdered[int](WithDegree[int](2))
+				d2 := New[int](WithDegree(2))
 				d2.AddAll(slices.Values([]int{1, 2, 3, 4, 5, 6, 7}))
 				d2.AddAll(d2.All())
 				if got := slices.Collect(d2.All()); !slices.Equal(got, []int{1, 2, 3, 4, 5, 6, 7}) {
 					t.Errorf("Degree=2 self AddAll = %v", got)
 				}
-				if !s.ContainsAll(testSliceCollection[int]{1, 2}) {
-					t.Errorf("expected subset ContainsAll to return true")
+				if !s.HasAll(makeForeignSet(1, 2)) {
+					t.Errorf("expected subset HasAll to return true")
 				}
-				if s.ContainsAll(testSliceCollection[int]{1, 4}) {
-					t.Errorf("expected non-subset ContainsAll to return false")
+				if s.HasAll(makeForeignSet(1, 4)) {
+					t.Errorf("expected non-subset HasAll to return false")
 				}
 			},
 		},
 		{
-			name: "remove_all_empty_normal_and_self_alias",
+			name: "delete_all_empty_normal_and_self_alias",
 			check: func(t *testing.T, s *TreeSet[int]) {
-				s.RemoveAll(testSliceCollection[int]{1, 2})
-				if !s.Empty() {
+				s.DeleteAll(makeForeignSet(1, 2))
+				if s.Len() != 0 {
 					t.Errorf("expected empty set to remain empty")
 				}
 
 				s.AddAll(slices.Values([]int{1, 2, 3}))
-				s.RemoveAll(testSliceCollection[int]{2, 3})
-				if s.Size() != 1 || !s.Contains(1) {
+				s.DeleteAll(makeForeignSet(2, 3))
+				if s.Len() != 1 || !s.Has(1) {
 					t.Errorf("expected [1], got %s", s.String())
 				}
 
 				s.Add(2)
-				s.RemoveAll(s)
-				if !s.Empty() {
-					t.Errorf("expected empty set after RemoveAll(self)")
+				s.DeleteAll(s)
+				if s.Len() != 0 {
+					t.Errorf("expected empty set after DeleteAll(self)")
 				}
 			},
 		},
 		{
 			name: "retain_all_empty_normal_and_self_alias",
 			check: func(t *testing.T, s *TreeSet[int]) {
-				s.RetainAll(testSliceCollection[int]{1, 2})
-				if !s.Empty() {
+				s.RetainAll(makeForeignSet(1, 2))
+				if s.Len() != 0 {
 					t.Errorf("expected empty set to remain empty")
 				}
 
 				s.AddAll(slices.Values([]int{1, 2, 3}))
 				s.RetainAll(s)
-				if s.Size() != 3 {
-					t.Errorf("expected RetainAll(self) to preserve size 3, got %d", s.Size())
+				if s.Len() != 3 {
+					t.Errorf("expected RetainAll(self) to preserve len 3, got %d", s.Len())
 				}
 
-				s.RetainAll(testSliceCollection[int]{2, 2, 3, 4})
+				// s.Len() <= other.Len() branch.
+				s.RetainAll(makeForeignSet(2, 3, 4))
 				if !slices.Equal(slices.Collect(s.All()), []int{2, 3}) {
 					t.Errorf("expected [2 3], got %s", s.String())
 				}
 
-				// Set fast path when s.Size() <= other.Size().
-				big := NewOrdered[int]()
+				big := New[int]()
 				big.AddAll(slices.Values([]int{1, 3, 4, 5}))
 				s.RetainAll(big)
 				if !slices.Equal(slices.Collect(s.All()), []int{3}) {
 					t.Errorf("RetainAll(bigger Set) = %s, want [3]", s.String())
 				}
 
-				// Set fast path when s.Size() > other.Size().
+				// s.Len() > other.Len() branch.
 				s.AddAll(slices.Values([]int{1, 2, 4, 5}))
-				small := NewOrdered[int]()
+				small := New[int]()
 				small.AddAll(slices.Values([]int{2, 5}))
 				s.RetainAll(small)
 				if !slices.Equal(slices.Collect(s.All()), []int{2, 5}) {
@@ -248,12 +310,14 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 					}
 					return 0
 				}
-				s := New[item](WithComparator(byKey), WithDegree[item](2))
+				s := NewFunc[item](byKey, WithDegree(2))
 				s.Add(item{key: 1, tag: "orig"})
 				s.Add(item{key: 2, tag: "drop"})
-				s.RetainAll(testSliceCollection[item]{{key: 1, tag: "probe"}, {key: 1, tag: "dup"}})
-				if s.Size() != 1 || s.First().tag != "orig" {
-					t.Errorf("expected original representative preserved, got size=%d first=%+v", s.Size(), s.First())
+				s.Add(item{key: 3, tag: "drop2"})
+				s.RetainAll(makeForeignSet(item{key: 1, tag: "probe"}))
+				first, ok := s.First()
+				if !ok || s.Len() != 1 || first.tag != "orig" {
+					t.Errorf("expected original representative preserved, got len=%d first=%+v", s.Len(), first)
 				}
 			},
 		},
@@ -285,7 +349,6 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 						}
 					})
 				}()
-				// Exercise inBulk check across From, To, and Between.
 				s.AddAll(func(yield func(int) bool) {
 					for range s.From(1) {
 						break
@@ -326,62 +389,50 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := NewOrdered[int]()
+			s := New[int]()
 			tc.check(t, s)
 		})
 	}
 }
 
-func TestTreeSet_SequencedNavigableAndIterators(t *testing.T) {
+func TestTreeSet_SortedAndIterators(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name      string
-		wantPanic bool
-		check     func(*testing.T, *TreeSet[int])
+		name  string
+		check func(*testing.T, *TreeSet[int])
 	}{
 		{
-			name:      "first_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T, s *TreeSet[int]) {
-				s.First()
+			name: "empty_first_last_pop_return_false",
+			check: func(t *testing.T, s *TreeSet[int]) {
+				if _, ok := s.First(); ok {
+					t.Errorf("First() ok = true on empty")
+				}
+				if _, ok := s.Last(); ok {
+					t.Errorf("Last() ok = true on empty")
+				}
+				if _, ok := s.PopFirst(); ok {
+					t.Errorf("PopFirst() ok = true on empty")
+				}
+				if _, ok := s.PopLast(); ok {
+					t.Errorf("PopLast() ok = true on empty")
+				}
 			},
 		},
 		{
-			name:      "last_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T, s *TreeSet[int]) {
-				s.Last()
-			},
-		},
-		{
-			name:      "poll_first_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T, s *TreeSet[int]) {
-				s.PollFirst()
-			},
-		},
-		{
-			name:      "poll_last_empty_panics",
-			wantPanic: true,
-			check: func(_ *testing.T, s *TreeSet[int]) {
-				s.PollLast()
-			},
-		},
-		{
-			name: "first_last_poll_first_poll_last",
+			name: "first_last_pop_first_pop_last",
 			check: func(t *testing.T, s *TreeSet[int]) {
 				s.AddAll(slices.Values([]int{10, 20, 30}))
-				if v := s.First(); v != 10 {
-					t.Errorf("First() = %d, want 10", v)
+				if v, ok := s.First(); !ok || v != 10 {
+					t.Errorf("First() = (%d, %v), want (10, true)", v, ok)
 				}
-				if v := s.Last(); v != 30 {
-					t.Errorf("Last() = %d, want 30", v)
+				if v, ok := s.Last(); !ok || v != 30 {
+					t.Errorf("Last() = (%d, %v), want (30, true)", v, ok)
 				}
-				if v := s.PollFirst(); v != 10 || s.Contains(10) {
-					t.Errorf("PollFirst() = %d", v)
+				if v, ok := s.PopFirst(); !ok || v != 10 || s.Has(10) {
+					t.Errorf("PopFirst() = (%d, %v)", v, ok)
 				}
-				if v := s.PollLast(); v != 30 || s.Contains(30) {
-					t.Errorf("PollLast() = %d", v)
+				if v, ok := s.PopLast(); !ok || v != 30 || s.Has(30) {
+					t.Errorf("PopLast() = (%d, %v)", v, ok)
 				}
 			},
 		},
@@ -468,16 +519,7 @@ func TestTreeSet_SequencedNavigableAndIterators(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			defer func() {
-				r := recover()
-				if tc.wantPanic && r == nil {
-					t.Errorf("expected panic, got none")
-				}
-				if !tc.wantPanic && r != nil {
-					t.Errorf("unexpected panic: %v", r)
-				}
-			}()
-			s := NewOrdered[int](WithDegree[int](2))
+			s := New[int](WithDegree(2))
 			tc.check(t, s)
 		})
 	}

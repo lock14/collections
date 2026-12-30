@@ -9,9 +9,17 @@ import (
 func ExampleNew() {
 	g := graph.New[string](graph.WithDirected(), graph.WithCapacity(16))
 	g.AddEdge("A", "B")
-	fmt.Println(g.Directed(), g.Order(), g.Size())
+	fmt.Println(g.Directed(), g.VertexCount(), g.EdgeCount())
 	// Output:
 	// true 2 1
+}
+
+func ExampleNewDirected() {
+	g := graph.NewDirected[string](graph.WithCapacity(16))
+	g.AddEdge("A", "B")
+	fmt.Println(g.Directed(), g.HasEdge("A", "B"), g.HasEdge("B", "A"))
+	// Output:
+	// true true false
 }
 
 func ExampleGraph_directed() {
@@ -55,12 +63,12 @@ func ExampleGraph_undirected() {
 	// C
 }
 
-func ExampleGraph_ContainsVertex() {
+func ExampleGraph_HasVertex() {
 	g := graph.New[int]()
 	g.AddVertex(1)
 
-	fmt.Println(g.ContainsVertex(1))
-	fmt.Println(g.ContainsVertex(2))
+	fmt.Println(g.HasVertex(1))
+	fmt.Println(g.HasVertex(2))
 
 	// Output:
 	// true
@@ -71,32 +79,32 @@ func ExampleGraph_AddVertex() {
 	g := graph.New[int]()
 	g.AddVertex(1)
 
-	fmt.Println(g.ContainsVertex(1))
+	fmt.Println(g.HasVertex(1))
 
 	// Output:
 	// true
 }
 
-func ExampleGraph_RemoveVertex() {
+func ExampleGraph_DeleteVertex() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
-	fmt.Println(g.ContainsVertex(1))
+	fmt.Println(g.HasVertex(1))
 
-	g.RemoveVertex(1)
-	fmt.Println(g.ContainsVertex(1))
+	g.DeleteVertex(1)
+	fmt.Println(g.HasVertex(1))
 
 	// Output:
 	// true
 	// false
 }
 
-func ExampleGraph_ContainsEdge() {
+func ExampleGraph_HasEdge() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
 
-	fmt.Println(g.ContainsEdge(1, 2))
-	fmt.Println(g.ContainsEdge(2, 1))
-	fmt.Println(g.ContainsEdge(1, 3))
+	fmt.Println(g.HasEdge(1, 2))
+	fmt.Println(g.HasEdge(2, 1))
+	fmt.Println(g.HasEdge(1, 3))
 
 	// Output:
 	// true
@@ -108,19 +116,19 @@ func ExampleGraph_AddEdge() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
 
-	fmt.Println(g.ContainsEdge(1, 2))
+	fmt.Println(g.HasEdge(1, 2))
 
 	// Output:
 	// true
 }
 
-func ExampleGraph_RemoveEdge() {
+func ExampleGraph_DeleteEdge() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
-	fmt.Println(g.ContainsEdge(1, 2))
+	fmt.Println(g.HasEdge(1, 2))
 
-	g.RemoveEdge(1, 2)
-	fmt.Println(g.ContainsEdge(1, 2))
+	g.DeleteEdge(1, 2)
+	fmt.Println(g.HasEdge(1, 2))
 
 	// Output:
 	// true
@@ -139,24 +147,24 @@ func ExampleGraph_Directed() {
 	// true
 }
 
-func ExampleGraph_Order() {
+func ExampleGraph_VertexCount() {
 	g := graph.New[int]()
 	g.AddVertex(1)
 	g.AddVertex(2)
 	g.AddVertex(3)
 
-	fmt.Println(g.Order())
+	fmt.Println(g.VertexCount())
 
 	// Output:
 	// 3
 }
 
-func ExampleGraph_Size() {
+func ExampleGraph_EdgeCount() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
 	g.AddEdge(2, 3)
 
-	fmt.Println(g.Size())
+	fmt.Println(g.EdgeCount())
 
 	// Output:
 	// 2
@@ -283,7 +291,7 @@ func ExampleGraph_Edges_undirected() {
 	for range g.Edges() {
 		count++
 	}
-	fmt.Println(count, g.Size())
+	fmt.Println(count, g.EdgeCount())
 
 	// Output:
 	// 2 2
@@ -338,10 +346,10 @@ func ExampleGraph_OutEdges() {
 func ExampleGraph_Clear() {
 	g := graph.New[int]()
 	g.AddEdge(1, 2)
-	fmt.Println(g.Order(), g.Size())
+	fmt.Println(g.VertexCount(), g.EdgeCount())
 
 	g.Clear()
-	fmt.Println(g.Order(), g.Size())
+	fmt.Println(g.VertexCount(), g.EdgeCount())
 
 	// Output:
 	// 2 1
@@ -353,11 +361,11 @@ func ExampleGraph_Clone() {
 	g.AddEdge(1, 2)
 
 	g2 := g.Clone()
-	fmt.Println(g2.ContainsEdge(1, 2))
+	fmt.Println(g2.HasEdge(1, 2))
 
 	g2.AddEdge(2, 3)
-	fmt.Println(g.ContainsEdge(2, 3))
-	fmt.Println(g2.ContainsEdge(2, 3))
+	fmt.Println(g.HasEdge(2, 3))
+	fmt.Println(g2.HasEdge(2, 3))
 
 	// Output:
 	// true

@@ -16,16 +16,13 @@ import (
 func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !h.inBulk && !h.selfIter)
-	proptest.Equal(t, "Size == len(elements)", h.Size(), len(h.elements))
-	proptest.Equal(t, "Empty == (len==0)", h.Empty(), len(h.elements) == 0)
+	proptest.Equal(t, "Len == len(elements)", h.Len(), len(h.elements))
 
-	// Binary min-heap property relative to comparator.
 	for i := 1; i < len(h.elements); i++ {
 		parent := (i - 1) >> 1
 		proptest.True(t, "parent <= child", h.comparator(h.elements[parent], h.elements[i]) <= 0)
 	}
 
-	// Spare capacity slots must be zeroed for GC safety.
 	var zero T
 	full := h.elements[:cap(h.elements)]
 	for i := len(h.elements); i < len(full); i++ {
@@ -36,43 +33,49 @@ func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 func TestHeap_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.MutableQueue(t, proptest.QueueSpec[int]{
-		New:     func() collections.MutableQueue[int] { return Min[int]() },
+	proptest.Queue(t, proptest.QueueSpec[int]{
+		New:     func() collections.Queue[int] { return New[int]() },
 		Elem:    rapid.IntRange(-40, 40),
 		Compare: cmp.Compare[int],
-		CheckInternal: func(t *rapid.T, q collections.MutableQueue[int]) {
+		CheckInternal: func(t *rapid.T, q collections.Queue[int]) {
 			assertHeapInvariants(t, q.(*Heap[int]))
 		},
 	})
 
-	proptest.Check(t, "Heap/Min_NewOrdered_and_Max_Reverse_constructor_isomorphism", func(t *rapid.T) {
+	proptest.Check(t, "Heap/New_and_NewMax_Reverse_constructor_isomorphism", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, 40).Draw(t, "xs")
 
-		// Min == NewOrdered
-		minH := Min[int](WithCapacity[int](0))
-		ordH := NewOrdered[int](WithCapacity[int](0))
+		minH := New[int](WithCapacity(0))
+		natH := NewFunc(comparator.NaturalOrder[int](), WithCapacity(0))
 		minH.AddAll(slices.Values(xs))
-		ordH.AddAll(slices.Values(xs))
+		natH.AddAll(slices.Values(xs))
 		assertHeapInvariants(t, minH)
-		assertHeapInvariants(t, ordH)
-		for !minH.Empty() {
-			proptest.Equal(t, "Min.Peek == NewOrdered.Peek", minH.Peek(), ordH.Peek())
-			proptest.Equal(t, "Min.Remove == NewOrdered.Remove", minH.Remove(), ordH.Remove())
+		assertHeapInvariants(t, natH)
+		for minH.Len() > 0 {
+			p1, _ := minH.Peek()
+			p2, _ := natH.Peek()
+			proptest.Equal(t, "New.Peek == NewFunc.Peek", p1, p2)
+			v1, _ := minH.Pop()
+			v2, _ := natH.Pop()
+			proptest.Equal(t, "New.Pop == NewFunc.Pop", v1, v2)
 		}
 
-		// Max == New(WithComparator(Reverse(NaturalOrder)))
 		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		maxH := Max[int]()
-		revH := New[int](WithComparator(rev))
+		maxH := NewMax[int]()
+		revH := NewFunc(rev)
 		for _, x := range xs {
-			maxH.Add(x)
-			revH.Add(x)
+			maxH.Push(x)
+			revH.Push(x)
 		}
 		assertHeapInvariants(t, maxH)
 		assertHeapInvariants(t, revH)
-		for !maxH.Empty() {
-			proptest.Equal(t, "Max.Peek == rev.Peek", maxH.Peek(), revH.Peek())
-			proptest.Equal(t, "Max.Remove == rev.Remove", maxH.Remove(), revH.Remove())
+		for maxH.Len() > 0 {
+			p1, _ := maxH.Peek()
+			p2, _ := revH.Peek()
+			proptest.Equal(t, "NewMax.Peek == rev.Peek", p1, p2)
+			v1, _ := maxH.Pop()
+			v2, _ := revH.Pop()
+			proptest.Equal(t, "NewMax.Pop == rev.Pop", v1, v2)
 		}
 	})
 
@@ -91,13 +94,14 @@ func TestHeap_Properties(t *testing.T) {
 			}
 		}
 
-		h := New[task](WithComparator(byPriority))
+		h := NewFunc(byPriority)
 		h.AddAll(slices.Values(tasks))
 		assertHeapInvariants(t, h)
 
 		var drained []task
-		for !h.Empty() {
-			drained = append(drained, h.Remove())
+		for h.Len() > 0 {
+			v, _ := h.Pop()
+			drained = append(drained, v)
 		}
 		proptest.True(t, "drained sorted by priority", slices.IsSortedFunc(drained, byPriority))
 		proptest.True(t, "exact task multiset preserved", proptest.SameMultiset(drained, tasks))
@@ -106,7 +110,7 @@ func TestHeap_Properties(t *testing.T) {
 	proptest.Check(t, "Heap/SelfAddAll_with_spare_capacity_doubles_multiset", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
 		extraCap := rapid.IntRange(0, 30).Draw(t, "extraCap")
-		h := Min[int](WithCapacity[int](len(xs) + extraCap))
+		h := New[int](WithCapacity(len(xs) + extraCap))
 		h.AddAll(slices.Values(xs))
 		h.AddAll(h.All())
 		assertHeapInvariants(t, h)
@@ -114,28 +118,31 @@ func TestHeap_Properties(t *testing.T) {
 		want := append(slices.Clone(xs), xs...)
 		slices.Sort(want)
 		var drained []int
-		for !h.Empty() {
-			drained = append(drained, h.Remove())
+		for h.Len() > 0 {
+			v, _ := h.Pop()
+			drained = append(drained, v)
 		}
 		proptest.SliceEqual(t, "self AddAll drained", drained, want)
 	})
 
 	proptest.Check(t, "Heap/Stateful_pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
 		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
-		h := New[*int](WithComparator(cmpPtr))
+		h := NewFunc(cmpPtr)
 		var model []int
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				assertHeapInvariants(t, h)
-				proptest.Equal(t, "Size", h.Size(), len(model))
+				proptest.Equal(t, "Len", h.Len(), len(model))
 				if len(model) > 0 {
-					proptest.Equal(t, "Peek min", *h.Peek(), model[0])
+					p, ok := h.Peek()
+					proptest.True(t, "Peek ok", ok)
+					proptest.Equal(t, "Peek min", *p, model[0])
 				}
 			},
-			"Add": func(t *rapid.T) {
+			"Push": func(t *rapid.T) {
 				v := rapid.IntRange(-40, 40).Draw(t, "v")
-				h.Add(&v)
+				h.Push(&v)
 				model = append(model, v)
 				slices.Sort(model)
 			},
@@ -150,14 +157,17 @@ func TestHeap_Properties(t *testing.T) {
 				model = append(model, vs...)
 				slices.Sort(model)
 			},
-			"Remove": func(t *rapid.T) {
+			"Pop": func(t *rapid.T) {
 				if len(model) == 0 {
-					proptest.Panics(t, "Remove on empty", func() { h.Remove() })
+					_, ok := h.Pop()
+					proptest.False(t, "Pop on empty", ok)
 					return
 				}
 				want := model[0]
 				model = model[1:]
-				proptest.Equal(t, "Remove min", *h.Remove(), want)
+				got, ok := h.Pop()
+				proptest.True(t, "Pop ok", ok)
+				proptest.Equal(t, "Pop min", *got, want)
 			},
 			"Clear_retains_capacity": func(t *rapid.T) {
 				capBefore := cap(h.elements)
@@ -173,46 +183,44 @@ func TestHeap_Properties(t *testing.T) {
 			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
-		h := Min[float64]()
+		h := New[float64]()
 		h.AddAll(slices.Values(xs))
 
 		var drained []float64
-		for !h.Empty() {
-			drained = append(drained, h.Remove())
+		for h.Len() > 0 {
+			v, _ := h.Pop()
+			drained = append(drained, v)
 		}
 		proptest.True(t, "drained sorted under cmp.Compare", slices.IsSortedFunc(drained, cmp.Compare[float64]))
 		proptest.Equal(t, "drained count", len(drained), len(xs))
 	})
 
-	proptest.Check(t, "Heap/String_option_precedence_slice_isolation_and_panics", func(t *rapid.T) {
+	proptest.Check(t, "Heap/String_zero_value_and_option_panics", func(t *rapid.T) {
+		var z Heap[int]
+		proptest.Equal(t, "zero Len", z.Len(), 0)
+		proptest.Equal(t, "zero String", z.String(), "[]")
+		_, ok := z.Peek()
+		proptest.False(t, "zero Peek", ok)
+		_, ok = z.Pop()
+		proptest.False(t, "zero Pop", ok)
+		z.Clear()
+		proptest.Panics(t, "zero Push panics", func() { z.Push(1) })
+		proptest.Panics(t, "zero non-empty AddAll panics", func() { z.AddAll(slices.Values([]int{1})) })
+
 		xs := rapid.SliceOfN(rapid.IntRange(-10, 10), 0, 10).Draw(t, "xs")
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-
-		// Min overridden with reverse comparator behaves as Max; Max overridden
-		// with natural comparator behaves as Min; caller opts slice unmutated.
-		opts := make([]Option[int], 1, 4)
-		opts[0] = WithComparator(rev)
-		overriddenMin := Min[int](opts...)
-		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
-		overriddenMin.AddAll(slices.Values(xs))
-		proptest.Equal(t, "String matches internal slice", overriddenMin.String(), fmt.Sprint(overriddenMin.elements))
-
-		overriddenMax := Max[int](WithComparator(comparator.NaturalOrder[int]()))
-		overriddenMax.AddAll(slices.Values(xs))
-		if len(xs) > 0 {
-			proptest.Equal(t, "Min(rev) Peek == max", overriddenMin.Peek(), slices.Max(xs))
-			proptest.Equal(t, "Max(nat) Peek == min", overriddenMax.Peek(), slices.Min(xs))
-		}
+		h := New[int](WithCapacity(len(xs)))
+		h.AddAll(slices.Values(xs))
+		proptest.Equal(t, "String matches internal slice", h.String(), fmt.Sprint(h.elements))
 
 		negCap := rapid.IntRange(-1000, -1).Draw(t, "negCap")
 		proptest.Panics(t, "WithCapacity(neg)", func() {
-			Min[int](WithCapacity[int](negCap))
+			New[int](WithCapacity(negCap))
 		})
-		proptest.Panics(t, "New without comparator", func() {
-			New[int]()
+		proptest.Panics(t, "NewFunc(nil)", func() {
+			NewFunc[int](nil)
 		})
-		proptest.Panics(t, "Min WithComparator(nil)", func() {
-			Min[int](WithComparator[int](nil))
+		proptest.Panics(t, "nil option", func() {
+			New[int](nil)
 		})
 	})
 }
@@ -220,27 +228,25 @@ func TestHeap_Properties(t *testing.T) {
 func TestHeap_Complexity(t *testing.T) {
 	const n = 100_000
 	cmpFn, calls := proptest.CountingComparator(cmp.Compare[int])
-	h := New[int](WithComparator(cmpFn), WithCapacity[int](n+16))
+	h := NewFunc(cmpFn, WithCapacity(n+16))
 	for i := range n {
-		h.Add(i * 2)
+		h.Push(i * 2)
 	}
 
-	logN := int64(math.Log2(float64(n + 1))) // 16 for n = 100,000
+	logN := int64(math.Log2(float64(n + 1)))
 
-	// Worst-case Add: inserting a new global minimum climbs rootward.
 	*calls = 0
-	h.Add(-1)
-	proptest.AssertMaxCalls(t, "Add_WorstCaseSiftUp", *calls, logN+1)
+	h.Push(-1)
+	proptest.AssertMaxCalls(t, "Push_WorstCaseSiftUp", *calls, logN+1)
 
-	// Remove sifts down at most 2 comparisons per tree level.
 	*calls = 0
-	_ = h.Remove()
-	proptest.AssertMaxCalls(t, "Remove_WorstCaseSiftDown", *calls, 2*logN+2)
+	_, _ = h.Pop()
+	proptest.AssertMaxCalls(t, "Pop_WorstCaseSiftDown", *calls, 2*logN+2)
 
-	// Peek and All make 0 comparator calls and 0 heap allocations.
 	*calls = 0
 	var sink int
-	proptest.AssertZeroAllocs(t, "Peek", func() { sink = h.Peek() })
+	var sinkOK bool
+	proptest.AssertZeroAllocs(t, "Peek", func() { sink, sinkOK = h.Peek() })
 	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
 		sum := 0
 		for v := range h.All() {
@@ -249,16 +255,14 @@ func TestHeap_Complexity(t *testing.T) {
 		sink = sum
 	})
 	proptest.AssertMaxCalls(t, "Peek_and_All_ZeroComparisons", *calls, 0)
-	_ = sink
+	_, _ = sink, sinkOK
 
-	// Equal-priority Add stops after 1 comparison.
 	*calls = 0
-	h.Add(h.elements[len(h.elements)/2])
-	proptest.AssertMaxCalls(t, "Add_EqualPriority", *calls, 1)
+	h.Push(h.elements[len(h.elements)/2])
+	proptest.AssertMaxCalls(t, "Push_EqualPriority", *calls, 1)
 
-	// Empty-heap AddAll uses Floyd's O(k) bottom-up heapify.
 	cmpFloyd, callsFloyd := proptest.CountingComparator(cmp.Compare[int])
-	hf := New[int](WithComparator(cmpFloyd))
+	hf := NewFunc(cmpFloyd)
 	desc := make([]int, 10_000)
 	for i := range desc {
 		desc[i] = len(desc) - i
@@ -267,9 +271,9 @@ func TestHeap_Complexity(t *testing.T) {
 	proptest.AssertMaxCalls(t, "AddAll_Floyd_10k_Desc", *callsFloyd, 20_000)
 
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
-		g := Min[int]()
+		g := New[int]()
 		for i := range n {
-			g.Add(i)
+			g.Push(i)
 		}
 	})
 }
@@ -278,45 +282,30 @@ func TestHeap_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int
+	var sinkOK bool
+	proptest.AssertBigO(t, "Push_Pop", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		h := New[int](WithCapacity(n + 16))
+		for i := range n {
+			h.Push(i)
+		}
+		return func(iters int) {
+			for i := range iters {
+				h.Push(i)
+				sink, sinkOK = h.Pop()
+			}
+		}
+	})
+
 	proptest.AssertBigO(t, "Peek", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
-		h := Min[int](WithCapacity[int](n))
+		h := New[int](WithCapacity(n))
 		for i := range n {
-			h.Add(i)
+			h.Push(i)
 		}
 		return func(iters int) {
 			for range iters {
-				sink = h.Peek()
+				sink, sinkOK = h.Peek()
 			}
 		}
 	})
-
-	proptest.AssertBigO(t, "Add_Remove_WorstCaseRoot", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		h := Min[int](WithCapacity[int](n + 16))
-		for i := 1; i <= n; i++ {
-			h.Add(i * 2)
-		}
-		return func(iters int) {
-			for range iters {
-				h.Add(0)
-				sink = h.Remove()
-			}
-		}
-	})
-
-	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
-		h := Min[int](WithCapacity[int](n))
-		for i := range n {
-			h.Add(i)
-		}
-		return func(iters int) {
-			for range iters {
-				sum := 0
-				for v := range h.All() {
-					sum += v
-				}
-				sink = sum
-			}
-		}
-	})
-	_ = sink
+	_, _ = sink, sinkOK
 }

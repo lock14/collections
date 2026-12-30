@@ -6,132 +6,48 @@ import (
 	"github.com/lock14/collections/arraydeque"
 )
 
-const benchSize = 1000
+var (
+	sinkInt  int
+	sinkBool bool
+)
 
-var sinkInt int
-
-func BenchmarkArrayDeque_AddFront(b *testing.B) {
+func BenchmarkArrayDeque_PushBack(b *testing.B) {
 	b.ReportAllocs()
 	d := arraydeque.New[int]()
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		d.AddFront(i)
+		d.PushBack(i)
 	}
 }
 
-func BenchmarkArrayDeque_AddBack(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int]()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		d.AddBack(i)
-	}
-}
-
-func BenchmarkArrayDeque_AddFront_Preallocated(b *testing.B) {
+func BenchmarkArrayDeque_PushBack_Preallocated(b *testing.B) {
 	b.ReportAllocs()
 	d := arraydeque.New[int](arraydeque.WithCapacity(b.N))
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		d.AddFront(i)
+		d.PushBack(i)
 	}
 }
 
-func BenchmarkArrayDeque_AddBack_Preallocated(b *testing.B) {
+func BenchmarkArrayDeque_PushBackPopFront(b *testing.B) {
 	b.ReportAllocs()
-	d := arraydeque.New[int](arraydeque.WithCapacity(b.N))
+	d := arraydeque.New[int](arraydeque.WithCapacity(1024))
+	for i := 0; i < 512; i++ {
+		d.PushBack(i)
+	}
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		d.AddBack(i)
+		d.PushBack(i)
+		sinkInt, sinkBool = d.PopFront()
 	}
-}
-
-func BenchmarkArrayDeque_SteadyStatePushPop(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int](arraydeque.WithCapacity(benchSize * 2))
-	for i := 0; i < benchSize; i++ {
-		d.Push(i)
-	}
-	var r int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		d.Push(i)
-		r = d.Pop()
-	}
-	sinkInt = r
-}
-
-func BenchmarkArrayDeque_AddRemove(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int](arraydeque.WithCapacity(benchSize * 2))
-	for i := 0; i < benchSize; i++ {
-		d.AddBack(i)
-	}
-	var r int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		d.AddBack(i)
-		r = d.RemoveFront()
-	}
-	sinkInt = r
 }
 
 func BenchmarkArrayDeque_PeekFront(b *testing.B) {
 	b.ReportAllocs()
-	d := arraydeque.New[int]()
-	for i := 0; i < benchSize; i++ {
-		d.AddBack(i)
-	}
-	var r int
+	d := arraydeque.New[int](arraydeque.WithCapacity(64))
+	d.PushBack(42)
 	b.ResetTimer()
 	for i := 0; i < b.N; i++ {
-		r = d.PeekFront()
+		sinkInt, sinkBool = d.PeekFront()
 	}
-	sinkInt = r
-}
-
-func BenchmarkArrayDeque_PeekBack(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int]()
-	for i := 0; i < benchSize; i++ {
-		d.AddBack(i)
-	}
-	var r int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		r = d.PeekBack()
-	}
-	sinkInt = r
-}
-
-func BenchmarkArrayDeque_All(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int]()
-	for i := 0; i < benchSize; i++ {
-		d.AddBack(i)
-	}
-	var sum int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for v := range d.All() {
-			sum += v
-		}
-	}
-	sinkInt = sum
-}
-
-func BenchmarkArrayDeque_Backward(b *testing.B) {
-	b.ReportAllocs()
-	d := arraydeque.New[int]()
-	for i := 0; i < benchSize; i++ {
-		d.AddBack(i)
-	}
-	var sum int
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		for v := range d.Backward() {
-			sum += v
-		}
-	}
-	sinkInt = sum
 }

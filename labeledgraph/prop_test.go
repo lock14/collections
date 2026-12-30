@@ -36,7 +36,7 @@ func collectSortedLabeledEdges(seq func(func(Edge[int, int]) bool)) []Edge[int, 
 
 func reachableSet[L any](g *LabeledGraph[int, L], start int) map[int]bool {
 	visited := make(map[int]bool)
-	if !g.ContainsVertex(start) {
+	if !g.HasVertex(start) {
 		return visited
 	}
 	queue := []int{start}
@@ -116,15 +116,15 @@ func assertGraphMatchesModel(
 	t.Helper()
 	assertLabeledGraphInvariants(t, g)
 	proptest.Equal(t, "Directed", g.Directed(), directed)
-	proptest.Equal(t, "Order", g.Order(), len(verts))
-	proptest.Equal(t, "Size", g.Size(), len(edgeMap))
+	proptest.Equal(t, "Order", g.VertexCount(), len(verts))
+	proptest.Equal(t, "Size", g.EdgeCount(), len(edgeMap))
 
 	gotVerts := proptest.CollectSeq(g.Vertices())
 	proptest.Equal(t, "len(Vertices)", len(gotVerts), len(verts))
 	for _, v := range gotVerts {
 		_, ok := verts[v]
 		proptest.True(t, "yielded vertex in model", ok)
-		proptest.True(t, "ContainsVertex", g.ContainsVertex(v))
+		proptest.True(t, "HasVertex", g.HasVertex(v))
 	}
 
 	seenEdges := make(map[edgePair]struct{}, len(edgeMap))
@@ -136,7 +136,7 @@ func assertGraphMatchesModel(
 
 		wantLbl, ok := edgeMap[key]
 		proptest.True(t, "Edges() edge in model", ok)
-		proptest.True(t, "ContainsEdge", g.ContainsEdge(u, v))
+		proptest.True(t, "HasEdge", g.HasEdge(u, v))
 		gotLbl, hasLbl := g.Label(u, v)
 		proptest.True(t, "Label ok", hasLbl)
 		proptest.Equal(t, "Label val", gotLbl, wantLbl)
@@ -190,8 +190,29 @@ func assertGraphMatchesModel(
 			}
 			return res
 		}
-		proptest.SliceEqual(t, "LabeledOutEdges bijection", collectSortedLabeledEdges(g.LabeledOutEdges(v)), toLabeled(outEdges))
-		proptest.SliceEqual(t, "LabeledInEdges bijection", collectSortedLabeledEdges(g.LabeledInEdges(v)), toLabeled(inEdges))
+		collectSeq2AsEdges := func(seq func(func(int, int) bool), isIn bool) []Edge[int, int] {
+			var out []Edge[int, int]
+			seq(func(w, lbl int) bool {
+				if isIn {
+					out = append(out, Edge[int, int]{From: w, To: v, Label: lbl})
+				} else {
+					out = append(out, Edge[int, int]{From: v, To: w, Label: lbl})
+				}
+				return true
+			})
+			slices.SortFunc(out, func(a, b Edge[int, int]) int {
+				if a.From != b.From {
+					return a.From - b.From
+				}
+				if a.To != b.To {
+					return a.To - b.To
+				}
+				return a.Label - b.Label
+			})
+			return out
+		}
+		proptest.SliceEqual(t, "LabeledOutEdges bijection", collectSeq2AsEdges(g.LabeledOutEdges(v), false), toLabeled(outEdges))
+		proptest.SliceEqual(t, "LabeledInEdges bijection", collectSeq2AsEdges(g.LabeledInEdges(v), true), toLabeled(inEdges))
 		proptest.SliceEqual(t, "LabeledIncidentEdges bijection", collectSortedLabeledEdges(g.LabeledIncidentEdges(v)), toLabeled(incEdges))
 
 		// Verify exact set agreement across Neighbors, Successors,
@@ -277,18 +298,18 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			g.AddVertex(v)
 			verts[v] = struct{}{}
 		},
-		"RemoveVertex_exact_Size_delta": func(t *rapid.T) {
+		"DeleteVertex_exact_Size_delta": func(t *rapid.T) {
 			v := vGen.Draw(t, "v")
-			existed := g.ContainsVertex(v)
-			orderBefore := g.Order()
-			sizeBefore := g.Size()
+			existed := g.HasVertex(v)
+			orderBefore := g.VertexCount()
+			sizeBefore := g.EdgeCount()
 			var expectedDrop int
 			if existed {
 				if directed {
 					inD, _ := g.InDegree(v)
 					outD, _ := g.OutDegree(v)
 					expectedDrop = inD + outD
-					if g.ContainsEdge(v, v) {
+					if g.HasEdge(v, v) {
 						expectedDrop--
 					}
 				} else {
@@ -296,7 +317,7 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 				}
 			}
 
-			g.RemoveVertex(v)
+			g.DeleteVertex(v)
 			delete(verts, v)
 			for e := range edgeMap {
 				if e.u == v || e.v == v {
@@ -304,8 +325,8 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 				}
 			}
 			if existed {
-				proptest.Equal(t, "Order - 1", g.Order(), orderBefore-1)
-				proptest.Equal(t, "exact Size delta", g.Size(), sizeBefore-expectedDrop)
+				proptest.Equal(t, "Order - 1", g.VertexCount(), orderBefore-1)
+				proptest.Equal(t, "exact Size delta", g.EdgeCount(), sizeBefore-expectedDrop)
 			}
 		},
 		"AddEdge": func(t *rapid.T) {
@@ -317,12 +338,12 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			verts[v] = struct{}{}
 			edgeMap[canonicalPair(u, v, directed)] = l
 		},
-		"RemoveEdge_preserves_endpoints": func(t *rapid.T) {
+		"DeleteEdge_preserves_endpoints": func(t *rapid.T) {
 			u := vGen.Draw(t, "u")
 			v := vGen.Draw(t, "v")
-			orderBefore := g.Order()
-			g.RemoveEdge(u, v)
-			proptest.Equal(t, "RemoveEdge preserves Order", g.Order(), orderBefore)
+			orderBefore := g.VertexCount()
+			g.DeleteEdge(u, v)
+			proptest.Equal(t, "DeleteEdge preserves Order", g.VertexCount(), orderBefore)
 			delete(edgeMap, canonicalPair(u, v, directed))
 		},
 		"SetLabel": func(t *rapid.T) {
@@ -338,9 +359,9 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 		"MissingVertex_full_contract": func(t *rapid.T) {
 			const missing = 999
 			v := vGen.Draw(t, "v")
-			proptest.False(t, "ContainsVertex(missing)", g.ContainsVertex(missing))
-			proptest.False(t, "ContainsEdge(missing, v)", g.ContainsEdge(missing, v))
-			proptest.False(t, "ContainsEdge(v, missing)", g.ContainsEdge(v, missing))
+			proptest.False(t, "HasVertex(missing)", g.HasVertex(missing))
+			proptest.False(t, "HasEdge(missing, v)", g.HasEdge(missing, v))
+			proptest.False(t, "HasEdge(v, missing)", g.HasEdge(v, missing))
 			lbl, hasLbl := g.Label(missing, v)
 			proptest.False(t, "Label(missing, v) ok", hasLbl)
 			proptest.Equal(t, "Label(missing, v) zero", lbl, 0)
@@ -359,12 +380,14 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			proptest.SliceEqual(t, "InEdges(missing)", ink, nil)
 			proptest.SliceEqual(t, "OutEdges(missing)", outk, nil)
 			proptest.SliceEqual(t, "LabeledIncidentEdges(missing)", proptest.CollectSeq(g.LabeledIncidentEdges(missing)), nil)
-			proptest.SliceEqual(t, "LabeledInEdges(missing)", proptest.CollectSeq(g.LabeledInEdges(missing)), nil)
-			proptest.SliceEqual(t, "LabeledOutEdges(missing)", proptest.CollectSeq(g.LabeledOutEdges(missing)), nil)
+			linK, _ := proptest.CollectSeq2(g.LabeledInEdges(missing))
+			loutK, _ := proptest.CollectSeq2(g.LabeledOutEdges(missing))
+			proptest.SliceEqual(t, "LabeledInEdges(missing)", linK, nil)
+			proptest.SliceEqual(t, "LabeledOutEdges(missing)", loutK, nil)
 
 			// Absent mutations are no-ops.
-			g.RemoveVertex(missing)
-			g.RemoveEdge(missing, v)
+			g.DeleteVertex(missing)
+			g.DeleteEdge(missing, v)
 			g.SetLabel(missing, v, 42)
 		},
 		"Iterator_contracts": func(t *rapid.T) {
@@ -375,8 +398,10 @@ func runLabeledGraphStateMachine(t *rapid.T, directed bool) {
 			proptest.AssertSeqContract(t, "Predecessors", g.Predecessors(v), false)
 			proptest.AssertSeqContract(t, "LabeledEdges", g.LabeledEdges(), false)
 			proptest.AssertSeqContract(t, "LabeledIncidentEdges", g.LabeledIncidentEdges(v), false)
-			proptest.AssertSeqContract(t, "LabeledInEdges", g.LabeledInEdges(v), false)
-			proptest.AssertSeqContract(t, "LabeledOutEdges", g.LabeledOutEdges(v), false)
+			linP, _ := proptest.CollectSeq2Prefix(g.LabeledInEdges(v), 1)
+			proptest.True(t, "LabeledInEdges prefix(1)", len(linP) <= 1)
+			loutP, _ := proptest.CollectSeq2Prefix(g.LabeledOutEdges(v), 1)
+			proptest.True(t, "LabeledOutEdges prefix(1)", len(loutP) <= 1)
 			proptest.True(t, "Edges prefix(0)", len(func() []int { k, _ := proptest.CollectSeq2Prefix(g.Edges(), 0); return k }()) == 0)
 			ek, _ := proptest.CollectSeq2Prefix(g.Edges(), 1)
 			proptest.True(t, "Edges prefix(1)", len(ek) <= 1)
@@ -529,7 +554,7 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		proptest.True(t, "g1.Equal(cloned)", g1.Equal(cloned, intEq))
 
 		// Single-label mutation at identical topology breaks Equal.
-		if g1.Size() > 0 {
+		if g1.EdgeCount() > 0 {
 			for u, v := range cloned.Edges() {
 				old, _ := cloned.Label(u, v)
 				cloned.SetLabel(u, v, old+1)
@@ -542,7 +567,7 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		cloned2 := g1.Clone()
 		cloned2.AddVertex(100)
 		proptest.False(t, "isolated vertex breaks Equal", g1.Equal(cloned2, intEq))
-		proptest.False(t, "original unaffected", g1.ContainsVertex(100))
+		proptest.False(t, "original unaffected", g1.HasVertex(100))
 	})
 
 	proptest.Check(t, "Options/Capacity_equivalence_and_negative_panic", func(t *rapid.T) {
@@ -573,7 +598,7 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Contains_Label_and_Degrees", func() {
-		sinkBool = dg.ContainsVertex(10) && dg.ContainsEdge(10, 11)
+		sinkBool = dg.HasVertex(10) && dg.HasEdge(10, 11)
 		lbl, _ := dg.Label(10, 11)
 		deg, _ := dg.Degree(10)
 		inD, _ := dg.InDegree(10)
@@ -636,11 +661,11 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 		for e := range dg.LabeledIncidentEdges(10) {
 			sum += e.From + e.To + e.Label
 		}
-		for e := range dg.LabeledInEdges(10) {
-			sum += e.From + e.To + e.Label
+		for w, lbl := range dg.LabeledInEdges(10) {
+			sum += w + lbl
 		}
-		for e := range dg.LabeledOutEdges(10) {
-			sum += e.From + e.To + e.Label
+		for w, lbl := range dg.LabeledOutEdges(10) {
+			sum += w + lbl
 		}
 		sink = sum
 	})
@@ -653,11 +678,11 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 		for e := range ug.LabeledIncidentEdges(10) {
 			sum += e.From + e.To + e.Label
 		}
-		for e := range ug.LabeledInEdges(10) {
-			sum += e.From + e.To + e.Label
+		for w, lbl := range ug.LabeledInEdges(10) {
+			sum += w + lbl
 		}
-		for e := range ug.LabeledOutEdges(10) {
-			sum += e.From + e.To + e.Label
+		for w, lbl := range ug.LabeledOutEdges(10) {
+			sum += w + lbl
 		}
 		sink = sum
 	})
@@ -671,7 +696,7 @@ func TestLabeledGraph_EmpiricalComplexity(t *testing.T) {
 	var sinkBool bool
 
 	// Bounded out-degree (d=4): lookups and neighbors stay O(1) in V.
-	proptest.AssertBigO(t, "ContainsEdge_and_Neighbors_Deg4", proptest.BigO1, proptest.GraphSizes, func(n int) func(int) {
+	proptest.AssertBigO(t, "HasEdge_and_Neighbors_Deg4", proptest.BigO1, proptest.GraphSizes, func(n int) func(int) {
 		g := New[int, int](WithDirected(), WithCapacity(n))
 		for i := range n {
 			g.AddEdge(i, (i+1)%n, i)
@@ -682,7 +707,7 @@ func TestLabeledGraph_EmpiricalComplexity(t *testing.T) {
 		return func(iters int) {
 			for i := range iters {
 				u := i % n
-				sinkBool = g.ContainsEdge(u, (u+1)%n)
+				sinkBool = g.HasEdge(u, (u+1)%n)
 				sum := 0
 				for v := range g.Successors(u) {
 					sum += v
@@ -692,7 +717,7 @@ func TestLabeledGraph_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 
-	proptest.AssertBigOBatch(t, "RemoveVertex_BoundedDeg4", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
+	proptest.AssertBigOBatch(t, "DeleteVertex_BoundedDeg4", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
 		g := New[int, int](WithDirected(), WithCapacity(n+batch))
 		for i := range n + batch {
 			g.AddEdge(i, (i+1)%(n+batch), i)
@@ -700,7 +725,7 @@ func TestLabeledGraph_EmpiricalComplexity(t *testing.T) {
 		}
 		return func() {
 			for b := range batch {
-				g.RemoveVertex(b)
+				g.DeleteVertex(b)
 			}
 		}
 	})

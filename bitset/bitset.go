@@ -1,30 +1,28 @@
 // Package bitset provides a compact, dynamically growing set of non-negative
 // integers backed by 64-bit words.
 //
-// [BitSet] implements [collections.MutableNavigableSet] (for int elements) and
+// [BitSet] implements [collections.SortedSet] (for int elements) and
 // [fmt.Stringer]. Choose bitset for dense non-negative integer domains, bitwise
-// bulk operations ([BitSet.Flip], [BitSet.FlipRange], [BitSet.RemoveAll],
+// bulk operations ([BitSet.Flip], [BitSet.FlipRange], [BitSet.DeleteAll],
 // [BitSet.RetainAll]), or compact serialization via [FromBytes] and
 // [BitSet.ToBytes]. For sparse or arbitrary integer sets, prefer package
 // hashset or package treeset.
 //
 // # Complexity
 //
-// Let n be s.Size() and w = maxBit/64 + 1 be the number of active 64-bit
-// words:
+// Let n be s.Len() and w = maxBit/64 + 1 be the number of active 64-bit words:
 //
 //   - SetBit, Add: O(1) within capacity; O(bit/64) when growing capacity
-//   - ClearBit, RemoveElement: O(1), or O(w) when clearing the highest set bit
-//   - GetBit, Contains, Last, Empty, Length, Capacity: O(1)
-//   - Size: O(1) when cached; O(w) on the first call after Flip, FlipRange,
-//     RemoveAll, or RetainAll
-//   - First, PollFirst, PollLast, Lower, Floor, Ceiling, Higher: O(w) worst
-//     case
+//   - ClearBit, Delete: O(1), or O(w) when clearing the highest set bit
+//   - GetBit, Has, Last, BitLen, Capacity: O(1)
+//   - Len: O(1) when cached; O(w) on the first call after Flip, FlipRange,
+//     DeleteAll, or RetainAll
+//   - First, PopFirst, PopLast, Lower, Floor, Ceiling, Higher: O(w) worst case
 //   - FlipRange, Clear, ToBytes: O(w)
 //   - SetBits, All, Backward, From, To, Between, String: O(w + n)
 //   - Flip: O(Capacity/64)
-//   - RemoveAll, RetainAll, ContainsAll: O(w) when given a *BitSet; O(m) or
-//     O(w + n) for general collections of size m
+//   - DeleteAll, RetainAll, HasAll: O(w) for *BitSet; O(m) or O(w + n) for
+//     other Set implementations of size m
 //
 // # Construction and behavior
 //
@@ -32,14 +30,14 @@
 // [DefaultCapacity] bits), or decode little-endian bytes with [FromBytes]. The
 // zero value of [BitSet] is an empty set ready to use.
 //
-// [New] panics if capacity is negative. Bit-index primitives ([BitSet.SetBit],
-// [BitSet.ClearBit], [BitSet.GetBit], [BitSet.Add], and [BitSet.FlipRange])
-// panic on negative indices, and [BitSet.FlipRange] panics if end is less than
-// start. Set-interface lookups and removals ([BitSet.Contains],
-// [BitSet.RemoveElement], [BitSet.ContainsAll], [BitSet.RemoveAll], and
-// [BitSet.RetainAll]) treat negative integers as absent. [BitSet.Remove],
-// [BitSet.First], [BitSet.Last], [BitSet.PollFirst], and [BitSet.PollLast]
-// panic when the set is empty.
+// [New] panics if capacity is negative or an option is nil. Bit-index
+// primitives ([BitSet.SetBit], [BitSet.ClearBit], [BitSet.GetBit],
+// [BitSet.Add], and [BitSet.FlipRange]) panic on negative indices, and
+// [BitSet.FlipRange] panics if end is less than start. Set lookups and
+// deletions ([BitSet.Has], [BitSet.Delete], [BitSet.HasAll],
+// [BitSet.DeleteAll], and [BitSet.RetainAll]) treat negative integers as
+// absent. [BitSet.First], [BitSet.Last], [BitSet.PopFirst], and
+// [BitSet.PopLast] return (0, false) when empty.
 //
 // # Concurrency
 //
@@ -59,8 +57,8 @@ import (
 )
 
 var (
-	_ collections.MutableNavigableSet[int] = (*BitSet)(nil)
-	_ fmt.Stringer                         = (*BitSet)(nil)
+	_ collections.SortedSet[int] = (*BitSet)(nil)
+	_ fmt.Stringer               = (*BitSet)(nil)
 )
 
 const (
@@ -86,18 +84,16 @@ func WithCapacity(capacity int) Option {
 }
 
 // BitSet represents a dynamically growing vector of bits implementing
-// collections.MutableNavigableSet[int]. The zero value of BitSet is an empty
-// set ready to use.
+// collections.SortedSet[int]. The zero value of BitSet is an empty set ready
+// to use.
 type BitSet struct {
 	bits         []uint64
 	maxWordInUse int
 	size         int
 }
 
-// New creates a BitSet whose initial capacity can represent bits with indices
-// in the range [0, capacity) without resizing. If no options are provided,
-// DefaultCapacity is used. All bits are initially false. It panics if capacity
-// is negative.
+// New creates a BitSet whose initial capacity holds bits in [0, capacity)
+// without resizing. It panics if capacity is negative or an option is nil.
 func New(opts ...Option) *BitSet {
 	cfg := defaultConfig()
 	for _, option := range opts {
@@ -110,14 +106,12 @@ func New(opts ...Option) *BitSet {
 		panic(fmt.Sprintf("bitset: capacity cannot be negative: %d", cfg.capacity))
 	}
 	return &BitSet{
-		bits:         make([]uint64, (cfg.capacity/wordSize)+min(1, cfg.capacity%wordSize)),
-		maxWordInUse: 0,
-		size:         0,
+		bits: make([]uint64, (cfg.capacity/wordSize)+min(1, cfg.capacity%wordSize)),
 	}
 }
 
-// FromBytes creates a new BitSet containing all set bits from data interpreted
-// in little-endian byte order.
+// FromBytes creates a BitSet containing all set bits from data interpreted in
+// little-endian byte order.
 func FromBytes(data []byte) *BitSet {
 	s := New(WithCapacity(len(data) * 8))
 	k := 0
@@ -215,100 +209,79 @@ func (s *BitSet) Add(t int) {
 	s.SetBit(t)
 }
 
-// AddAll inserts all elements from the given sequence into the set.
-// It panics if any element is negative.
+// AddAll inserts all elements from seq into the set. It panics if any element
+// is negative.
 func (s *BitSet) AddAll(seq iter.Seq[int]) {
 	for v := range seq {
 		s.SetBit(v)
 	}
 }
 
-// Remove removes and returns the smallest set bit in the set.
-// It panics if the set is empty.
-func (s *BitSet) Remove() int {
-	return s.PollFirst()
-}
-
-// RemoveElement removes the specified integer from the set if present.
-// Negative integers are treated as absent and ignored.
-func (s *BitSet) RemoveElement(t int) {
+// Delete removes t from the set if present. Negative integers are ignored.
+func (s *BitSet) Delete(t int) {
 	if t < 0 {
 		return
 	}
 	s.ClearBit(t)
 }
 
-// RemoveAll removes all elements in col from this set.
-func (s *BitSet) RemoveAll(col collections.Collection[int]) {
-	if other, ok := col.(*BitSet); ok {
-		for i := 0; i < s.maxWordInUse && i < other.maxWordInUse; i++ {
-			s.bits[i] &= ^other.bits[i]
+// DeleteAll removes every element in other from this set.
+func (s *BitSet) DeleteAll(other collections.Set[int]) {
+	if otherSet, ok := other.(*BitSet); ok {
+		for i := 0; i < s.maxWordInUse && i < otherSet.maxWordInUse; i++ {
+			s.bits[i] &= ^otherSet.bits[i]
 		}
 		s.invalidateSizeFrom(s.maxWordInUse - 1)
 		return
 	}
-	for v := range col.All() {
-		s.RemoveElement(v)
+	for v := range other.All() {
+		s.Delete(v)
 	}
 }
 
-// RetainAll retains only the elements in this set that are also contained in
-// col.
-func (s *BitSet) RetainAll(col collections.Collection[int]) {
-	if other, ok := col.(*BitSet); ok {
-		if other == s {
+// RetainAll retains only elements in this set that are also in other.
+func (s *BitSet) RetainAll(other collections.Set[int]) {
+	if otherSet, ok := other.(*BitSet); ok {
+		if otherSet == s {
 			return
 		}
 		for i := 0; i < s.maxWordInUse; i++ {
-			if i < other.maxWordInUse {
-				s.bits[i] &= other.bits[i]
+			if i < otherSet.maxWordInUse {
+				s.bits[i] &= otherSet.bits[i]
 			} else {
 				s.bits[i] = 0
 			}
 		}
-		s.invalidateSizeFrom(min(s.maxWordInUse, other.maxWordInUse) - 1)
+		s.invalidateSizeFrom(min(s.maxWordInUse, otherSet.maxWordInUse) - 1)
 		return
 	}
-	if set, ok := col.(collections.Set[int]); ok {
-		for v := range s.All() {
-			if !set.Contains(v) {
-				s.ClearBit(v)
-			}
-		}
-		return
-	}
-
-	temp := New(WithCapacity(s.maxWordInUse * wordSize))
-	for v := range col.All() {
-		if s.Contains(v) {
-			temp.SetBit(v)
+	for v := range s.All() {
+		if !other.Has(v) {
+			s.ClearBit(v)
 		}
 	}
-	s.bits = temp.bits
-	s.maxWordInUse = temp.maxWordInUse
-	s.size = temp.size
 }
 
-// PollFirst removes and returns the smallest element in the set.
-// It panics if the set is empty.
-func (s *BitSet) PollFirst() int {
-	if s.Empty() {
-		panic("bitset: PollFirst called on empty set")
+// PopFirst removes and returns the smallest element and reports whether the
+// set was non-empty.
+func (s *BitSet) PopFirst() (int, bool) {
+	val, ok := s.First()
+	if !ok {
+		return 0, false
 	}
-	val := s.First()
 	s.ClearBit(val)
-	return val
+	return val, true
 }
 
-// PollLast removes and returns the largest element in the set.
-// It panics if the set is empty.
-func (s *BitSet) PollLast() int {
-	if s.Empty() {
-		panic("bitset: PollLast called on empty set")
+// PopLast removes and returns the largest element and reports whether the set
+// was non-empty.
+func (s *BitSet) PopLast() (int, bool) {
+	val, ok := s.Last()
+	if !ok {
+		return 0, false
 	}
-	val := s.Last()
 	s.ClearBit(val)
-	return val
+	return val, true
 }
 
 // Clear sets all bits in the set to false while retaining allocated capacity.
@@ -328,31 +301,30 @@ func (s *BitSet) GetBit(bit int) bool {
 	return (s.bits[index]>>shift)&1 == 1
 }
 
-// Contains returns true if this set contains the specified integer.
-// Negative integers are treated as absent and return false.
-func (s *BitSet) Contains(t int) bool {
+// Has reports whether this set contains t. Negative integers return false.
+func (s *BitSet) Has(t int) bool {
 	if t < 0 {
 		return false
 	}
 	return s.GetBit(t)
 }
 
-// ContainsAll returns true if this set contains every element of col.
-func (s *BitSet) ContainsAll(col collections.Collection[int]) bool {
-	if other, ok := col.(*BitSet); ok {
-		for i := 0; i < other.maxWordInUse; i++ {
+// HasAll reports whether this set contains every element of other.
+func (s *BitSet) HasAll(other collections.Set[int]) bool {
+	if otherSet, ok := other.(*BitSet); ok {
+		for i := 0; i < otherSet.maxWordInUse; i++ {
 			if i >= s.maxWordInUse {
-				if other.bits[i] != 0 {
+				if otherSet.bits[i] != 0 {
 					return false
 				}
-			} else if (s.bits[i] & other.bits[i]) != other.bits[i] {
+			} else if (s.bits[i] & otherSet.bits[i]) != otherSet.bits[i] {
 				return false
 			}
 		}
 		return true
 	}
-	for v := range col.All() {
-		if !s.Contains(v) {
+	for v := range other.All() {
+		if !s.Has(v) {
 			return false
 		}
 	}
@@ -365,49 +337,42 @@ func (s *BitSet) Capacity() int {
 	return len(s.bits) * wordSize
 }
 
-// Size returns the number of set bits (population count) in the BitSet.
-func (s *BitSet) Size() int {
+// Len returns the number of set bits (population count) in the BitSet.
+func (s *BitSet) Len() int {
 	if s.size == -1 {
 		s.recomputeSize()
 	}
 	return s.size
 }
 
-// Length returns the logical length of the BitSet: the index of the highest
+// BitLen returns the logical bit width of the BitSet: the index of the highest
 // set bit plus one, or zero if the BitSet is empty.
-func (s *BitSet) Length() int {
+func (s *BitSet) BitLen() int {
 	if s.maxWordInUse == 0 {
 		return 0
 	}
 	return wordSize*(s.maxWordInUse-1) + (wordSize - bits.LeadingZeros64(s.bits[s.maxWordInUse-1]))
 }
 
-// Empty returns true if the BitSet contains no set bits.
-func (s *BitSet) Empty() bool {
-	return s.maxWordInUse == 0
-}
-
-// First returns the smallest element in the set.
-// It panics if the set is empty.
-func (s *BitSet) First() int {
-	if s.Empty() {
-		panic("bitset: First called on empty set")
+// First returns the smallest element and reports whether the set is non-empty.
+func (s *BitSet) First() (int, bool) {
+	if s.maxWordInUse == 0 {
+		return 0, false
 	}
 	i := 0
 	for s.bits[i] == 0 {
 		i++
 	}
-	return i*wordSize + bits.TrailingZeros64(s.bits[i])
+	return i*wordSize + bits.TrailingZeros64(s.bits[i]), true
 }
 
-// Last returns the largest element in the set.
-// It panics if the set is empty.
-func (s *BitSet) Last() int {
-	if s.Empty() {
-		panic("bitset: Last called on empty set")
+// Last returns the largest element and reports whether the set is non-empty.
+func (s *BitSet) Last() (int, bool) {
+	if s.maxWordInUse == 0 {
+		return 0, false
 	}
 	i := s.maxWordInUse - 1
-	return i*wordSize + (wordSize - 1 - bits.LeadingZeros64(s.bits[i]))
+	return i*wordSize + (wordSize - 1 - bits.LeadingZeros64(s.bits[i])), true
 }
 
 // Lower returns the greatest element strictly less than t, or (0, false) if no
@@ -422,12 +387,12 @@ func (s *BitSet) Lower(t int) (int, bool) {
 // Floor returns the greatest element less than or equal to t, or (0, false) if
 // no such element exists.
 func (s *BitSet) Floor(t int) (int, bool) {
-	if t < 0 || s.Empty() {
+	if t < 0 || s.maxWordInUse == 0 {
 		return 0, false
 	}
 	index, shift := convert(t)
 	if index >= s.maxWordInUse {
-		return s.Last(), true
+		return s.Last()
 	}
 
 	mask := ^uint64(0) >> (wordSize - 1 - shift)
@@ -446,11 +411,11 @@ func (s *BitSet) Floor(t int) (int, bool) {
 // Ceiling returns the least element greater than or equal to t, or (0, false)
 // if no such element exists.
 func (s *BitSet) Ceiling(t int) (int, bool) {
-	if s.Empty() {
+	if s.maxWordInUse == 0 {
 		return 0, false
 	}
 	if t <= 0 {
-		return s.First(), true
+		return s.First()
 	}
 	index, shift := convert(t)
 	if index >= s.maxWordInUse {
@@ -640,7 +605,7 @@ func (s *BitSet) Between(from, to int) iter.Seq[int] {
 // String returns a string representation of the BitSet matching Go slice
 // formatting.
 func (s *BitSet) String() string {
-	if s.Empty() {
+	if s.maxWordInUse == 0 {
 		return "[]"
 	}
 	var sb strings.Builder

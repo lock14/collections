@@ -21,22 +21,13 @@ func assertSpareCapacityZeroed[T comparable](t *rapid.T, l *ArrayList[T]) {
 func TestArrayList_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.MutableList(t, proptest.ListSpec[int]{
-		New:            func() collections.MutableList[int] { return New[int]() },
-		Elem:           rapid.IntRange(-50, 50),
-		RemoveFromBack: true,
-		CheckInternal: func(t *rapid.T, l collections.MutableList[int]) {
-			sw := l.(*ArrayList[int])
-			proptest.Equal(t, "Size == len(slice)", sw.Size(), len(sw.slice))
-			assertSpareCapacityZeroed(t, sw)
-		},
-	})
-
-	proptest.MutableStack(t, proptest.StackSpec[int]{
-		New:  func() collections.MutableStack[int] { return New[int]() },
+	proptest.List(t, proptest.ListSpec[int]{
+		New:  func() collections.List[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, s collections.MutableStack[int]) {
-			assertSpareCapacityZeroed(t, s.(*ArrayList[int]))
+		CheckInternal: func(t *rapid.T, l collections.List[int]) {
+			sw := l.(*ArrayList[int])
+			proptest.Equal(t, "Len == len(slice)", sw.Len(), len(sw.slice))
+			assertSpareCapacityZeroed(t, sw)
 		},
 	})
 
@@ -44,7 +35,7 @@ func TestArrayList_Properties(t *testing.T) {
 		capVal := rapid.IntRange(0, 32).Draw(t, "capacity")
 		l := New[*int](WithCapacity(capVal))
 		proptest.Equal(t, "initial cap", cap(l.slice), capVal)
-		proptest.Equal(t, "initial Size", l.Size(), 0)
+		proptest.Equal(t, "initial Len", l.Len(), 0)
 
 		var model []*int
 		t.Repeat(map[string]func(*rapid.T){
@@ -52,17 +43,19 @@ func TestArrayList_Properties(t *testing.T) {
 				assertSpareCapacityZeroed(t, l)
 				proptest.SliceEqual(t, "All", proptest.CollectSeq(l.All()), model)
 			},
-			"Add": func(t *rapid.T) {
+			"PushBack": func(t *rapid.T) {
 				v := rapid.Int().Draw(t, "v")
 				p := &v
-				l.Add(p)
+				l.PushBack(p)
 				model = append(model, p)
 			},
-			"Remove": func(t *rapid.T) {
+			"PopBack": func(t *rapid.T) {
 				if len(model) == 0 {
 					return
 				}
-				proptest.Equal(t, "Remove", l.Remove(), model[len(model)-1])
+				got, ok := l.PopBack()
+				proptest.True(t, "PopBack ok", ok)
+				proptest.Equal(t, "PopBack", got, model[len(model)-1])
 				model = model[:len(model)-1]
 			},
 			"Insert": func(t *rapid.T) {
@@ -105,11 +98,11 @@ func TestArrayList_Properties(t *testing.T) {
 		proptest.SliceEqual(t, "self AddAll(Backward)", proptest.CollectSeq(l2.All()), append(slices.Clone(xs), rev...))
 	})
 
-	proptest.Check(t, "Wrap/Aliasing_Remove_and_Clear_zero_underlying_backing_array", func(t *rapid.T) {
+	proptest.Check(t, "Wrap/Aliasing_PopBack_and_Clear_zero_underlying_backing_array", func(t *rapid.T) {
 		raw := rapid.SliceOfN(rapid.IntRange(1, 50), 0, 20).Draw(t, "raw")
 		backing := slices.Clone(raw)
 		l := Wrap(backing)
-		proptest.Equal(t, "Size", l.Size(), len(raw))
+		proptest.Equal(t, "Len", l.Len(), len(raw))
 		proptest.SliceEqual(t, "All", proptest.CollectSeq(l.All()), raw)
 
 		if len(backing) > 0 {
@@ -118,33 +111,32 @@ func TestArrayList_Properties(t *testing.T) {
 			l.Set(idx, v)
 			proptest.Equal(t, "Set mutates backing slice", backing[idx], v)
 
-			// Remove zeros the vacated slot in the shared backing array.
-			lastIdx := l.Size() - 1
-			_ = l.Remove()
-			proptest.Equal(t, "Remove zeroed backing slot", backing[lastIdx], 0)
+			lastIdx := l.Len() - 1
+			_, _ = l.PopBack()
+			proptest.Equal(t, "PopBack zeroed backing slot", backing[lastIdx], 0)
 		}
 
-		// Clear zeros all remaining elements in the shared backing array.
 		l.Clear()
 		for i := range backing {
 			proptest.Equal(t, "Clear zeroed backing array", backing[i], 0)
 		}
 
 		nilWrapped := Wrap[int](nil)
-		proptest.True(t, "Wrap(nil) empty", nilWrapped.Empty())
-		nilWrapped.Add(7)
-		proptest.Equal(t, "Wrap(nil) after Add", nilWrapped.Get(0), 7)
+		proptest.Equal(t, "Wrap(nil) empty", nilWrapped.Len(), 0)
+		nilWrapped.PushBack(7)
+		proptest.Equal(t, "Wrap(nil) after PushBack", nilWrapped.Get(0), 7)
 	})
 
-	proptest.Check(t, "ZeroValue_and_Options/Untouched_reads_panics_and_precedence", func(t *rapid.T) {
+	proptest.Check(t, "ZeroValue_and_Options/Untouched_reads_comma_ok_and_precedence", func(t *rapid.T) {
 		var l ArrayList[int]
-		proptest.Equal(t, "untouched Size", l.Size(), 0)
-		proptest.True(t, "untouched Empty", l.Empty())
+		proptest.Equal(t, "untouched Len", l.Len(), 0)
 		proptest.Equal(t, "untouched String", l.String(), "[]")
 		proptest.SliceEqual(t, "untouched All", proptest.CollectSeq(l.All()), nil)
 		proptest.Panics(t, "untouched Get(0)", func() { l.Get(0) })
-		proptest.Panics(t, "untouched Peek", func() { l.Peek() })
-		proptest.Panics(t, "untouched Pop", func() { l.Pop() })
+		_, ok := l.PeekBack()
+		proptest.False(t, "untouched PeekBack", ok)
+		_, ok = l.PopBack()
+		proptest.False(t, "untouched PopBack", ok)
 		l.Clear()
 
 		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
@@ -165,16 +157,17 @@ func TestArrayList_Complexity(t *testing.T) {
 	const n = 100_000
 	l := New[int](WithCapacity(n + 16))
 	for i := range n {
-		l.Add(i)
+		l.PushBack(i)
 	}
 
 	var sink int
+	var sinkOK bool
 	proptest.AssertZeroAllocs(t, "Get", func() { sink = l.Get(n / 2) })
 	proptest.AssertZeroAllocs(t, "Set", func() { l.Set(n/2, 99) })
-	proptest.AssertZeroAllocs(t, "Peek", func() { sink = l.Peek() })
-	proptest.AssertZeroAllocs(t, "Preallocated_Push_Pop", func() {
-		l.Push(42)
-		sink = l.Pop()
+	proptest.AssertZeroAllocs(t, "PeekBack", func() { sink, sinkOK = l.PeekBack() })
+	proptest.AssertZeroAllocs(t, "Preallocated_PushBack_PopBack", func() {
+		l.PushBack(42)
+		sink, sinkOK = l.PopBack()
 	})
 	proptest.AssertZeroAllocs(t, "Preallocated_Insert_RemoveAt", func() {
 		l.Insert(n-4, 42)
@@ -192,12 +185,12 @@ func TestArrayList_Complexity(t *testing.T) {
 			break
 		}
 	})
-	_ = sink
+	_, _ = sink, sinkOK
 
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
 		g := New[int]()
 		for i := range n {
-			g.Add(i)
+			g.PushBack(i)
 		}
 	})
 }
@@ -206,10 +199,11 @@ func TestArrayList_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
 	var sink int
+	var sinkOK bool
 	proptest.AssertBigO(t, "Get", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int](WithCapacity(n))
 		for i := range n {
-			l.Add(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
 			for i := range iters {
@@ -218,15 +212,15 @@ func TestArrayList_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 
-	proptest.AssertBigO(t, "Push_Pop", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+	proptest.AssertBigO(t, "PushBack_PopBack", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int](WithCapacity(n + 16))
 		for i := range n {
-			l.Add(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
 			for i := range iters {
-				l.Push(i)
-				sink = l.Pop()
+				l.PushBack(i)
+				sink, sinkOK = l.PopBack()
 			}
 		}
 	})
@@ -234,7 +228,7 @@ func TestArrayList_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigO(t, "All", proptest.BigON, proptest.StandardSizes, func(n int) func(int) {
 		l := New[int](WithCapacity(n))
 		for i := range n {
-			l.Add(i)
+			l.PushBack(i)
 		}
 		return func(iters int) {
 			for range iters {
@@ -246,5 +240,5 @@ func TestArrayList_EmpiricalComplexity(t *testing.T) {
 			}
 		}
 	})
-	_ = sink
+	_, _ = sink, sinkOK
 }

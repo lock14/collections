@@ -16,7 +16,7 @@ func ExampleSet() {
 	countShared := func(a, b collections.Set[string]) int {
 		shared := 0
 		for elem := range a.All() {
-			if b.Contains(elem) {
+			if b.Has(elem) {
 				shared++
 			}
 		}
@@ -28,7 +28,7 @@ func ExampleSet() {
 	fastLookup.Add("generics")
 	fastLookup.Add("iterators")
 
-	sorted := treeset.NewOrdered[string]()
+	sorted := treeset.New[string]()
 	sorted.Add("generics")
 	sorted.Add("iterators")
 	sorted.Add("btree")
@@ -38,8 +38,8 @@ func ExampleSet() {
 	// Shared elements: 2
 }
 
-func ExampleMutableList() {
-	normalize := func(list collections.MutableList[int]) {
+func ExampleList() {
+	normalize := func(list collections.List[int]) {
 		list.Insert(0, 100)
 		_ = list.RemoveAt(2)
 	}
@@ -58,16 +58,18 @@ func ExampleMutableList() {
 
 func ExampleDeque() {
 	printEndsAndReverse := func(d collections.Deque[int]) {
-		fmt.Println("Front:", d.PeekFront(), "Back:", d.PeekBack())
+		front, _ := d.PeekFront()
+		back, _ := d.PeekBack()
+		fmt.Println("Front:", front, "Back:", back)
 		for v := range d.Backward() {
 			fmt.Println(v)
 		}
 	}
 
 	deque := arraydeque.New[int]()
-	deque.AddBack(10)
-	deque.AddBack(20)
-	deque.AddBack(30)
+	deque.PushBack(10)
+	deque.PushBack(20)
+	deque.PushBack(30)
 
 	printEndsAndReverse(deque)
 	// Output:
@@ -77,14 +79,14 @@ func ExampleDeque() {
 	// 10
 }
 
-func ExampleMutableMap() {
-	applyOverrides := func(dst collections.MutableMap[string, int]) {
+func ExampleMap() {
+	applyOverrides := func(dst collections.Map[string, int]) {
 		overrides := map[string]int{"retries": 3, "timeout": 30}
-		dst.PutAll(maps.All(overrides))
+		dst.SetAll(maps.All(overrides))
 	}
 
-	cfg := treemap.NewOrdered[string, int]()
-	cfg.Put("timeout", 10)
+	cfg := treemap.New[string, int]()
+	cfg.Set("timeout", 10)
 	applyOverrides(cfg)
 
 	for k, v := range cfg.All() {

@@ -101,28 +101,28 @@ func TestTreeMap_Properties(t *testing.T) {
 	t.Parallel()
 
 	t.Run("DefaultDegree", func(t *testing.T) {
-		proptest.MutableNavigableMap(t, proptest.NavigableMapSpec[int, int]{
-			New:     func() collections.MutableNavigableMap[int, int] { return NewOrdered[int, int]() },
+		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
+			New:     func() collections.SortedMap[int, int] { return New[int, int]() },
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: cmp.Compare[int],
-			CheckInternal: func(t *rapid.T, m collections.MutableNavigableMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
 	})
 
 	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
-		proptest.MutableNavigableMap(t, proptest.NavigableMapSpec[int, int]{
-			New: func() collections.MutableNavigableMap[int, int] {
-				return NewOrdered[int, int](WithDegree[int](2))
+		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
+			New: func() collections.SortedMap[int, int] {
+				return New[int, int](WithDegree(2))
 			},
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: cmp.Compare[int],
-			CheckInternal: func(t *rapid.T, m collections.MutableNavigableMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
@@ -130,15 +130,15 @@ func TestTreeMap_Properties(t *testing.T) {
 
 	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
 		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		proptest.MutableNavigableMap(t, proptest.NavigableMapSpec[int, int]{
-			New: func() collections.MutableNavigableMap[int, int] {
-				return New[int, int](WithComparator(rev), WithDegree[int](3))
+		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
+			New: func() collections.SortedMap[int, int] {
+				return NewFunc[int, int](rev, WithDegree(3))
 			},
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: rev,
-			CheckInternal: func(t *rapid.T, m collections.MutableNavigableMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
@@ -147,40 +147,42 @@ func TestTreeMap_Properties(t *testing.T) {
 	proptest.Check(t, "BTree/Pointer_keys_and_values_GC_zeroing_stateful", func(t *rapid.T) {
 		deg := rapid.SampledFrom([]int{2, 3, 4}).Draw(t, "degree")
 		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
-		m := New[*int, *int](WithComparator(cmpPtr), WithDegree[*int](deg))
+		m := NewFunc[*int, *int](cmpPtr, WithDegree(deg))
 		model := make(map[int]*int)
 		keyGen := rapid.IntRange(-25, 25)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				checkBTreeInvariants(t, m)
-				proptest.Equal(t, "Size", m.Size(), len(model))
+				proptest.Equal(t, "Len", m.Len(), len(model))
 			},
-			"Put": func(t *rapid.T) {
+			"Set": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := rapid.Int().Draw(t, "v")
-				m.Put(&k, &v)
+				m.Set(&k, &v)
 				model[k] = &v
 			},
-			"Remove": func(t *rapid.T) {
+			"Delete": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				m.Remove(&k)
+				m.Delete(&k)
 				delete(model, k)
 			},
-			"PollFirst": func(t *rapid.T) {
-				if len(model) == 0 {
+			"PopFirst": func(t *rapid.T) {
+				k, v, ok := m.PopFirst()
+				proptest.Equal(t, "PopFirst ok", ok, len(model) > 0)
+				if !ok {
 					return
 				}
-				k, v := m.PollFirst()
-				proptest.Equal(t, "PollFirst val", *v, *model[*k])
+				proptest.Equal(t, "PopFirst val", *v, *model[*k])
 				delete(model, *k)
 			},
-			"PollLast": func(t *rapid.T) {
-				if len(model) == 0 {
+			"PopLast": func(t *rapid.T) {
+				k, v, ok := m.PopLast()
+				proptest.Equal(t, "PopLast ok", ok, len(model) > 0)
+				if !ok {
 					return
 				}
-				k, v := m.PollLast()
-				proptest.Equal(t, "PollLast val", *v, *model[*k])
+				proptest.Equal(t, "PopLast val", *v, *model[*k])
 				delete(model, *k)
 			},
 			"Clear": func(_ *rapid.T) {
@@ -190,45 +192,42 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "BTree/TopDown_absent_Remove_rebalance_preserves_entries_and_keys", func(t *rapid.T) {
+	proptest.Check(t, "BTree/TopDown_absent_Delete_rebalance_preserves_entries_and_keys", func(t *rapid.T) {
 		type taggedKey struct {
 			id  int
 			tag int
 		}
 		byID := func(a, b taggedKey) int { return cmp.Compare(a.id, b.id) }
 		deg := rapid.SampledFrom([]int{2, 3}).Draw(t, "degree")
-		m := New[taggedKey, int](WithComparator(byID), WithDegree[taggedKey](deg))
+		m := NewFunc[taggedKey, int](byID, WithDegree(deg))
 
 		ks := rapid.SliceOfN(rapid.IntRange(-40, 40), 0, 45).Draw(t, "ks")
 		for i, k := range ks {
-			m.Put(taggedKey{id: k, tag: i}, k*10)
+			m.Set(taggedKey{id: k, tag: i}, k*10)
 		}
 		beforeK, beforeV := proptest.CollectSeq2(m.All())
 
-		// Deleting absent keys may proactively borrow or merge internal nodes
-		// on descent; logical entries, stored key tags, and invariants must
-		// hold.
 		for range 15 {
 			probe := rapid.IntRange(-60, 60).Draw(t, "probe")
-			if !m.ContainsKey(taggedKey{id: probe}) {
-				m.Remove(taggedKey{id: probe, tag: -1})
+			if !m.Has(taggedKey{id: probe}) {
+				m.Delete(taggedKey{id: probe, tag: -1})
 				checkBTreeInvariants(t, m)
 				afterK, afterV := proptest.CollectSeq2(m.All())
-				proptest.SliceEqual(t, "keys preserved after absent Remove", afterK, beforeK)
-				proptest.SliceEqual(t, "vals preserved after absent Remove", afterV, beforeV)
+				proptest.SliceEqual(t, "keys preserved after absent Delete", afterK, beforeK)
+				proptest.SliceEqual(t, "vals preserved after absent Delete", afterV, beforeV)
 			}
 		}
 	})
 
 	proptest.Check(t, "NonComparable/Slice_keys_and_slice_values", func(t *rapid.T) {
-		m := New[[]int, []int](WithComparator(slices.Compare[[]int]), WithDegree[[]int](2))
+		m := NewFunc[[]int, []int](slices.Compare[[]int], WithDegree(2))
 		n := rapid.IntRange(0, 25).Draw(t, "n")
 		for i := range n {
 			k := rapid.SliceOfN(rapid.IntRange(0, 4), 0, 5).Draw(t, "k")
-			m.Put(k, []int{i, len(k)})
+			m.Set(k, []int{i, len(k)})
 		}
 		gotK, gotV := proptest.CollectSeq2(m.All())
-		proptest.Equal(t, "len(gotK)==Size", len(gotK), m.Size())
+		proptest.Equal(t, "len(gotK)==Len", len(gotK), m.Len())
 		for i := range gotK {
 			if i > 0 {
 				proptest.True(t, "slice keys strictly sorted", slices.Compare(gotK[i-1], gotK[i]) < 0)
@@ -239,22 +238,22 @@ func TestTreeMap_Properties(t *testing.T) {
 		}
 	})
 
-	proptest.Check(t, "Comparator/Equivalence_classes_across_Get_Proximity_Range_Remove", func(t *rapid.T) {
+	proptest.Check(t, "Comparator/Equivalence_classes_across_Get_Proximity_Range_Delete", func(t *rapid.T) {
 		type item struct {
 			id  int
 			tag string
 		}
 		byID := func(a, b item) int { return cmp.Compare(a.id, b.id) }
-		m := New[item, int](WithComparator(byID), WithDegree[item](2))
+		m := NewFunc[item, int](byID, WithDegree(2))
 
 		id := rapid.IntRange(-20, 20).Draw(t, "id")
 		v1 := rapid.Int().Draw(t, "v1")
 		v2 := rapid.Int().Draw(t, "v2")
-		m.Put(item{id: id, tag: "first"}, v1)
-		m.Put(item{id: id, tag: "second"}, v2)
+		m.Set(item{id: id, tag: "first"}, v1)
+		m.Set(item{id: id, tag: "second"}, v2)
 
-		proptest.Equal(t, "Size", m.Size(), 1)
-		proptest.True(t, "ContainsKey equivalent", m.ContainsKey(item{id: id, tag: "probe"}))
+		proptest.Equal(t, "Len", m.Len(), 1)
+		proptest.True(t, "Has equivalent", m.Has(item{id: id, tag: "probe"}))
 		gotV, ok := m.Get(item{id: id, tag: "probe"})
 		proptest.True(t, "Get equivalent ok", ok)
 		proptest.Equal(t, "Get updated val", gotV, v2)
@@ -267,8 +266,8 @@ func TestTreeMap_Properties(t *testing.T) {
 		bk, _ := proptest.CollectSeq2(m.Between(item{id: id, tag: "lo"}, item{id: id + 1, tag: "hi"}))
 		proptest.Equal(t, "Between equivalent len", len(bk), 1)
 
-		m.Remove(item{id: id, tag: "deleter"})
-		proptest.True(t, "Remove deletes by comparator equivalence", m.Empty())
+		m.Delete(item{id: id, tag: "deleter"})
+		proptest.Equal(t, "Delete deletes by comparator equivalence", m.Len(), 0)
 	})
 
 	proptest.Check(t, "Ordering/Float64_NaN_and_signed_zero_deterministic", func(t *rapid.T) {
@@ -276,9 +275,9 @@ func TestTreeMap_Properties(t *testing.T) {
 			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
-		m := NewOrdered[float64, int](WithDegree[float64](2))
+		m := New[float64, int](WithDegree(2))
 		for i, x := range xs {
-			m.Put(x, i)
+			m.Set(x, i)
 		}
 		keys := proptest.CollectSeq(m.Keys())
 		proptest.True(t, "keys sorted by cmp.Compare", slices.IsSortedFunc(keys, cmp.Compare[float64]))
@@ -290,25 +289,19 @@ func TestTreeMap_Properties(t *testing.T) {
 	proptest.Check(t, "Options/Precedence_slice_isolation_and_panics", func(t *rapid.T) {
 		badDeg := rapid.IntRange(-100, 1).Draw(t, "badDeg")
 		proptest.Panics(t, "WithDegree(<2)", func() {
-			NewOrdered[int, int](WithDegree[int](badDeg))
+			New[int, int](WithDegree(badDeg))
 		})
-		proptest.Panics(t, "New without comparator", func() {
-			New[int, int]()
-		})
-		proptest.Panics(t, "NewOrdered WithComparator(nil)", func() {
-			NewOrdered[int, int](WithComparator[int](nil))
+		proptest.Panics(t, "NewFunc nil comparator", func() {
+			NewFunc[int, int](nil)
 		})
 
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		opts := make([]Option[int], 1, 4)
-		opts[0] = WithComparator(rev)
-		m := NewOrdered[int, int](opts...)
+		opts := make([]Option, 1, 4)
+		opts[0] = WithDegree(4)
+		m := New[int, int](opts...)
 		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
-		m.Put(1, 10)
-		m.Put(2, 20)
-		proptest.SliceEqual(t, "WithComparator overrides NewOrdered", proptest.CollectSeq(m.Keys()), []int{2, 1})
+		proptest.Equal(t, "degree applied", m.degree, 4)
 
-		mDeg := NewOrdered[int, int](WithDegree[int](badDeg), WithDegree[int](4))
+		mDeg := New[int, int](WithDegree(badDeg), WithDegree(4))
 		proptest.Equal(t, "last WithDegree wins", mDeg.degree, 4)
 	})
 }
@@ -316,13 +309,11 @@ func TestTreeMap_Properties(t *testing.T) {
 func TestTreeMap_Complexity(t *testing.T) {
 	const n = 100_000
 	cmpDef, callsDef := proptest.CountingComparator(cmp.Compare[int])
-	m := New[int, int](WithComparator[int](cmpDef))
+	m := NewFunc[int, int](cmpDef)
 	for i := range n {
-		m.Put(i*2, i)
+		m.Set(i*2, i)
 	}
 
-	// Default degree t=32 has height <= 4 and <= 7 binary-search comparisons
-	// per node.
 	*callsDef = 0
 	_, _ = m.Get(n - 2)
 	proptest.AssertMaxCalls(t, "Get_DefaultDegree_100k", *callsDef, 35)
@@ -336,11 +327,10 @@ func TestTreeMap_Complexity(t *testing.T) {
 	proptest.AssertMaxCalls(t, "Higher_DefaultDegree_100k", *callsDef, 35)
 
 	*callsDef = 0
-	m.Put(n-1, 42)
-	m.Remove(n - 1)
-	proptest.AssertMaxCalls(t, "Put_and_Remove_DefaultDegree_100k", *callsDef, 80)
+	m.Set(n-1, 42)
+	m.Delete(n - 1)
+	proptest.AssertMaxCalls(t, "Set_and_Delete_DefaultDegree_100k", *callsDef, 80)
 
-	// Between(k=20 out of 100,000) must seek in O(k + log N), never O(N).
 	*callsDef = 0
 	count := 0
 	for range m.Between(50_000, 50_040) {
@@ -351,11 +341,10 @@ func TestTreeMap_Complexity(t *testing.T) {
 	}
 	proptest.AssertMaxCalls(t, "Between_k20_of_100k_DefaultDegree", *callsDef, 80)
 
-	// Minimum degree t=2 (height <= 16): verify O(k + log N) at max depth.
 	cmpDeg2, callsDeg2 := proptest.CountingComparator(cmp.Compare[int])
-	m2 := New[int, int](WithComparator[int](cmpDeg2), WithDegree[int](2))
+	m2 := NewFunc[int, int](cmpDeg2, WithDegree(2))
 	for i := range n {
-		m2.Put(i*2, i)
+		m2.Set(i*2, i)
 	}
 	*callsDeg2 = 0
 	_, _ = m2.Get(n - 2)
@@ -366,14 +355,13 @@ func TestTreeMap_Complexity(t *testing.T) {
 	}
 	proptest.AssertMaxCalls(t, "Between_k20_of_100k_Degree2", *callsDeg2, 180)
 
-	// First, Last, and All require 0 comparator calls and 0 heap allocations.
 	*callsDef = 0
 	var sink int
 	var sinkOK bool
 	proptest.AssertZeroAllocs(t, "Get", func() { sink, sinkOK = m.Get(1024) })
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
-		k1, _ := m.First()
-		k2, _ := m.Last()
+		k1, _, _ := m.First()
+		k2, _, _ := m.Last()
 		sink = k1 + k2
 	})
 	*callsDef = 0
@@ -392,9 +380,9 @@ func TestTreeMap_EmpiricalComplexity(t *testing.T) {
 
 	var sink int
 	proptest.AssertBigO(t, "Get", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		m := NewOrdered[int, int]()
+		m := New[int, int]()
 		for i := range n {
-			m.Put(i*2, i)
+			m.Set(i*2, i)
 		}
 		return func(iters int) {
 			for i := range iters {
@@ -404,24 +392,24 @@ func TestTreeMap_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 
-	proptest.AssertBigO(t, "Put_Remove", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		m := NewOrdered[int, int]()
+	proptest.AssertBigO(t, "Set_Delete", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
+		m := New[int, int]()
 		for i := range n {
-			m.Put(i*2, i)
+			m.Set(i*2, i)
 		}
 		return func(iters int) {
 			for i := range iters {
 				k := (i%n)*2 + 1
-				m.Put(k, i)
-				m.Remove(k)
+				m.Set(k, i)
+				m.Delete(k)
 			}
 		}
 	})
 
 	proptest.AssertBigO(t, "Between_Window20", proptest.BigOLogN, proptest.StandardSizes, func(n int) func(int) {
-		m := NewOrdered[int, int]()
+		m := New[int, int]()
 		for i := range n {
-			m.Put(i, i)
+			m.Set(i, i)
 		}
 		mid := n / 2
 		return func(iters int) {
@@ -438,9 +426,9 @@ func TestTreeMap_EmpiricalComplexity(t *testing.T) {
 	proptest.AssertBigOBatch(t, "Clear", proptest.BigO1, proptest.GraphSizes, 16, func(n, batch int) func() {
 		maps := make([]*TreeMap[int, int], batch)
 		for b := range maps {
-			tm := NewOrdered[int, int]()
+			tm := New[int, int]()
 			for i := range n {
-				tm.Put(i, i)
+				tm.Set(i, i)
 			}
 			maps[b] = tm
 		}

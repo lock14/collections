@@ -1,32 +1,35 @@
-// Package treemap provides a sorted, navigable map backed by a B-tree.
+// Package treemap provides a sorted map backed by a B-tree.
 //
-// [TreeMap] implements [collections.MutableNavigableMap] and [fmt.Stringer].
-// Choose treemap when keys must stay sorted for half-open range scans
-// ([TreeMap.From], [TreeMap.To], [TreeMap.Between]) or proximity lookups
-// ([TreeMap.Lower], [TreeMap.Floor], [TreeMap.Ceiling], [TreeMap.Higher]). For
-// unordered O(1) lookups, use package hashmap; for insertion or LRU ordering,
-// use package linkedhashmap.
+// [TreeMap] implements [collections.SortedMap] and [fmt.Stringer]. Choose
+// treemap when keys must stay sorted for half-open range scans ([TreeMap.From],
+// [TreeMap.To], [TreeMap.Between]) or proximity lookups ([TreeMap.Lower],
+// [TreeMap.Floor], [TreeMap.Ceiling], [TreeMap.Higher]). For unordered O(1)
+// lookups, use package hashmap; for insertion or LRU ordering, use package
+// linkedhashmap.
 //
 // # Complexity
 //
-//   - Get, Put, Remove, ContainsKey: O(log n)
-//   - PutAll: O(k log(n + k)) for k input entries
-//   - First, Last, PollFirst, PollLast: O(log n)
+//   - Get, Set, Delete, Has: O(log n)
+//   - SetAll: O(k log(n + k)) for k input entries
+//   - First, Last, PopFirst, PopLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded entries
 //   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
-//   - Size, Empty, Clear: O(1)
+//   - Len, Clear: O(1)
 //
 // # Construction and behavior
 //
-// Construct a map with [NewOrdered] for [cmp.Ordered] keys, or with [New] and
-// [WithComparator] for custom key ordering. Tune B-tree branching with
+// Construct a map with [New] for [cmp.Ordered] keys, or with [NewFunc] for
+// custom key ordering. Both accept non-generic [Option] values such as
 // [WithDegree] (default [DefaultDegree]).
 //
-// [New] panics if degree is less than 2 or if no non-nil comparator is
-// configured. [TreeMap.First], [TreeMap.Last], [TreeMap.PollFirst], and
-// [TreeMap.PollLast] panic when the map is empty. Do not use a zero-value
-// [TreeMap] directly.
+// Zero-value reads (Len, Get, Has, First, Last, PopFirst, PopLast, Lower,
+// Floor, Ceiling, Higher, iterators, Delete, Clear, String) behave safely as
+// an empty map. Mutating a zero-value [TreeMap] via Set or non-empty SetAll
+// panics because no comparator is configured. [New] and [NewFunc] panic if
+// degree is less than 2, cmpFunc is nil, or an option is nil. [TreeMap.First],
+// [TreeMap.Last], [TreeMap.PopFirst], and [TreeMap.PopLast] return
+// (zero, zero, false) when empty.
 //
 // # Concurrency
 //
@@ -45,8 +48,8 @@ import (
 )
 
 var (
-	_ collections.MutableNavigableMap[int, int] = (*TreeMap[int, int])(nil)
-	_ fmt.Stringer                              = (*TreeMap[int, int])(nil)
+	_ collections.SortedMap[int, int] = (*TreeMap[int, int])(nil)
+	_ fmt.Stringer                    = (*TreeMap[int, int])(nil)
 )
 
 const (
@@ -54,34 +57,25 @@ const (
 	DefaultDegree = 32
 )
 
-// config holds the configuration values for constructing a TreeMap.
-type config[K any] struct {
-	degree     int
-	comparator comparator.Comparator[K]
+// config holds configuration values for constructing a TreeMap.
+type config struct {
+	degree int
 }
 
 // Option configures a TreeMap.
-type Option[K any] func(*config[K])
+type Option func(*config)
 
 // WithDegree configures the minimum degree (t) of the B-tree.
-// New panics if degree is less than 2.
-func WithDegree[K any](degree int) Option[K] {
-	return func(c *config[K]) {
+// Constructors panic if degree is less than 2.
+func WithDegree(degree int) Option {
+	return func(c *config) {
 		c.degree = degree
 	}
 }
 
-// WithComparator configures the key comparator used by the TreeMap.
-// New panics if cmpFunc is nil.
-func WithComparator[K any](cmpFunc comparator.Comparator[K]) Option[K] {
-	return func(c *config[K]) {
-		c.comparator = cmpFunc
-	}
-}
-
-// TreeMap is a B-tree backed map that implements
-// collections.MutableNavigableMap. Do not use a zero-value TreeMap directly;
-// construct one with New or NewOrdered.
+// TreeMap is a B-tree backed map implementing collections.SortedMap. Zero-value
+// reads behave safely as an empty map; construct with New or NewFunc before
+// inserting entries.
 type TreeMap[K any, V any] struct {
 	root       *node[K, V]
 	size       int
@@ -96,10 +90,19 @@ type kvPair[K, V any] struct {
 	val V
 }
 
-// New creates an empty TreeMap configured with the given options.
-// It panics if degree is less than 2 or if no non-nil comparator is provided.
-func New[K any, V any](opts ...Option[K]) *TreeMap[K, V] {
-	cfg := &config[K]{
+// New creates an empty TreeMap for cmp.Ordered keys using natural ascending
+// order. It panics if degree is less than 2 or an option is nil.
+func New[K cmp.Ordered, V any](opts ...Option) *TreeMap[K, V] {
+	return NewFunc[K, V](comparator.NaturalOrder[K](), opts...)
+}
+
+// NewFunc creates an empty TreeMap ordered by cmpFunc. It panics if cmpFunc
+// is nil, degree is less than 2, or an option is nil.
+func NewFunc[K any, V any](cmpFunc comparator.Comparator[K], opts ...Option) *TreeMap[K, V] {
+	if cmpFunc == nil {
+		panic("treemap: comparator cannot be nil")
+	}
+	cfg := &config{
 		degree: DefaultDegree,
 	}
 	for _, option := range opts {
@@ -111,35 +114,27 @@ func New[K any, V any](opts ...Option[K]) *TreeMap[K, V] {
 	if cfg.degree < 2 {
 		panic("treemap: degree must be at least 2")
 	}
-	if cfg.comparator == nil {
-		panic("treemap: comparator must be provided or use NewOrdered")
-	}
 	m := &TreeMap[K, V]{
 		degree:     cfg.degree,
-		comparator: cfg.comparator,
+		comparator: cmpFunc,
 	}
 	m.root = m.newNode(true)
 	return m
 }
 
-// NewOrdered creates an empty TreeMap for cmp.Ordered keys using natural
-// ascending order. Any options provided in opts are applied after the default
-// natural-order comparator.
-func NewOrdered[K cmp.Ordered, V any](opts ...Option[K]) *TreeMap[K, V] {
-	allOpts := make([]Option[K], 0, len(opts)+1)
-	allOpts = append(allOpts, WithComparator(comparator.NaturalOrder[K]()))
-	allOpts = append(allOpts, opts...)
-	return New[K, V](allOpts...)
-}
-
-// Put associates the specified value with the specified key in the map.
-func (m *TreeMap[K, V]) Put(key K, value V) {
+// Set associates value with key in the map. It panics if the map was not
+// initialized with a comparator.
+func (m *TreeMap[K, V]) Set(key K, value V) {
+	if m.comparator == nil {
+		panic("treemap: comparator is nil; construct with New or NewFunc")
+	}
 	m.put(key, value)
 }
 
-// PutAll copies all key-value pairs from seq into the map, overwriting values
-// for existing keys.
-func (m *TreeMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
+// SetAll copies all key-value pairs from seq into the map, overwriting values
+// for existing keys. It panics if the map has no comparator and seq is
+// non-empty.
+func (m *TreeMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
 	prevBulk, prevSelf := m.inBulk, m.selfIter
 	m.inBulk = true
 	m.selfIter = false
@@ -148,6 +143,9 @@ func (m *TreeMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
 	var buf []kvPair[K, V]
 	buffered := false
 	for k, v := range seq {
+		if m.comparator == nil {
+			panic("treemap: comparator is nil; construct with New or NewFunc")
+		}
 		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, kvPair[K, V]{key: k, val: v})
@@ -160,41 +158,44 @@ func (m *TreeMap[K, V]) PutAll(seq iter.Seq2[K, V]) {
 	}
 }
 
-// Remove removes the mapping for the specified key from the map if present.
-func (m *TreeMap[K, V]) Remove(key K) {
+// Delete removes the mapping for key if present.
+func (m *TreeMap[K, V]) Delete(key K) {
 	m.remove(key)
 }
 
-// PollFirst removes and returns the smallest key-value pair in the map.
-// It panics if the map is empty.
-func (m *TreeMap[K, V]) PollFirst() (K, V) {
-	if m.Empty() {
-		panic("treemap: PollFirst called on empty map")
+// PopFirst removes and returns the smallest key-value pair and reports whether
+// the map was non-empty.
+func (m *TreeMap[K, V]) PopFirst() (K, V, bool) {
+	k, v, ok := m.First()
+	if !ok {
+		return k, v, false
 	}
-	k, v := m.First()
-	m.Remove(k)
-	return k, v
+	m.Delete(k)
+	return k, v, true
 }
 
-// PollLast removes and returns the largest key-value pair in the map.
-// It panics if the map is empty.
-func (m *TreeMap[K, V]) PollLast() (K, V) {
-	if m.Empty() {
-		panic("treemap: PollLast called on empty map")
+// PopLast removes and returns the largest key-value pair and reports whether
+// the map was non-empty.
+func (m *TreeMap[K, V]) PopLast() (K, V, bool) {
+	k, v, ok := m.Last()
+	if !ok {
+		return k, v, false
 	}
-	k, v := m.Last()
-	m.Remove(k)
-	return k, v
+	m.Delete(k)
+	return k, v, true
 }
 
 // Clear removes all key-value pairs from the map.
 func (m *TreeMap[K, V]) Clear() {
-	m.root = m.newNode(true)
+	if m.degree >= 2 {
+		m.root = m.newNode(true)
+	} else {
+		m.root = nil
+	}
 	m.size = 0
 }
 
-// Get returns the value associated with the specified key, and a boolean
-// indicating whether it was found.
+// Get returns the value associated with key and reports whether it was found.
 func (m *TreeMap[K, V]) Get(key K) (V, bool) {
 	if m.root == nil {
 		var zero V
@@ -203,50 +204,49 @@ func (m *TreeMap[K, V]) Get(key K) (V, bool) {
 	return m.get(m.root, key)
 }
 
-// ContainsKey returns true if the map contains a mapping for the specified key.
-func (m *TreeMap[K, V]) ContainsKey(key K) bool {
+// Has reports whether the map contains key.
+func (m *TreeMap[K, V]) Has(key K) bool {
 	_, ok := m.Get(key)
 	return ok
 }
 
-// Size returns the number of key-value pairs in the map.
-func (m *TreeMap[K, V]) Size() int {
+// Len returns the number of key-value pairs in the map.
+func (m *TreeMap[K, V]) Len() int {
 	return m.size
 }
 
-// Empty returns true if the map contains no key-value pairs.
-func (m *TreeMap[K, V]) Empty() bool {
-	return m.size == 0
-}
-
-// First returns the smallest key-value pair in the map without removing it.
-// It panics if the map is empty.
-func (m *TreeMap[K, V]) First() (K, V) {
-	if m.Empty() {
-		panic("treemap: First called on empty map")
+// First returns the smallest key-value pair without removing it and reports
+// whether the map is non-empty.
+func (m *TreeMap[K, V]) First() (K, V, bool) {
+	if m.size == 0 {
+		var zeroK K
+		var zeroV V
+		return zeroK, zeroV, false
 	}
 	n := m.root
 	for !n.leaf {
 		n = n.children[0]
 	}
-	return n.keys[0], n.values[0]
+	return n.keys[0], n.values[0], true
 }
 
-// Last returns the largest key-value pair in the map without removing it.
-// It panics if the map is empty.
-func (m *TreeMap[K, V]) Last() (K, V) {
-	if m.Empty() {
-		panic("treemap: Last called on empty map")
+// Last returns the largest key-value pair without removing it and reports
+// whether the map is non-empty.
+func (m *TreeMap[K, V]) Last() (K, V, bool) {
+	if m.size == 0 {
+		var zeroK K
+		var zeroV V
+		return zeroK, zeroV, false
 	}
 	n := m.root
 	for !n.leaf {
 		n = n.children[len(n.children)-1]
 	}
-	return n.keys[len(n.keys)-1], n.values[len(n.values)-1]
+	return n.keys[len(n.keys)-1], n.values[len(n.values)-1], true
 }
 
-// Lower returns the key-value pair for the greatest key strictly less than
-// key, or false if not found.
+// Lower returns the entry for the greatest key strictly less than key, or
+// (zero, zero, false) if not found.
 func (m *TreeMap[K, V]) Lower(key K) (K, V, bool) {
 	var bestK K
 	var bestV V
@@ -268,8 +268,8 @@ func (m *TreeMap[K, V]) Lower(key K) (K, V, bool) {
 	return bestK, bestV, found
 }
 
-// Floor returns the key-value pair for the greatest key less than or equal to
-// key, or false if not found.
+// Floor returns the entry for the greatest key less than or equal to key, or
+// (zero, zero, false) if not found.
 func (m *TreeMap[K, V]) Floor(key K) (K, V, bool) {
 	var bestK K
 	var bestV V
@@ -294,8 +294,8 @@ func (m *TreeMap[K, V]) Floor(key K) (K, V, bool) {
 	return bestK, bestV, found
 }
 
-// Ceiling returns the key-value pair for the least key greater than or equal
-// to key, or false if not found.
+// Ceiling returns the entry for the least key greater than or equal to key, or
+// (zero, zero, false) if not found.
 func (m *TreeMap[K, V]) Ceiling(key K) (K, V, bool) {
 	var bestK K
 	var bestV V
@@ -320,8 +320,8 @@ func (m *TreeMap[K, V]) Ceiling(key K) (K, V, bool) {
 	return bestK, bestV, found
 }
 
-// Higher returns the key-value pair for the least key strictly greater than
-// key, or false if not found.
+// Higher returns the entry for the least key strictly greater than key, or
+// (zero, zero, false) if not found.
 func (m *TreeMap[K, V]) Higher(key K) (K, V, bool) {
 	var bestK K
 	var bestV V
@@ -378,8 +378,7 @@ func (m *TreeMap[K, V]) Values() iter.Seq[V] {
 	}
 }
 
-// Backward returns an iterator over the key-value pairs in descending key
-// order.
+// Backward returns an iterator over key-value pairs in descending key order.
 func (m *TreeMap[K, V]) Backward() iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		if m.inBulk {
@@ -389,7 +388,7 @@ func (m *TreeMap[K, V]) Backward() iter.Seq2[K, V] {
 	}
 }
 
-// BackwardKeys returns an iterator over the keys in descending order.
+// BackwardKeys returns an iterator over keys in descending order.
 func (m *TreeMap[K, V]) BackwardKeys() iter.Seq[K] {
 	return func(yield func(K) bool) {
 		for k := range m.Backward() {
@@ -400,7 +399,7 @@ func (m *TreeMap[K, V]) BackwardKeys() iter.Seq[K] {
 	}
 }
 
-// BackwardValues returns an iterator over the values in descending key order.
+// BackwardValues returns an iterator over values in descending key order.
 func (m *TreeMap[K, V]) BackwardValues() iter.Seq[V] {
 	return func(yield func(V) bool) {
 		for _, v := range m.Backward() {
@@ -411,8 +410,8 @@ func (m *TreeMap[K, V]) BackwardValues() iter.Seq[V] {
 	}
 }
 
-// From returns an iterator over the key-value pairs whose keys are greater
-// than or equal to from.
+// From returns an iterator over entries with keys greater than or equal to
+// from.
 func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
@@ -423,8 +422,7 @@ func (m *TreeMap[K, V]) From(from K) iter.Seq2[K, V] {
 	}
 }
 
-// To returns an iterator over the key-value pairs whose keys are strictly less
-// than to.
+// To returns an iterator over entries with keys strictly less than to.
 func (m *TreeMap[K, V]) To(to K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		var zero K
@@ -435,8 +433,8 @@ func (m *TreeMap[K, V]) To(to K) iter.Seq2[K, V] {
 	}
 }
 
-// Between returns an iterator over the key-value pairs in the half-open
-// interval [from, to).
+// Between returns an iterator over entries in the half-open interval
+// [from, to).
 func (m *TreeMap[K, V]) Between(from, to K) iter.Seq2[K, V] {
 	return func(yield func(K, V) bool) {
 		if m.root == nil || m.comparator(from, to) >= 0 {
@@ -452,7 +450,7 @@ func (m *TreeMap[K, V]) Between(from, to K) iter.Seq2[K, V] {
 // String returns a string representation of the map matching Go built-in map
 // formatting.
 func (m *TreeMap[K, V]) String() string {
-	if m.Empty() {
+	if m.size == 0 {
 		return "map[]"
 	}
 	var sb strings.Builder

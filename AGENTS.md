@@ -6,20 +6,20 @@ This file defines architecture invariants, package layout, coding standards, and
 ## Repository design principles
 
 - **Generics and type safety**: Use Go 1.23+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
-  Avoid `interface{}` or `any` boxing and runtime type assertions where type parameters apply. Sorted collections
-  provide `New` with `WithComparator` for custom ordering and `NewOrdered` for `cmp.Ordered` types.
-- **Interface compliance**: Implement the generic collection interfaces in `collections.go` and `fmt.Stringer` where
-  applicable. Declare compile-time assertions on every struct (`var _ Interface = (*Type)(nil)`, or value form for value
-  receivers).
+  Avoid `interface{}` or `any` boxing and runtime type assertions where type parameters apply. Sorted collections and
+  heaps provide `New` for `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
+- **Interface compliance**: Implement the nine flat interfaces in `collections.go` (`Set`, `SequencedSet`, `SortedSet`,
+  `Map`, `SequencedMap`, `SortedMap`, `List`, `Deque`, `Queue`) and `fmt.Stringer` where applicable. Declare
+  compile-time assertions on every struct (`var _ Interface = (*Type)(nil)`).
 - **Standard iteration**: Expose Go 1.23+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
   `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and support safe `AddAll` and `PutAll` self-iteration (`c.AddAll(c.All())`, `m.PutAll(m.All())`,
-  and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`PutAll`, never inside `iter`
+  leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
+  and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`SetAll`, never inside `iter`
   closures) or bounds snapshots so loops retain `0 allocs/op`.
 - **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
   Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization.
-- **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` must avoid heap
-  allocations (`0 B/op` and `0 allocs/op` in benchmarks).
+- **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
+  (`0 B/op` and `0 allocs/op` in benchmarks).
 - **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
   explicit capacity configuration (`Option` and `WithCapacity`). Scope `Clear` and bulk or word scans to active elements
   (`size` or `maxWordInUse`) rather than unused capacity, and keep `# Complexity` doc bounds synchronized with code.
@@ -27,21 +27,22 @@ This file defines architecture invariants, package layout, coding standards, and
   microbenchmarks. Reject added complexity, default-only fast paths, or unbounded peak-memory retention unless
   `internal/workload` shows clear throughput, memory, or GC gains without regressing spiky or small-instance workloads.
 - **No unsupported operation panics**: Follow the Interface Segregation Principle. Never declare or embed methods that
-  compile but panic at runtime because a type doesn't support them (such as `AddFirst` or `PutFirst` on sorted
+  compile but panic at runtime because a type doesn't support them (such as `AddFirst` or `SetFirst` on sorted
   collections).
 
-String formatting (`fmt.Stringer`) and panic contracts must match built-in Go types:
+String formatting (`fmt.Stringer`), zero-value, and panic contracts must match idiomatic Go:
 
 | Contract area | Types or operations | Required behavior |
 | :--- | :--- | :--- |
-| Stringer for collections | `Collection[T]` implementations | Space-separated slice format `[e1 e2 e3]`, or `[]` when empty |
-| Stringer for maps | `Map[K, V]` implementations | Space-separated map format `map[k1:v1 k2:v2]`, or `map[]` when empty |
-| Stringer for graphs | `Graph[V]` and `LabeledGraph[V, L]` | `graph[...]` or `digraph[...]` with comma-separated edges (`u - v` or `u -> v: label`) and isolated vertices |
+| Stringer for collections | `Set`, `List`, `Deque`, `Queue` implementations | Space-separated slice format `[e1 e2 e3]`, or `[]` when empty |
+| Stringer for maps | `Map` implementations | Space-separated map format `map[k1:v1 k2:v2]`, or `map[]` when empty |
+| Stringer for graphs | `Graph[V]` and `LabeledGraph[V, L]` | `graph[...]` or `digraph[...]` with comma-separated edges and isolated vertices |
 | Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error when out of bounds (`0..size` for `Insert`, `0..size-1` otherwise) |
-| Positional extraction | `Remove`, `Pop`, `Peek`, `First`, `Last`, `PollFirst` | Panic with a clear error when empty. Every `MutableCollection[T]` supports `Remove() T` for draining until `Empty()` |
-| Invalid options | `New` with `WithCapacity`, `WithMaxElements`, `WithDegree` | Panic on negative capacity, non-positive `maxElements`, or degree less than 2 |
-| Targeted deletion | `RemoveElement(T)` and `Map.Remove(K)` | Act as a silent no-op when the element or key is absent, matching `delete(m, k)` |
-| Map key lookup | `Map.Get(K)` | Return `(V, bool)` using the comma-OK idiom. Never panic for missing keys or empty maps |
+| Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
+| Zero-value safety | All concrete structs | Non-comparator types usable at zero value; comparator-backed types safe to read and panic clearly on mutation |
+| Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
+| Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
+| Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
 
 ## Package structure and layout
 
@@ -61,7 +62,7 @@ String formatting (`fmt.Stringer`) and panic contracts must match built-in Go ty
 - **Internal section order** (`<pkg>.go`): Follow a fixed top-to-bottom layout inside each primary package file:
   1. Package doc comment, `package` declaration, and sorted `import` block.
   2. Compile-time assertions, constants, config types, and functional options (`Option`, `With...`).
-  3. Struct definitions and constructors (`New`, `NewOrdered`, `Wrap`).
+  3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewDirected`, `Wrap`).
   4. Exported methods (mutators, accessors, iterators, and stringer) followed by private helpers.
 
 ## Naming and code style

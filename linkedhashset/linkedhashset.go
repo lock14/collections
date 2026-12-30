@@ -1,32 +1,30 @@
 // Package linkedhashset provides a generic hash-backed set preserving insertion
 // or access order.
 //
-// [LinkedHashSet] implements [collections.MutableSequencedSet] and
-// [fmt.Stringer] on top of [linkedhashmap.LinkedHashMap]. Choose linkedhashset
-// for deterministic encounter-order iteration, explicit front and back
-// placement, or bounded least recently used eviction. For unordered sets with
-// lower overhead, use package hashset; for sorted order, use package treeset.
+// [LinkedHashSet] implements [collections.SequencedSet] and [fmt.Stringer] on
+// top of [linkedhashmap.LinkedHashMap]. Choose linkedhashset for deterministic
+// encounter-order iteration, explicit front and back placement, or bounded
+// least recently used eviction. For unordered sets with lower overhead, use
+// package hashset; for sorted order, use package treeset.
 //
 // # Complexity
 //
-//   - Add, AddFirst, AddLast, Remove, RemoveElement, Contains, PollFirst,
-//     PollLast: average O(1)
-//   - First, Last, Size, Empty, Clear: O(1)
+//   - Add, AddFirst, AddLast, Delete, Has, PopFirst, PopLast: average O(1)
+//   - First, Last, Len, Clear: O(1)
 //   - All, Backward: O(n)
-//   - AddAll, ContainsAll, RemoveAll: average O(m) for input size m
-//   - RetainAll: O(n) for hash-backed Set arguments, or O(n + m) for general
-//     collections
+//   - AddAll, HasAll, DeleteAll: average O(m) for input size m
+//   - RetainAll: O(n) for Set arguments
 //
 // # Construction and behavior
 //
-// Construct a set with [New] and optional [WithInsertionOrder] (default),
-// [WithAccessOrder], [WithCapacity], and [WithMaxElements].
-// [LinkedHashSet.RemoveElement] acts as a silent no-op when absent.
+// Construct a set with [New] or an access-ordered bounded set with [NewLRU].
+// The zero value of [LinkedHashSet] is an empty insertion-order set ready to
+// use. [LinkedHashSet.Delete] acts as a silent no-op when absent.
 //
-// [New] panics if capacity is negative or maxElements is less than 1.
-// [LinkedHashSet.Remove], [LinkedHashSet.First], [LinkedHashSet.Last],
-// [LinkedHashSet.PollFirst], and [LinkedHashSet.PollLast] panic when the set is
-// empty. Do not use a zero-value [LinkedHashSet] directly.
+// [New] and [NewLRU] panic if capacity is negative, maxElements is less than
+// 1, or an option is nil. [LinkedHashSet.First], [LinkedHashSet.Last],
+// [LinkedHashSet.PopFirst], and [LinkedHashSet.PopLast] return (zero, false)
+// when empty.
 //
 // # Concurrency
 //
@@ -45,8 +43,8 @@ import (
 )
 
 var (
-	_ collections.MutableSequencedSet[int] = (*LinkedHashSet[int])(nil)
-	_ fmt.Stringer                         = (*LinkedHashSet[int])(nil)
+	_ collections.SequencedSet[int] = (*LinkedHashSet[int])(nil)
+	_ fmt.Stringer                  = (*LinkedHashSet[int])(nil)
 )
 
 type config struct {
@@ -92,17 +90,17 @@ func WithCapacity(capacity int) Option {
 }
 
 // LinkedHashSet represents a set of unique elements that preserves insertion
-// or access order. Do not use a zero-value LinkedHashSet directly; construct
-// one with New.
+// or access order. The zero value of LinkedHashSet is an empty insertion-order
+// set ready to use.
 type LinkedHashSet[T comparable] struct {
-	m        *linkedhashmap.LinkedHashMap[T, struct{}]
+	m        linkedhashmap.LinkedHashMap[T, struct{}]
 	inBulk   bool
 	selfIter bool
 }
 
-// New creates an empty LinkedHashSet configured with the given options.
-// By default, it maintains insertion order and has unbounded size. It panics
-// if configured with a negative capacity or maxElements less than 1.
+// New creates an empty LinkedHashSet configured with opts. By default, it
+// maintains insertion order and has unbounded size. It panics if capacity is
+// negative, maxElements is less than 1, or an option is nil.
 func New[T comparable](opts ...Option) *LinkedHashSet[T] {
 	cfg := &config{
 		maxElements: math.MaxInt,
@@ -129,32 +127,42 @@ func New[T comparable](opts ...Option) *LinkedHashSet[T] {
 		mapOpts = append(mapOpts, linkedhashmap.WithInsertionOrder())
 	}
 	return &LinkedHashSet[T]{
-		m: linkedhashmap.New[T, struct{}](mapOpts...),
+		m: *linkedhashmap.New[T, struct{}](mapOpts...),
 	}
 }
 
-// Add inserts the specified item into the set. If the item already exists and
-// access order is enabled, it is moved to the back. If the item is new and
-// exceeds maxElements, the front element is evicted.
+// NewLRU creates a bounded, access-ordered LinkedHashSet holding at most
+// maxElements entries. It panics if maxElements is less than 1, capacity is
+// negative, or an option is nil.
+func NewLRU[T comparable](maxElements int, opts ...Option) *LinkedHashSet[T] {
+	allOpts := make([]Option, 0, len(opts)+2)
+	allOpts = append(allOpts, WithAccessOrder(), WithMaxElements(maxElements))
+	allOpts = append(allOpts, opts...)
+	return New[T](allOpts...)
+}
+
+// Add inserts item into the set. If item already exists and access order is
+// enabled, it moves to the back. If item is new and exceeds maxElements, the
+// front element is evicted.
 func (s *LinkedHashSet[T]) Add(item T) {
-	s.m.Put(item, struct{}{})
+	s.m.Set(item, struct{}{})
 }
 
-// AddFirst inserts the specified item at the front of the set.
-// If the item already exists, it is moved to the front.
-// If the item is new and exceeds maxElements, the back element is evicted.
+// AddFirst inserts item at the front of the set. If item already exists, it
+// moves to the front. If item is new and exceeds maxElements, the back element
+// is evicted.
 func (s *LinkedHashSet[T]) AddFirst(item T) {
-	s.m.PutFirst(item, struct{}{})
+	s.m.SetFirst(item, struct{}{})
 }
 
-// AddLast inserts the specified item at the end of the set.
-// If the item already exists, it is moved to the back.
-// If the item is new and exceeds maxElements, the front element is evicted.
+// AddLast inserts item at the end of the set. If item already exists, it moves
+// to the back. If item is new and exceeds maxElements, the front element is
+// evicted.
 func (s *LinkedHashSet[T]) AddLast(item T) {
-	s.m.PutLast(item, struct{}{})
+	s.m.SetLast(item, struct{}{})
 }
 
-// AddAll inserts all elements from the given sequence into the set.
+// AddAll inserts all elements from sequence into the set.
 func (s *LinkedHashSet[T]) AddAll(sequence iter.Seq[T]) {
 	prevBulk, prevSelf := s.inBulk, s.selfIter
 	s.inBulk = true
@@ -176,34 +184,28 @@ func (s *LinkedHashSet[T]) AddAll(sequence iter.Seq[T]) {
 	}
 }
 
-// Remove removes and returns the first element from the set.
-// It panics if the set is empty.
-func (s *LinkedHashSet[T]) Remove() T {
-	return s.PollFirst()
+// PopFirst removes and returns the first element and reports whether the set
+// was non-empty.
+func (s *LinkedHashSet[T]) PopFirst() (T, bool) {
+	k, _, ok := s.m.PopFirst()
+	return k, ok
 }
 
-// PollFirst removes and returns the first element in the set.
-// It panics if the set is empty.
-func (s *LinkedHashSet[T]) PollFirst() T {
-	k, _ := s.m.PollFirst()
-	return k
+// PopLast removes and returns the last element and reports whether the set was
+// non-empty.
+func (s *LinkedHashSet[T]) PopLast() (T, bool) {
+	k, _, ok := s.m.PopLast()
+	return k, ok
 }
 
-// PollLast removes and returns the last element in the set.
-// It panics if the set is empty.
-func (s *LinkedHashSet[T]) PollLast() T {
-	k, _ := s.m.PollLast()
-	return k
+// Delete removes item from the set if present.
+func (s *LinkedHashSet[T]) Delete(item T) {
+	s.m.Delete(item)
 }
 
-// RemoveElement removes the specified item from the set if present.
-func (s *LinkedHashSet[T]) RemoveElement(item T) {
-	s.m.Remove(item)
-}
-
-// RemoveAll removes all elements of the specified collection from this set.
-func (s *LinkedHashSet[T]) RemoveAll(other collections.Collection[T]) {
-	if s.Empty() {
+// DeleteAll removes every element of other from this set.
+func (s *LinkedHashSet[T]) DeleteAll(other collections.Set[T]) {
+	if s.Len() == 0 {
 		return
 	}
 	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
@@ -211,36 +213,21 @@ func (s *LinkedHashSet[T]) RemoveAll(other collections.Collection[T]) {
 		return
 	}
 	for t := range other.All() {
-		s.RemoveElement(t)
+		s.Delete(t)
 	}
 }
 
-// RetainAll retains only the elements in this set that are contained in the
-// specified collection.
-func (s *LinkedHashSet[T]) RetainAll(other collections.Collection[T]) {
-	if s.Empty() {
+// RetainAll retains only elements in this set that are also in other.
+func (s *LinkedHashSet[T]) RetainAll(other collections.Set[T]) {
+	if s.Len() == 0 {
 		return
 	}
 	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
 		return
 	}
-	if set, ok := other.(collections.Set[T]); ok {
-		for k := range s.m.Keys() {
-			if !set.Contains(k) {
-				s.RemoveElement(k)
-			}
-		}
-		return
-	}
-	keep := make(map[T]struct{})
-	for t := range other.All() {
-		if s.Contains(t) {
-			keep[t] = struct{}{}
-		}
-	}
 	for k := range s.m.Keys() {
-		if _, ok := keep[k]; !ok {
-			s.RemoveElement(k)
+		if !other.Has(k) {
+			s.Delete(k)
 		}
 	}
 }
@@ -250,50 +237,44 @@ func (s *LinkedHashSet[T]) Clear() {
 	s.m.Clear()
 }
 
-// First returns the first element in the set without removing it.
-// It panics if the set is empty.
-func (s *LinkedHashSet[T]) First() T {
-	k, _ := s.m.First()
-	return k
+// First returns the first element without removing it and reports whether the
+// set is non-empty.
+func (s *LinkedHashSet[T]) First() (T, bool) {
+	k, _, ok := s.m.First()
+	return k, ok
 }
 
-// Last returns the last element in the set without removing it.
-// It panics if the set is empty.
-func (s *LinkedHashSet[T]) Last() T {
-	k, _ := s.m.Last()
-	return k
+// Last returns the last element without removing it and reports whether the
+// set is non-empty.
+func (s *LinkedHashSet[T]) Last() (T, bool) {
+	k, _, ok := s.m.Last()
+	return k, ok
 }
 
-// Contains returns true if the specified item is in the set.
-func (s *LinkedHashSet[T]) Contains(item T) bool {
-	return s.m.ContainsKey(item)
+// Has reports whether item is in the set.
+func (s *LinkedHashSet[T]) Has(item T) bool {
+	return s.m.Has(item)
 }
 
-// ContainsAll returns true if all elements in the given collection are in the
-// set.
-func (s *LinkedHashSet[T]) ContainsAll(other collections.Collection[T]) bool {
+// HasAll reports whether all elements in other are in the set.
+func (s *LinkedHashSet[T]) HasAll(other collections.Set[T]) bool {
 	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
 		return true
 	}
 	for item := range other.All() {
-		if !s.Contains(item) {
+		if !s.Has(item) {
 			return false
 		}
 	}
 	return true
 }
 
-// Size returns the number of elements in the set.
-func (s *LinkedHashSet[T]) Size() int {
-	return s.m.Size()
+// Len returns the number of elements in the set.
+func (s *LinkedHashSet[T]) Len() int {
+	return s.m.Len()
 }
 
-// Empty returns true if the set contains no elements.
-func (s *LinkedHashSet[T]) Empty() bool {
-	return s.m.Empty()
-}
-
-// All returns an iterator over the elements in the set in encounter order.
+// All returns an iterator over the elements in encounter order.
 func (s *LinkedHashSet[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
 		if s.inBulk {
@@ -324,7 +305,7 @@ func (s *LinkedHashSet[T]) Backward() iter.Seq[T] {
 // String returns a string representation of the set in encounter order,
 // matching Go's built-in slice format.
 func (s *LinkedHashSet[T]) String() string {
-	if s.Empty() {
+	if s.Len() == 0 {
 		return "[]"
 	}
 	var sb strings.Builder
