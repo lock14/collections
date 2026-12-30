@@ -3,6 +3,31 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.2] - 2026-12-29
+
+### Added
+
+- **Per-symbol runnable examples and algorithm showcases**:
+  - Restored full per-exported-symbol `Example*` coverage across all 11 shrunken PR #113 and PR #114 packages and
+    completed per-symbol examples across all seven `v0.2.x` packages.
+  - Restored original `a88cfc9` scenario examples including the Sieve of Eratosthenes (`bitset`), Dijkstra's shortest
+    path using `prioritymap`, Prim's Minimum Spanning Tree (`labeledgraph`), priority queue (`heap`), and LRU caches
+    (`linkedhashmap` and `linkedhashset`).
+  - Added algorithm and application showcase examples across every remaining package including Kruskal's MST
+    (`disjointset`), Kahn's topological sort and BFS (`graph`), K-way merge (`heap`), monotonic deque (`arraydeque`),
+    time-series queries (`treemap`), leaderboard queries (`treeset`), HTTP router (`trie`), and multi-key sorting
+    (`comparator`).
+- **Restored benchmark suites**:
+  - Restored comprehensive Go 1.24 `b.Loop()` benchmarks with package-level sinks across all nine PR #113 packages.
+  - Restored specialized benchmarks including `SetBits_Sparse`, `Higher`, `Between`, `PrimesLessThan`, `SetAll`,
+    `First`, `RetainAll`, `PushFront`, `PeekBack`, `InsertRemoveMiddle`, `AddVertex_Preallocated`, `Vertices`, and
+    `Predecessors`.
+
+### Changed
+
+- **Example documentation standard**: Codified the per-exported-symbol `Example*` requirement in `CONTRIBUTING.md` so
+  future refactors preserve complete `pkg.go.dev` coverage.
+
 ## [0.2.1] - 2026-12-29
 
 ### Fixed
@@ -81,6 +106,7 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.2.2]: https://github.com/lock14/collections/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/lock14/collections/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/lock14/collections/compare/v0.1.0...v0.2.0
 [0.1.0]: https://github.com/lock14/collections/releases/tag/v0.1.0
