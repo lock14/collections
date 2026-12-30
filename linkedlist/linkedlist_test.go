@@ -31,7 +31,7 @@ func TestLinkedList_Operations(t *testing.T) {
 					t.Fatal("expected PopBack false")
 				}
 				l.noCopy.Lock()
-				l.noCopy.Unlock()
+				defer l.noCopy.Unlock()
 				l.PushFront(1)
 				l.PushBack(2)
 				if got := l.String(); got != "[1 2]" {

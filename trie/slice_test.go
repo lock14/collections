@@ -15,7 +15,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		{
 			name: "empty_state_and_missing_lookups",
 			check: func(t *testing.T, m Map[[]byte, int]) {
-				if m.Len() != 0 || m.Len() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Len())
 				}
 				if v, ok := m.Get([]byte("a")); ok || v != 0 {
@@ -40,7 +40,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 				m.Set([]byte("abc"), 3)
 				m.Set([]byte("ab"), 20)
 
-				if m.Len() != 4 || m.Len() == 0 {
+				if m.Len() != 4 {
 					t.Fatalf("expected size 4, got %d", m.Len())
 				}
 				if v, ok := m.Get(nil); !ok || v != 99 {
@@ -73,7 +73,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 				}
 
 				m.Clear()
-				if m.Len() != 0 || m.Len() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty after Clear")
 				}
 			},

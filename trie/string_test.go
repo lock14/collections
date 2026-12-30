@@ -19,7 +19,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		{
 			name: "empty_state_and_missing_lookups",
 			check: func(t *testing.T, m Map[string, int]) {
-				if m.Len() != 0 || m.Len() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Len())
 				}
 				if v, ok := m.Get("a"); ok || v != 0 {
@@ -46,7 +46,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 				m.Set("abc", 3)
 				m.Set("ab", 20) // Overwrite existing key.
 
-				if m.Len() != 4 || m.Len() == 0 {
+				if m.Len() != 4 {
 					t.Fatalf("expected size 4, got %d", m.Len())
 				}
 				if v, ok := m.Get(""); !ok || v != 99 {
@@ -85,7 +85,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 				}
 
 				m.Clear()
-				if m.Len() != 0 || m.Len() != 0 {
+				if m.Len() != 0 {
 					t.Errorf("expected empty after Clear")
 				}
 			},
