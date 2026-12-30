@@ -36,6 +36,30 @@ func ExampleNewWithParams() {
 	// bloom[bits=256 hashes=4] true
 }
 
+func ExampleFilter_Add() {
+	f := bloom.New[string](100, 0.01)
+	f.Add("alpha")
+	fmt.Println(f.Has("alpha"))
+	// Output:
+	// true
+}
+
+func ExampleFilter_AddAll() {
+	f := bloom.New[string](100, 0.01)
+	f.AddAll(slices.Values([]string{"a", "b"}))
+	fmt.Println(f.Has("a"), f.Has("b"))
+	// Output:
+	// true true
+}
+
+func ExampleFilter_Has() {
+	f := bloom.New[string](100, 0.01)
+	f.Add("present")
+	fmt.Println(f.Has("present"), f.Has("absent"))
+	// Output:
+	// true false
+}
+
 func ExampleFilter_Clone() {
 	a := bloom.New[string](100, 0.01)
 	a.Add("shared")
@@ -45,6 +69,15 @@ func ExampleFilter_Clone() {
 	fmt.Println(a.Compatible(b), b.Has("shared"))
 	// Output:
 	// true true
+}
+
+func ExampleFilter_Compatible() {
+	a := bloom.New[string](100, 0.01)
+	b := a.Clone()
+	c := bloom.New[string](100, 0.01)
+	fmt.Println(a.Compatible(b), a.Compatible(c))
+	// Output:
+	// true false
 }
 
 func ExampleFilter_Union() {
@@ -60,6 +93,30 @@ func ExampleFilter_Union() {
 	// true true
 }
 
+func ExampleFilter_BitLen() {
+	f := bloom.NewWithParams[int](128, 3)
+	fmt.Println(f.BitLen())
+	// Output:
+	// 128
+}
+
+func ExampleFilter_HashCount() {
+	f := bloom.NewWithParams[int](128, 3)
+	fmt.Println(f.HashCount())
+	// Output:
+	// 3
+}
+
+func ExampleFilter_SetBits() {
+	f := bloom.NewWithParams[int](128, 3)
+	fmt.Println(f.SetBits())
+	f.Add(42)
+	fmt.Println(f.SetBits() > 0)
+	// Output:
+	// 0
+	// true
+}
+
 func ExampleFilter_EstimatedCount() {
 	f := bloom.New[int](1000, 0.01)
 	for i := range 100 {
@@ -70,6 +127,16 @@ func ExampleFilter_EstimatedCount() {
 	// true
 }
 
+func ExampleFilter_EstimatedFalsePositiveRate() {
+	f := bloom.New[int](1000, 0.01)
+	fmt.Println(f.EstimatedFalsePositiveRate() == 0)
+	f.Add(1)
+	fmt.Println(f.EstimatedFalsePositiveRate() > 0)
+	// Output:
+	// true
+	// true
+}
+
 func ExampleFilter_Clear() {
 	f := bloom.New[string](100, 0.01)
 	f.Add("alpha")
@@ -77,4 +144,11 @@ func ExampleFilter_Clear() {
 	fmt.Println(f.SetBits(), f.Has("alpha"))
 	// Output:
 	// 0 false
+}
+
+func ExampleFilter_String() {
+	f := bloom.NewWithParams[int](64, 3)
+	fmt.Println(f.String())
+	// Output:
+	// bloom[bits=64 hashes=3]
 }

@@ -6,17 +6,269 @@ import (
 	"github.com/lock14/collections/linkedhashmap"
 )
 
-func ExampleNewLRU() {
+func ExampleLinkedHashMap_lruCache() {
 	cache := linkedhashmap.NewLRU[string, int](2)
 	cache.Set("a", 1)
 	cache.Set("b", 2)
-	_, _ = cache.Get("a")
-	cache.Set("c", 3)
+	_, _ = cache.Get("a") // promotes "a" as most recently used
+	cache.Set("c", 3)     // evicts "b"
+	fmt.Println(cache)
+	// Output:
+	// map[a:1 c:3]
+}
 
-	for k, v := range cache.All() {
+func ExampleNew() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("first", 1)
+	m.Set("second", 2)
+	fmt.Println(m)
+	// Output:
+	// map[first:1 second:2]
+}
+
+func ExampleNewLRU() {
+	m := linkedhashmap.NewLRU[string, int](2)
+	m.Set("a", 1)
+	m.Set("b", 2)
+	m.Set("c", 3)
+	fmt.Println(m)
+	// Output:
+	// map[b:2 c:3]
+}
+
+func ExampleWithCapacity() {
+	m := linkedhashmap.New[string, int](linkedhashmap.WithCapacity(16))
+	m.Set("k", 1)
+	fmt.Println(m)
+	// Output:
+	// map[k:1]
+}
+
+func ExampleWithInsertionOrder() {
+	m := linkedhashmap.New[string, int](linkedhashmap.WithInsertionOrder())
+	m.Set("a", 1)
+	m.Set("b", 2)
+	_, _ = m.Get("a")
+	fmt.Println(m)
+	// Output:
+	// map[a:1 b:2]
+}
+
+func ExampleWithAccessOrder() {
+	m := linkedhashmap.New[string, int](linkedhashmap.WithAccessOrder())
+	m.Set("a", 1)
+	m.Set("b", 2)
+	_, _ = m.Get("a")
+	fmt.Println(m)
+	// Output:
+	// map[b:2 a:1]
+}
+
+func ExampleWithMaxElements() {
+	m := linkedhashmap.New[string, int](linkedhashmap.WithMaxElements(2))
+	m.Set("a", 1)
+	m.Set("b", 2)
+	m.Set("c", 3)
+	fmt.Println(m)
+	// Output:
+	// map[b:2 c:3]
+}
+
+func ExampleLinkedHashMap_Set() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	fmt.Println(m)
+	// Output:
+	// map[a:1 b:2]
+}
+
+func ExampleLinkedHashMap_SetAll() {
+	src := linkedhashmap.New[string, int]()
+	src.Set("a", 1)
+	src.Set("b", 2)
+	dst := linkedhashmap.New[string, int]()
+	dst.SetAll(src.All())
+	fmt.Println(dst)
+	// Output:
+	// map[a:1 b:2]
+}
+
+func ExampleLinkedHashMap_SetFirst() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("b", 2)
+	m.SetFirst("a", 1)
+	fmt.Println(m)
+	// Output:
+	// map[a:1 b:2]
+}
+
+func ExampleLinkedHashMap_SetLast() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.SetLast("b", 2)
+	fmt.Println(m)
+	// Output:
+	// map[a:1 b:2]
+}
+
+func ExampleLinkedHashMap_Get() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	fmt.Println(m.Get("a"))
+	// Output:
+	// 1 true
+}
+
+func ExampleLinkedHashMap_Has() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	fmt.Println(m.Has("a"), m.Has("b"))
+	// Output:
+	// true false
+}
+
+func ExampleLinkedHashMap_Delete() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	m.Delete("a")
+	fmt.Println(m)
+	// Output:
+	// map[b:2]
+}
+
+func ExampleLinkedHashMap_First() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	fmt.Println(m.First())
+	// Output:
+	// a 1 true
+}
+
+func ExampleLinkedHashMap_Last() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	fmt.Println(m.Last())
+	// Output:
+	// b 2 true
+}
+
+func ExampleLinkedHashMap_PopFirst() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	k, v, ok := m.PopFirst()
+	fmt.Println(k, v, ok, m)
+	// Output:
+	// a 1 true map[b:2]
+}
+
+func ExampleLinkedHashMap_PopLast() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	k, v, ok := m.PopLast()
+	fmt.Println(k, v, ok, m)
+	// Output:
+	// b 2 true map[a:1]
+}
+
+func ExampleLinkedHashMap_Len() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	fmt.Println(m.Len())
+	// Output:
+	// 1
+}
+
+func ExampleLinkedHashMap_Clear() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Clear()
+	fmt.Println(m.Len(), m)
+	// Output:
+	// 0 map[]
+}
+
+func ExampleLinkedHashMap_All() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for k, v := range m.All() {
 		fmt.Printf("%s=%d\n", k, v)
 	}
 	// Output:
 	// a=1
-	// c=3
+	// b=2
+}
+
+func ExampleLinkedHashMap_Keys() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for k := range m.Keys() {
+		fmt.Println(k)
+	}
+	// Output:
+	// a
+	// b
+}
+
+func ExampleLinkedHashMap_Values() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for v := range m.Values() {
+		fmt.Println(v)
+	}
+	// Output:
+	// 1
+	// 2
+}
+
+func ExampleLinkedHashMap_Backward() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for k, v := range m.Backward() {
+		fmt.Printf("%s=%d\n", k, v)
+	}
+	// Output:
+	// b=2
+	// a=1
+}
+
+func ExampleLinkedHashMap_BackwardKeys() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for k := range m.BackwardKeys() {
+		fmt.Println(k)
+	}
+	// Output:
+	// b
+	// a
+}
+
+func ExampleLinkedHashMap_BackwardValues() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	m.Set("b", 2)
+	for v := range m.BackwardValues() {
+		fmt.Println(v)
+	}
+	// Output:
+	// 2
+	// 1
+}
+
+func ExampleLinkedHashMap_String() {
+	m := linkedhashmap.New[string, int]()
+	m.Set("a", 1)
+	fmt.Println(m.String())
+	// Output:
+	// map[a:1]
 }

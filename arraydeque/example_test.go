@@ -2,18 +2,176 @@ package arraydeque_test
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lock14/collections/arraydeque"
 )
 
+func ExampleArrayDeque_queue() {
+	d := arraydeque.New[string]()
+	d.PushBack("first")
+	d.PushBack("second")
+	d.PushBack("third")
+
+	for d.Len() > 0 {
+		v, _ := d.PopFront()
+		fmt.Println(v)
+	}
+	// Output:
+	// first
+	// second
+	// third
+}
+
+func ExampleArrayDeque_stack() {
+	d := arraydeque.New[string]()
+	d.PushBack("first")
+	d.PushBack("second")
+	d.PushBack("third")
+
+	for d.Len() > 0 {
+		v, _ := d.PopBack()
+		fmt.Println(v)
+	}
+	// Output:
+	// third
+	// second
+	// first
+}
+
 func ExampleNew() {
 	d := arraydeque.New[int]()
+	d.PushBack(1)
 	d.PushBack(2)
-	d.PushFront(1)
-	d.PushBack(3)
-
-	front, ok := d.PopFront()
-	fmt.Println(front, ok, d)
+	fmt.Println(d)
 	// Output:
-	// 1 true [2 3]
+	// [1 2]
+}
+
+func ExampleWithCapacity() {
+	d := arraydeque.New[int](arraydeque.WithCapacity(16))
+	d.PushBack(1)
+	d.PushBack(2)
+	fmt.Println(d)
+	// Output:
+	// [1 2]
+}
+
+func ExampleArrayDeque_PushFront() {
+	d := arraydeque.New[int]()
+	d.PushFront(1)
+	d.PushFront(2)
+	fmt.Println(d)
+	// Output:
+	// [2 1]
+}
+
+func ExampleArrayDeque_PushBack() {
+	d := arraydeque.New[int]()
+	d.PushBack(1)
+	d.PushBack(2)
+	fmt.Println(d)
+	// Output:
+	// [1 2]
+}
+
+func ExampleArrayDeque_PopFront() {
+	d := arraydeque.New[int]()
+	d.PushBack(1)
+	d.PushBack(2)
+	v, ok := d.PopFront()
+	fmt.Println(v, ok, d)
+	// Output:
+	// 1 true [2]
+}
+
+func ExampleArrayDeque_PopBack() {
+	d := arraydeque.New[int]()
+	d.PushBack(1)
+	d.PushBack(2)
+	v, ok := d.PopBack()
+	fmt.Println(v, ok, d)
+	// Output:
+	// 2 true [1]
+}
+
+func ExampleArrayDeque_PeekFront() {
+	d := arraydeque.New[int]()
+	d.PushBack(10)
+	d.PushBack(20)
+	v, ok := d.PeekFront()
+	fmt.Println(v, ok)
+	// Output:
+	// 10 true
+}
+
+func ExampleArrayDeque_PeekBack() {
+	d := arraydeque.New[int]()
+	d.PushBack(10)
+	d.PushBack(20)
+	v, ok := d.PeekBack()
+	fmt.Println(v, ok)
+	// Output:
+	// 20 true
+}
+
+func ExampleArrayDeque_AddAll() {
+	d := arraydeque.New[int]()
+	d.AddAll(slices.Values([]int{1, 2, 3}))
+	fmt.Println(d)
+	// Output:
+	// [1 2 3]
+}
+
+func ExampleArrayDeque_Len() {
+	d := arraydeque.New[int]()
+	fmt.Println(d.Len())
+	d.PushBack(1)
+	fmt.Println(d.Len())
+	// Output:
+	// 0
+	// 1
+}
+
+func ExampleArrayDeque_Clear() {
+	d := arraydeque.New[int]()
+	d.PushBack(1)
+	d.PushBack(2)
+	d.Clear()
+	fmt.Println(d.Len(), d)
+	// Output:
+	// 0 []
+}
+
+func ExampleArrayDeque_All() {
+	d := arraydeque.New[int]()
+	d.AddAll(slices.Values([]int{1, 2, 3}))
+	for v := range d.All() {
+		fmt.Println(v)
+	}
+	// Output:
+	// 1
+	// 2
+	// 3
+}
+
+func ExampleArrayDeque_Backward() {
+	d := arraydeque.New[int]()
+	d.AddAll(slices.Values([]int{1, 2, 3}))
+	for v := range d.Backward() {
+		fmt.Println(v)
+	}
+	// Output:
+	// 3
+	// 2
+	// 1
+}
+
+func ExampleArrayDeque_String() {
+	d := arraydeque.New[string]()
+	d.PushBack("a")
+	d.PushBack("b")
+	fmt.Println(d.String())
+	// Output:
+	// [a b]
 }

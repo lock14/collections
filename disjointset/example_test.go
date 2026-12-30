@@ -2,6 +2,7 @@ package disjointset_test
 
 import (
 	"fmt"
+	"slices"
 
 	"github.com/lock14/collections/disjointset"
 )
@@ -19,6 +20,38 @@ func Example() {
 	// sets: 2
 	// a-c connected: true
 	// a-d connected: false
+}
+
+func ExampleNew() {
+	d := disjointset.New[int]()
+	d.Add(1)
+	d.Add(2)
+	fmt.Println(d.Len(), d.SetCount())
+	// Output:
+	// 2 2
+}
+
+func ExampleWithCapacity() {
+	d := disjointset.New[int](disjointset.WithCapacity(32))
+	d.Add(1)
+	fmt.Println(d)
+	// Output:
+	// [1]
+}
+
+func ExampleDisjointSet_Add() {
+	d := disjointset.New[string]()
+	fmt.Println(d.Add("a"), d.Add("a"))
+	// Output:
+	// true false
+}
+
+func ExampleDisjointSet_AddAll() {
+	d := disjointset.New[string]()
+	d.AddAll(slices.Values([]string{"a", "b", "a"}))
+	fmt.Println(d.Len(), d.SetCount())
+	// Output:
+	// 2 2
 }
 
 func ExampleDisjointSet_Union() {
@@ -62,6 +95,40 @@ func ExampleDisjointSet_SetSize() {
 	// 3 true
 }
 
+func ExampleDisjointSet_Has() {
+	d := disjointset.New[string]()
+	d.Add("a")
+	fmt.Println(d.Has("a"), d.Has("b"))
+	// Output:
+	// true false
+}
+
+func ExampleDisjointSet_Len() {
+	d := disjointset.New[int]()
+	d.Union(1, 2)
+	fmt.Println(d.Len())
+	// Output:
+	// 2
+}
+
+func ExampleDisjointSet_SetCount() {
+	d := disjointset.New[int]()
+	d.Union(1, 2)
+	d.Add(3)
+	fmt.Println(d.SetCount())
+	// Output:
+	// 2
+}
+
+func ExampleDisjointSet_Clear() {
+	d := disjointset.New[int]()
+	d.Union(1, 2)
+	d.Clear()
+	fmt.Println(d.Len(), d.SetCount(), d)
+	// Output:
+	// 0 0 []
+}
+
 func ExampleDisjointSet_All() {
 	d := disjointset.New[string]()
 	d.Add("a")
@@ -74,4 +141,12 @@ func ExampleDisjointSet_All() {
 	// a
 	// b
 	// c
+}
+
+func ExampleDisjointSet_String() {
+	d := disjointset.New[int]()
+	d.AddAll(slices.Values([]int{1, 2, 3}))
+	fmt.Println(d.String())
+	// Output:
+	// [1 2 3]
 }

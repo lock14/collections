@@ -2,6 +2,7 @@ package bimap_test
 
 import (
 	"fmt"
+	"maps"
 
 	"github.com/lock14/collections/bimap"
 )
@@ -18,6 +19,22 @@ func Example() {
 	// alpha 2
 }
 
+func ExampleNew() {
+	m := bimap.New[string, int]()
+	m.Set("one", 1)
+	fmt.Println(m)
+	// Output:
+	// map[one:1]
+}
+
+func ExampleWithCapacity() {
+	m := bimap.New[int, string](bimap.WithCapacity(32))
+	m.Set(1, "one")
+	fmt.Println(m.Len())
+	// Output:
+	// 1
+}
+
 func ExampleBiMap_Set() {
 	m := bimap.New[int, string]()
 	m.Set(1, "alpha")
@@ -28,14 +45,55 @@ func ExampleBiMap_Set() {
 	// 1 false true
 }
 
+func ExampleBiMap_SetAll() {
+	m := bimap.New[string, int]()
+	m.SetAll(maps.All(map[string]int{"a": 1, "b": 2}))
+	fmt.Println(m.Len())
+	// Output:
+	// 2
+}
+
+func ExampleBiMap_Get() {
+	m := bimap.New[string, int]()
+	m.Set("ok", 200)
+	fmt.Println(m.Get("ok"))
+	// Output:
+	// 200 true
+}
+
 func ExampleBiMap_GetKey() {
 	m := bimap.New[string, int]()
 	m.Set("ok", 200)
 
 	k, ok := m.GetKey(200)
-	fmt.Println(k, ok, m.HasValue(404))
+	fmt.Println(k, ok)
 	// Output:
-	// ok true false
+	// ok true
+}
+
+func ExampleBiMap_Has() {
+	m := bimap.New[string, int]()
+	m.Set("ok", 200)
+	fmt.Println(m.Has("ok"), m.Has("missing"))
+	// Output:
+	// true false
+}
+
+func ExampleBiMap_HasValue() {
+	m := bimap.New[string, int]()
+	m.Set("ok", 200)
+	fmt.Println(m.HasValue(200), m.HasValue(404))
+	// Output:
+	// true false
+}
+
+func ExampleBiMap_Delete() {
+	m := bimap.New[string, int]()
+	m.Set("ok", 200)
+	m.Delete("ok")
+	fmt.Println(m.Len(), m.HasValue(200))
+	// Output:
+	// 0 false
 }
 
 func ExampleBiMap_DeleteValue() {
@@ -46,6 +104,23 @@ func ExampleBiMap_DeleteValue() {
 	fmt.Println(m.Len(), m.Has("ok"))
 	// Output:
 	// 0 false
+}
+
+func ExampleBiMap_Len() {
+	m := bimap.New[int, string]()
+	m.Set(1, "one")
+	fmt.Println(m.Len())
+	// Output:
+	// 1
+}
+
+func ExampleBiMap_Clear() {
+	m := bimap.New[int, string]()
+	m.Set(1, "one")
+	m.Clear()
+	fmt.Println(m.Len(), m)
+	// Output:
+	// 0 map[]
 }
 
 func ExampleBiMap_Clone() {
@@ -70,4 +145,36 @@ func ExampleBiMap_All() {
 	// Unordered output:
 	// x=10
 	// y=20
+}
+
+func ExampleBiMap_Keys() {
+	m := bimap.New[string, int]()
+	m.Set("x", 10)
+	m.Set("y", 20)
+	for k := range m.Keys() {
+		fmt.Println(k)
+	}
+	// Unordered output:
+	// x
+	// y
+}
+
+func ExampleBiMap_Values() {
+	m := bimap.New[string, int]()
+	m.Set("x", 10)
+	m.Set("y", 20)
+	for v := range m.Values() {
+		fmt.Println(v)
+	}
+	// Unordered output:
+	// 10
+	// 20
+}
+
+func ExampleBiMap_String() {
+	m := bimap.New[string, int]()
+	m.Set("x", 10)
+	fmt.Println(m.String())
+	// Output:
+	// map[x:10]
 }
