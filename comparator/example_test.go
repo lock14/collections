@@ -8,6 +8,32 @@ import (
 	"github.com/lock14/collections/comparator"
 )
 
+func Example_multiKeySort() {
+	// Sort records by score descending (Reverse) and name ascending
+	// (NaturalOrder) using composed comparators.
+	type player struct {
+		name  string
+		score int
+	}
+	byScoreDesc := comparator.Reverse(comparator.NaturalOrder[int]())
+	byNameAsc := comparator.NaturalOrder[string]()
+
+	players := []player{
+		{"carol", 20},
+		{"alice", 30},
+		{"bob", 20},
+	}
+	slices.SortFunc(players, func(a, b player) int {
+		if c := byScoreDesc(a.score, b.score); c != 0 {
+			return c
+		}
+		return byNameAsc(a.name, b.name)
+	})
+	fmt.Println(players)
+	// Output:
+	// [{alice 30} {bob 20} {carol 20}]
+}
+
 func ExampleReverse() {
 	// Start with an unsorted slice of integers.
 	numbers := []int{5, 2, 9, 1, 7}

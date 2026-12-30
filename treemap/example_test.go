@@ -7,6 +7,27 @@ import (
 	"github.com/lock14/collections/treemap"
 )
 
+func ExampleTreeMap_timeSeries() {
+	// Query a timestamp-indexed telemetry stream using Floor for
+	// point-in-time lookup and Between for half-open window scans.
+	metrics := treemap.New[int, string]()
+	metrics.Set(10, "ok")
+	metrics.Set(20, "warn")
+	metrics.Set(30, "ok")
+	metrics.Set(40, "crit")
+
+	ts, state, _ := metrics.Floor(25)
+	fmt.Printf("at t=25: %s (from t=%d)\n", state, ts)
+
+	for k, v := range metrics.Between(15, 35) {
+		fmt.Printf("window %d: %s\n", k, v)
+	}
+	// Output:
+	// at t=25: warn (from t=20)
+	// window 20: warn
+	// window 30: ok
+}
+
 func ExampleTreeMap() {
 	m := treemap.New[int, string]()
 

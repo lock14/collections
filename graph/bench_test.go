@@ -131,3 +131,38 @@ func BenchmarkUndirected_Edges(b *testing.B) {
 	}
 	sinkInt = sum
 }
+
+func BenchmarkDirected_AddVertex_Preallocated(b *testing.B) {
+	b.ReportAllocs()
+	for b.Loop() {
+		g := graph.NewDirected[int](graph.WithCapacity(benchSize))
+		for i := range benchSize {
+			g.AddVertex(i)
+		}
+		sinkInt = g.VertexCount()
+	}
+}
+
+func BenchmarkDirected_Vertices(b *testing.B) {
+	g := buildBenchDirected(benchSize)
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for v := range g.Vertices() {
+			sum += v
+		}
+		sinkInt = sum
+	}
+}
+
+func BenchmarkDirected_Predecessors(b *testing.B) {
+	g := buildBenchDirected(benchSize)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sum := 0
+		for v := range g.Predecessors(i % benchSize) {
+			sum += v
+		}
+		sinkInt = sum
+	}
+}

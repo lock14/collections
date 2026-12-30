@@ -171,3 +171,15 @@ func BenchmarkUndirected_Edges(b *testing.B) {
 	}
 	sinkInt = sum
 }
+
+func BenchmarkDirected_Vertices(b *testing.B) {
+	g := buildBenchDirected(benchSize)
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for v := range g.Vertices() {
+			sum += v
+		}
+		sinkInt = sum
+	}
+}

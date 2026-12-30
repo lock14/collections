@@ -86,3 +86,22 @@ func BenchmarkHashSet_All(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkHashSet_RetainAll(b *testing.B) {
+	const size = 1000
+	other := hashset.New[int](hashset.WithCapacity(size / 2))
+	for i := 0; i < size; i += 2 {
+		other.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		s := hashset.New[int](hashset.WithCapacity(size))
+		for i := range size {
+			s.Add(i)
+		}
+		b.StartTimer()
+		s.RetainAll(other)
+		sinkInt = s.Len()
+	}
+}

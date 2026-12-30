@@ -7,6 +7,23 @@ import (
 	"github.com/lock14/collections/linkedlist"
 )
 
+func ExampleLinkedList_undoHistory() {
+	// Keep a bounded edit history with O(1) push, undo (PopBack), and oldest
+	// drop (PopFront) without shifting slice elements.
+	const maxHistory = 3
+	history := linkedlist.New[string]()
+	for _, edit := range []string{"type a", "type b", "bold", "italic"} {
+		if history.Len() == maxHistory {
+			_, _ = history.PopFront()
+		}
+		history.PushBack(edit)
+	}
+	undone, _ := history.PopBack()
+	fmt.Println("undone:", undone, "remaining:", history)
+	// Output:
+	// undone: italic remaining: [type b bold]
+}
+
 func ExampleLinkedList() {
 	// LinkedList is a doubly linked list providing O(1) insertions and
 	// deletions at the front and back.

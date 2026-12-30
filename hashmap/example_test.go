@@ -6,6 +6,26 @@ import (
 	"github.com/lock14/collections/hashmap"
 )
 
+func ExampleHashMap_groupBy() {
+	// Group records by category using HashMap.Get and HashMap.Set.
+	items := []struct{ category, name string }{
+		{"fruit", "apple"},
+		{"veg", "carrot"},
+		{"fruit", "banana"},
+	}
+	groups := hashmap.New[string, []string]()
+	for _, item := range items {
+		cur, _ := groups.Get(item.category)
+		groups.Set(item.category, append(cur, item.name))
+	}
+	for k, v := range groups.All() {
+		fmt.Printf("%s: %v\n", k, v)
+	}
+	// Unordered output:
+	// fruit: [apple banana]
+	// veg: [carrot]
+}
+
 func ExampleHashMap() {
 	// HashMap provides O(1) average time complexity for key-value lookups.
 	m := hashmap.New[string, int]()

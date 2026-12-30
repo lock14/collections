@@ -2,6 +2,7 @@ package linkedhashmap_test
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/lock14/collections/linkedhashmap"
@@ -124,5 +125,32 @@ func BenchmarkLinkedHashMap_Backward(b *testing.B) {
 			sum += k + v
 		}
 		sinkInt = sum
+	}
+}
+
+func BenchmarkLinkedHashMap_SetAll(b *testing.B) {
+	const size = 1000
+	src := make(map[int]int, size)
+	for i := range size {
+		src[i] = i
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		m := linkedhashmap.New[int, int](linkedhashmap.WithCapacity(size))
+		m.SetAll(maps.All(src))
+		sinkInt = m.Len()
+	}
+}
+
+func BenchmarkLinkedHashMap_First(b *testing.B) {
+	m := linkedhashmap.New[int, int]()
+	for i := range 64 {
+		m.Set(i, i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var k int
+		k, sinkInt, sinkBool = m.First()
+		sinkInt += k
 	}
 }

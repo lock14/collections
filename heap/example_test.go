@@ -8,6 +8,38 @@ import (
 	"github.com/lock14/collections/heap"
 )
 
+func ExampleHeap_mergeKSorted() {
+	// Merge K sorted slices into a single sorted stream in O(N log K).
+	streams := [][]int{
+		{1, 4, 7},
+		{2, 5, 8},
+		{3, 6, 9},
+	}
+	type cursor struct {
+		val, stream, idx int
+	}
+	h := heap.NewFunc[cursor](func(a, b cursor) int {
+		return cmp.Compare(a.val, b.val)
+	})
+	for s, list := range streams {
+		if len(list) > 0 {
+			h.Push(cursor{val: list[0], stream: s, idx: 0})
+		}
+	}
+
+	var merged []int
+	for h.Len() > 0 {
+		c, _ := h.Pop()
+		merged = append(merged, c.val)
+		if next := c.idx + 1; next < len(streams[c.stream]) {
+			h.Push(cursor{val: streams[c.stream][next], stream: c.stream, idx: next})
+		}
+	}
+	fmt.Println(merged)
+	// Output:
+	// [1 2 3 4 5 6 7 8 9]
+}
+
 func ExampleHeap_priorityQueue() {
 	// A custom Priority Queue using a struct and a custom comparator.
 	type Task struct {

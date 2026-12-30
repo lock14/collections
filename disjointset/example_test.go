@@ -1,11 +1,46 @@
 package disjointset_test
 
 import (
+	"cmp"
 	"fmt"
 	"slices"
 
 	"github.com/lock14/collections/disjointset"
 )
+
+func ExampleDisjointSet_kruskalMST() {
+	// Kruskal's Minimum Spanning Tree sorts edges by ascending weight and
+	// accepts each edge only when Union merges two distinct components.
+	type edge struct {
+		u, v   string
+		weight int
+	}
+	edges := []edge{
+		{"A", "B", 4},
+		{"A", "C", 2},
+		{"B", "C", 1},
+		{"B", "D", 5},
+		{"C", "D", 8},
+	}
+	slices.SortFunc(edges, func(a, b edge) int {
+		return cmp.Compare(a.weight, b.weight)
+	})
+
+	d := disjointset.New[string]()
+	total := 0
+	for _, e := range edges {
+		if d.Union(e.u, e.v) {
+			total += e.weight
+			fmt.Printf("%s-%s (%d)\n", e.u, e.v, e.weight)
+		}
+	}
+	fmt.Println("total cost:", total)
+	// Output:
+	// B-C (1)
+	// A-C (2)
+	// B-D (5)
+	// total cost: 8
+}
 
 func ExampleDisjointSet_connectedComponents() {
 	// Track connected service clusters and detect redundant (cycle-forming)

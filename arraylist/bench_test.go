@@ -122,3 +122,12 @@ func BenchmarkArrayList_Backward(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkArrayList_PeekBack(b *testing.B) {
+	l := arraylist.New[int]()
+	l.PushBack(42)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt, sinkBool = l.PeekBack()
+	}
+}
