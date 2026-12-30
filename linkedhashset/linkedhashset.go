@@ -9,7 +9,8 @@
 //
 // # Complexity
 //
-//   - Add, AddFirst, AddLast, Delete, Has, PopFirst, PopLast: average O(1)
+//   - Add, AddEvict, AddFirst, AddLast, Delete, Has, PopFirst, PopLast:
+//     average O(1)
 //   - First, Last, Len, Clear: O(1)
 //   - All, Backward: O(n)
 //   - AddAll, HasAll, DeleteAll: average O(m) for input size m
@@ -146,6 +147,14 @@ func NewLRU[T comparable](maxElements int, opts ...Option) *LinkedHashSet[T] {
 // front element is evicted.
 func (s *LinkedHashSet[T]) Add(item T) {
 	s.m.Set(item, struct{}{})
+}
+
+// AddEvict inserts item into the set, returning the evicted eldest element and
+// true if inserting a new element caused eviction at maxElements. If item
+// already existed or no element was evicted, it returns (zero, false).
+func (s *LinkedHashSet[T]) AddEvict(item T) (T, bool) {
+	evicted, _, ok := s.m.SetEvict(item, struct{}{})
+	return evicted, ok
 }
 
 // AddFirst inserts item at the front of the set. If item already exists, it

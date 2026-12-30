@@ -182,3 +182,41 @@ func BenchmarkBitSet_PrimesLessThan(b *testing.B) {
 		sinkBitSet = sieve
 	}
 }
+
+func BenchmarkBitSet_Union(b *testing.B) {
+	a := bitset.New(bitset.WithCapacity(4096))
+	other := bitset.New(bitset.WithCapacity(4096))
+	for i := 0; i < 4096; i += 2 {
+		a.SetBit(i)
+	}
+	for i := 1; i < 4096; i += 2 {
+		other.SetBit(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		a.Union(other)
+		sinkInt = a.Len()
+	}
+}
+
+func BenchmarkBitSet_Intersects(b *testing.B) {
+	a := bitset.New(bitset.WithCapacity(4096))
+	other := bitset.New(bitset.WithCapacity(4096))
+	a.SetBit(4095)
+	other.SetBit(4095)
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBool = a.Intersects(other)
+	}
+}
+
+func BenchmarkBitSet_Clone(b *testing.B) {
+	a := bitset.New(bitset.WithCapacity(4096))
+	for i := 0; i < 4096; i += 3 {
+		a.SetBit(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkBitSet = a.Clone()
+	}
+}

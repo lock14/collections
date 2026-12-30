@@ -2,31 +2,32 @@
 //
 // [PriorityMap] maps unique comparable keys to priorities with O(log n)
 // insertion, arbitrary-key reprioritization, and arbitrary-key deletion. It
-// implements [fmt.Stringer]. Choose prioritymap for schedulers, Dijkstra's
-// algorithm, A* search, or timers where an existing key's priority changes or
-// needs cancellation. For a plain priority queue without key lookup or
-// reprioritization, use package heap.
+// implements [collections.Map] and [fmt.Stringer]. Choose prioritymap for
+// schedulers, Dijkstra's algorithm, A* search, or timers where an existing
+// key's priority changes or needs cancellation. For a plain priority queue
+// without key lookup or reprioritization, use package heap.
 //
 // # Complexity
 //
 //   - Set, Pop, Delete: O(log n)
 //   - Get, Has, Peek, Len: O(1)
-//   - Clear, All, Keys: O(n)
+//   - Clear, All, Keys, Values: O(n)
 //
 // # Construction and behavior
 //
 // Construct a min-priority map or max-priority map for [cmp.Ordered]
 // priorities with [New] or [NewMax], or supply a custom comparator via
 // [NewFunc]. All constructors accept non-generic [Option] values such as
-// [WithCapacity] (default [DefaultCapacity]).
+// [WithCapacity].
 //
-// Zero-value reads (Get, Has, Peek, Pop, Delete, Len, All, Keys, Clear,
-// String) behave safely as an empty map. Mutating a zero-value [PriorityMap]
-// via Set or non-empty SetAll panics because no comparator is configured.
-// [PriorityMap.Peek] and [PriorityMap.Pop] return (zero, zero, false) when
-// empty. [PriorityMap.Delete] is a silent no-op when the key is absent.
-// [PriorityMap.All] and [PriorityMap.Keys] yield items in internal heap order
-// rather than priority order.
+// Zero-value reads (Get, Has, Peek, Pop, Delete, Len, All, Keys, Values,
+// Clear, String) behave safely as an empty map. Mutating a zero-value
+// [PriorityMap] via Set or non-empty SetAll panics because no comparator is
+// configured. [PriorityMap.Peek] and [PriorityMap.Pop] return
+// (zero, zero, false) when empty. [PriorityMap.Delete] is a silent no-op when
+// the key is absent. [PriorityMap.All], [PriorityMap.Keys], and
+// [PriorityMap.Values] yield items in internal heap order rather than priority
+// order.
 //
 // # Concurrency
 //
@@ -40,14 +41,13 @@ import (
 	"iter"
 	"strings"
 
+	"github.com/lock14/collections"
 	"github.com/lock14/collections/comparator"
 )
 
-var _ fmt.Stringer = (*PriorityMap[int, int])(nil)
-
-const (
-	// DefaultCapacity is the default initial capacity for a PriorityMap.
-	DefaultCapacity = 10
+var (
+	_ collections.Map[int, int] = (*PriorityMap[int, int])(nil)
+	_ fmt.Stringer              = (*PriorityMap[int, int])(nil)
 )
 
 // config holds configuration for a PriorityMap.
@@ -100,7 +100,7 @@ func NewFunc[K comparable, P any](cmpFunc comparator.Comparator[P], opts ...Opti
 	if cmpFunc == nil {
 		panic("prioritymap: comparator cannot be nil")
 	}
-	cfg := &config{capacity: DefaultCapacity}
+	cfg := &config{}
 	for _, opt := range opts {
 		if opt == nil {
 			panic("prioritymap: option cannot be nil")
@@ -251,6 +251,21 @@ func (p *PriorityMap[K, P]) Keys() iter.Seq[K] {
 		}
 		for _, e := range p.entries {
 			if !yield(e.key) {
+				return
+			}
+		}
+	}
+}
+
+// Values returns an iterator over all priorities in internal heap order. It
+// stops immediately when yield returns false.
+func (p *PriorityMap[K, P]) Values() iter.Seq[P] {
+	return func(yield func(P) bool) {
+		if p.inBulk {
+			p.selfIter = true
+		}
+		for _, e := range p.entries {
+			if !yield(e.priority) {
 				return
 			}
 		}

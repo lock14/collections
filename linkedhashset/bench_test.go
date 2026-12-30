@@ -141,3 +141,15 @@ func BenchmarkLinkedHashSet_RetainAll(b *testing.B) {
 		sinkInt = s.Len()
 	}
 }
+
+func BenchmarkLinkedHashSet_AddEvict_LRU(b *testing.B) {
+	const capSize = 1024
+	s := linkedhashset.NewLRU[int](capSize, linkedhashset.WithCapacity(capSize))
+	for i := range capSize {
+		s.Add(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkInt, sinkBool = s.AddEvict(capSize + i)
+	}
+}

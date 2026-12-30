@@ -400,3 +400,34 @@ func ExampleBitSet_String() {
 	// Output:
 	// [2 4]
 }
+
+func ExampleBitSet_Union() {
+	a := bitset.New()
+	a.AddAll(slices.Values([]int{1, 2}))
+	b := bitset.New()
+	b.AddAll(slices.Values([]int{2, 3}))
+	a.Union(b)
+	fmt.Println(a)
+	// Output:
+	// [1 2 3]
+}
+
+func ExampleBitSet_Intersects() {
+	a := bitset.New()
+	a.AddAll(slices.Values([]int{1, 2}))
+	b := bitset.New()
+	b.AddAll(slices.Values([]int{2, 3}))
+	fmt.Println(a.Intersects(b))
+	// Output:
+	// true
+}
+
+func ExampleBitSet_Clone() {
+	a := bitset.New()
+	a.Add(1)
+	b := a.Clone()
+	b.Add(2)
+	fmt.Println(a, b)
+	// Output:
+	// [1] [1 2]
+}

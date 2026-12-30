@@ -268,3 +268,13 @@ func ExampleLinkedHashSet_String() {
 	// Output:
 	// [a b]
 }
+
+func ExampleLinkedHashSet_AddEvict() {
+	s := linkedhashset.NewLRU[string](2)
+	s.Add("a")
+	s.Add("b")
+	ev, evicted := s.AddEvict("c")
+	fmt.Println(ev, evicted)
+	// Output:
+	// a true
+}

@@ -154,3 +154,29 @@ func BenchmarkLinkedHashMap_First(b *testing.B) {
 		sinkInt += k
 	}
 }
+
+func BenchmarkLinkedHashMap_Peek(b *testing.B) {
+	const size = 1024
+	m := linkedhashmap.NewLRU[int, int](size, linkedhashmap.WithCapacity(size))
+	for i := range size {
+		m.Set(i, i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkInt, sinkBool = m.Peek(i % size)
+	}
+}
+
+func BenchmarkLinkedHashMap_SetEvict_LRU(b *testing.B) {
+	const capSize = 1024
+	m := linkedhashmap.NewLRU[int, int](capSize, linkedhashmap.WithCapacity(capSize))
+	for i := range capSize {
+		m.Set(i, i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		ek, ev, evicted := m.SetEvict(capSize+i, i)
+		sinkInt = ek + ev
+		sinkBool = evicted
+	}
+}

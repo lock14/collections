@@ -265,6 +265,41 @@ func TestBitSet_Operations(t *testing.T) {
 				s.SetBit(-1)
 			},
 		},
+		{
+			name: "union_intersects_clone",
+			check: func(t *testing.T) {
+				var empty BitSet
+				if c := empty.Clone(); c.Len() != 0 || c.Capacity() != 0 {
+					t.Fatalf("empty Clone unexpected: len=%d cap=%d", c.Len(), c.Capacity())
+				}
+				a := New()
+				a.AddAll(slices.Values([]int{1, 5, 65}))
+				b := New()
+				b.AddAll(slices.Values([]int{2, 65, 200}))
+				if a.Intersects(nil) {
+					t.Fatal("expected Intersects(nil) false")
+				}
+				if !a.Intersects(b) || !b.Intersects(a) {
+					t.Fatal("expected Intersects true on 65")
+				}
+				c := New()
+				c.Add(3)
+				if a.Intersects(c) {
+					t.Fatal("expected Intersects false")
+				}
+				cloned := a.Clone()
+				a.Union(nil)
+				a.Union(a)
+				a.Union(&empty)
+				a.Union(b)
+				if a.Len() != 5 || !a.Has(2) || !a.Has(200) {
+					t.Fatalf("Union failed: %s", a.String())
+				}
+				if cloned.Len() != 3 || cloned.Has(200) {
+					t.Fatalf("Clone mutated by Union: %s", cloned.String())
+				}
+			},
+		},
 	}
 
 	for _, tc := range cases {
