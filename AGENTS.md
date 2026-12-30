@@ -7,7 +7,7 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
 
 - **Generics and type safety**: Use Go 1.24+ generics with zero external runtime dependencies. Avoid `interface{}` or
   `any` boxing and runtime type assertions where type parameters apply.
-- **Interface compliance**: Implement the nine flat interfaces in `collections.go` and `fmt.Stringer` where applicable,
+- **Interface compliance**: Implement the eight flat interfaces in `collections.go` and `fmt.Stringer` where applicable,
   with compile-time assertions (`var _ Interface = (*Type)(nil)`) on every concrete struct.
 - **Standard iteration**: Use `iter.Seq[T]` and `iter.Seq2[K, V]`, stop immediately when `yield` returns `false`, and
   support safe `AddAll` and `SetAll` self-iteration without `defer` inside iterator closures.

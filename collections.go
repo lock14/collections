@@ -1,17 +1,17 @@
-// Package collections defines nine generic collection interfaces for Go 1.24
+// Package collections defines eight generic collection interfaces for Go 1.24
 // and later.
 //
 // Interfaces are intentionally flat with no read-only and mutable split:
 //
 //   - Sets: [Set], [SequencedSet], [SortedSet]
 //   - Maps: [Map], [SequencedMap], [SortedMap]
-//   - Sequences: [List], [Deque], [Queue]
+//   - Sequences: [Deque], [Queue]
 //
 // Concrete implementations live in dedicated subpackages under
-// github.com/lock14/collections (arraydeque, arraylist, bimap, bitset, bloom,
-// comparator, disjointset, graph, hashmap, hashset, heap, intervaltree,
-// labeledgraph, linkedhashmap, linkedhashset, linkedlist, multiset,
-// prioritymap, ringbuffer, treemap, treeset, and trie).
+// github.com/lock14/collections (arraydeque, bimap, bitset, bloom, comparator,
+// disjointset, graph, hashset, heap, intervaltree, labeledgraph, linkedhashmap,
+// linkedhashset, multiset, prioritymap, ringbuffer, treemap, treeset, and
+// trie).
 //
 // # Shared contracts
 //
@@ -197,36 +197,6 @@ type SortedMap[K any, V any] interface {
 	Ceiling(K) (K, V, bool)
 	// Higher returns the entry with the least key strictly greater than key.
 	Higher(K) (K, V, bool)
-}
-
-// List represents an indexed sequence of elements.
-type List[T any] interface {
-	// Len returns the number of elements in the list.
-	Len() int
-	// Clear removes all elements from the list.
-	Clear()
-	// All returns an iterator over the elements in index order.
-	All() iter.Seq[T]
-	// Backward returns an iterator over the elements in reverse index order.
-	Backward() iter.Seq[T]
-	// Get returns the element at idx. It panics if idx is out of bounds.
-	Get(idx int) T
-	// Set replaces the element at idx. It panics if idx is out of bounds.
-	Set(idx int, v T)
-	// Insert inserts v at idx, shifting subsequent elements right. It panics if
-	// idx < 0 or idx > Len().
-	Insert(idx int, v T)
-	// RemoveAt removes and returns the element at idx, shifting subsequent
-	// elements left. It panics if idx < 0 or idx >= Len().
-	RemoveAt(idx int) T
-	// PushBack appends v to the end of the list.
-	PushBack(T)
-	// PopBack removes and returns the last element if present.
-	PopBack() (T, bool)
-	// PeekBack returns the last element without removing it if present.
-	PeekBack() (T, bool)
-	// AddAll appends all elements from seq to the end of the list.
-	AddAll(iter.Seq[T])
 }
 
 // Deque represents a double-ended queue supporting insertion and removal at

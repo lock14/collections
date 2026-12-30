@@ -6,14 +6,12 @@ import (
 	"testing"
 
 	"github.com/lock14/collections/arraydeque"
-	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
-	"github.com/lock14/collections/linkedlist"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
 	"github.com/lock14/collections/treemap"
@@ -146,25 +144,6 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 			},
 		},
 		{
-			name: "arraylist",
-			run: func() (uint64, uint64) {
-				base := forceGC()
-				l := arraylist.New[*sessionPayload]()
-				for i := 0; i < peakCount; i++ {
-					p := &sessionPayload{}
-					p.Data[0] = byte(i)
-					l.PushBack(p)
-				}
-				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-				for i := 0; i < peakCount-keepCount; i++ {
-					_, _ = l.PopBack()
-				}
-				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-				runtime.KeepAlive(l)
-				return peak, retained
-			},
-		},
-		{
 			name: "heap",
 			run: func() (uint64, uint64) {
 				base := forceGC()
@@ -182,25 +161,6 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 				}
 				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
 				runtime.KeepAlive(h)
-				return peak, retained
-			},
-		},
-		{
-			name: "linkedlist",
-			run: func() (uint64, uint64) {
-				base := forceGC()
-				l := linkedlist.New[*sessionPayload]()
-				for i := 0; i < peakCount; i++ {
-					p := &sessionPayload{}
-					p.Data[0] = byte(i)
-					l.PushBack(p)
-				}
-				peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-				for i := 0; i < peakCount-keepCount; i++ {
-					_, _ = l.PopFront()
-				}
-				retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-				runtime.KeepAlive(l)
 				return peak, retained
 			},
 		},

@@ -4,8 +4,8 @@
 // [ArrayDeque] implements [collections.Deque] and [fmt.Stringer]. Choose
 // arraydeque for FIFO queues, LIFO stacks, or double-ended queues where
 // contiguous memory layout and cache locality matter. For indexed random
-// access, use package arraylist; for pointer-stable node links without resize
-// copies, use package linkedlist.
+// access, use a built-in slice; for fixed-capacity overwriting buffers, use
+// package ringbuffer.
 //
 // # Complexity
 //

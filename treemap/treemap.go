@@ -4,7 +4,7 @@
 // treemap when keys must stay sorted for half-open range scans ([TreeMap.From],
 // [TreeMap.To], [TreeMap.Between]) or proximity lookups ([TreeMap.Lower],
 // [TreeMap.Floor], [TreeMap.Ceiling], [TreeMap.Higher]). For unordered O(1)
-// lookups, use package hashmap; for insertion or LRU ordering, use package
+// lookups, use a built-in Go map; for insertion or LRU ordering, use package
 // linkedhashmap.
 //
 // # Complexity

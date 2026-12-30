@@ -3,7 +3,7 @@ name: go-collections
 description: >-
   Choose and use github.com/lock14/collections generic Go 1.24+ data structures including sorted B-tree maps and sets,
   bounded LRU caches, binary and indexed priority queues, Bloom filters, union-find, bidirectional maps, multisets,
-  interval trees, ring buffers, bitsets, radix tries, deques, linked lists, and typed graphs. Use when a Go project
+  interval trees, ring buffers, bitsets, radix tries, deques, and typed graphs. Use when a Go project
   needs these specialized structures or references github.com/lock14/collections. Do not add this dependency when
   built-in slices or maps suffice.
 license: Apache-2.0
@@ -44,15 +44,14 @@ go doc github.com/lock14/collections/<pkg>
 | Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams` |
 | Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
 | FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
-| Doubly linked list and deque | `linkedlist` | `New` |
 | Unlabeled undirected or directed graph | `graph` | `NewUndirected`, `NewDirected` |
 | Edge-labeled or weighted graph | `labeledgraph` | `NewUndirected`, `NewDirected` |
-| Interface adapter over slice, map, or hash set | `arraylist`, `hashmap`, `hashset` | `New`, `Wrap` |
+| Hash-backed unique element set | `hashset` | `New` |
 
 ## Core idioms and gotchas
 
-- **Nine flat root interfaces**: Package `collections` defines `Set`, `SequencedSet`, `SortedSet`, `Map`,
-  `SequencedMap`, `SortedMap`, `List`, `Deque`, and `Queue` with no read-only and mutable split.
+- **Eight flat root interfaces**: Package `collections` defines `Set`, `SequencedSet`, `SortedSet`, `Map`,
+  `SequencedMap`, `SortedMap`, `Deque`, and `Queue` with no read-only and mutable split.
 - **No Empty method**: Check `Len() == 0` instead of calling `Empty()` or `Size()`.
 - **Idiomatic method names**:
   - Sets and maps use `Add`, `Set`, `Get`, `Has`, `Delete`, `AddAll`, and `SetAll`.

@@ -10,7 +10,7 @@ Every package follows consistent Go-idiomatic invariants:
 - **Generics and type safety**: Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
   Avoid `interface{}` or `any` boxing and runtime type assertions. Ordered collections and heaps provide `New` for
   `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
-- **Interface compliance**: Implement the nine flat collection interfaces in `collections.go` and `fmt.Stringer` where
+- **Interface compliance**: Implement the eight flat collection interfaces in `collections.go` and `fmt.Stringer` where
   applicable. Declare compile-time interface assertions on every concrete struct:
 
   ```go
@@ -42,10 +42,10 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 
 | Contract area | Types or operations | Required behavior |
 | :--- | :--- | :--- |
-| Stringer for collections | `Set`, `List`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
+| Stringer for collections | `Set`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` |
-| Slice-like indexing | `Get`, `Set`, `Insert`, `RemoveAt` | Panic with a clear index error (`0..size` for `Insert`, `0..size-1` otherwise) |
+| Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`) read empty and panic on mutation |
 | Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
@@ -57,7 +57,7 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 The root `collections.go` file defines the shared generic interfaces. See [README.md](README.md#package-reference) for
 the complete catalog of concrete subpackages.
 
-Single-collection packages (such as `hashset`, `hashmap`, `arraydeque`, and `treeset`) contain five files:
+Single-collection packages (such as `hashset`, `arraydeque`, `bimap`, and `treeset`) contain five files:
 
 1. `<pkg>.go`: Type declaration, compile-time assertions, options, constructors, and exported or unexported methods.
 2. `<pkg>_test.go`: Table-driven unit tests for correctness, edge cases, and bounds checks (`package <pkg>`).
@@ -77,7 +77,7 @@ Follow a fixed top-to-bottom section order inside each primary `<pkg>.go` file:
 
 1. Package doc comment, `package` declaration, and sorted `import` block.
 2. Compile-time assertions, constants, config types, and functional options (`Option`, `With...`).
-3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewUndirected`, `NewDirected`, `Wrap`).
+3. Struct definitions and constructors (`New`, `NewFunc`, `NewMax`, `NewLRU`, `NewUndirected`, `NewDirected`).
 4. Exported methods (mutators, accessors, iterators, and stringer) followed by private helpers.
 
 ## Naming and code style
@@ -87,9 +87,8 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | Receiver | Types |
 | :--- | :--- |
 | `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]` |
-| `m` | `*HashMap[K, V]`, `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
+| `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]` |
 | `d`, `r` | `*ArrayDeque[T]`, `*DisjointSet[T]`, `*RingBuffer[T]` |
-| `l` | `*LinkedList[T]`, `*ArrayList[T]` |
 | `h`, `p` | `*Heap[T]`, `*PriorityMap[K, P]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
 | `f`, `tr` | `*Filter[T]`, `*Tree[K, V]` |
@@ -187,7 +186,7 @@ Write consumer examples in `example_test.go` (`package <pkg>_test`) following th
   examples where helpful, so `pkg.go.dev` renders complete documentation and future refactors do not drop examples
   down to minimal stubs.
 - Use standard constructors and direct `for ... range` iteration over `iter.Seq` or `iter.Seq2`.
-- End deterministic examples with `// Output:` and unordered collections (`hashmap`, `hashset`, `graph`, `labeledgraph`,
+- End deterministic examples with `// Output:` and unordered collections (`hashset`, `bimap`, `graph`, `labeledgraph`,
   and `trie` slice variants) with `// Unordered output:`.
 - Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 

@@ -9,7 +9,6 @@ import (
 	"testing"
 
 	"github.com/lock14/collections"
-	"github.com/lock14/collections/hashmap"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/internal/proptest"
 	"github.com/lock14/collections/linkedhashmap"
@@ -684,8 +683,7 @@ func checkTrieIsomorphisms(t *testing.T) {
 		})
 	})
 
-	proptest.Check(t, "Isomorphism/Four_way_Map_equivalence_including_UTF8_ordering", func(t *rapid.T) {
-		hm := hashmap.New[string, int]()
+	proptest.Check(t, "Isomorphism/Three_way_Map_equivalence_including_UTF8_ordering", func(t *rapid.T) {
 		lhm := linkedhashmap.New[string, int]()
 		tm := treemap.New[string, int](treemap.WithDegree(2))
 		trm := NewMap[int]()
@@ -695,7 +693,6 @@ func checkTrieIsomorphisms(t *testing.T) {
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
 				n := tm.Len()
-				proptest.Equal(t, "hm.Size", hm.Len(), n)
 				proptest.Equal(t, "lhm.Size", lhm.Len(), n)
 				proptest.Equal(t, "trm.Size", trm.Len(), n)
 
@@ -706,30 +703,25 @@ func checkTrieIsomorphisms(t *testing.T) {
 				proptest.SliceEqual(t, "TreeMap.All vals == trie.Map.All vals", tmV, trV)
 				proptest.Equal(t, "TreeMap.String == trie.Map.String", tm.String(), trm.String())
 				for i, k := range tmK {
-					hv, hok := hm.Get(k)
 					lv, lok := lhm.Get(k)
-					proptest.True(t, "hm/lhm ContainsKey", hok && lok)
-					proptest.Equal(t, "hm val", hv, tmV[i])
+					proptest.True(t, "lhm ContainsKey", lok)
 					proptest.Equal(t, "lhm val", lv, tmV[i])
 				}
 			},
 			"Put": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				hm.Set(k, v)
 				lhm.Set(k, v)
 				tm.Set(k, v)
 				trm.Set(k, v)
 			},
 			"Remove": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
-				hm.Delete(k)
 				lhm.Delete(k)
 				tm.Delete(k)
 				trm.Delete(k)
 			},
 			"Clear": func(_ *rapid.T) {
-				hm.Clear()
 				lhm.Clear()
 				tm.Clear()
 				trm.Clear()
