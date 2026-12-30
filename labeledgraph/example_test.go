@@ -1,10 +1,121 @@
 package labeledgraph_test
 
 import (
+	"cmp"
 	"fmt"
+	"slices"
 
+	"github.com/lock14/collections/hashset"
+	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/labeledgraph"
+	"github.com/lock14/collections/prioritymap"
 )
+
+func ExampleDirected_shortestPath() {
+	// Dijkstra's shortest path on a weighted directed graph using PriorityMap
+	// for clean O(log V) in-place distance relaxation without stale entries.
+	g := labeledgraph.NewDirected[string, int]()
+	g.AddEdge("A", "B", 4)
+	g.AddEdge("A", "C", 2)
+	g.AddEdge("B", "C", 5)
+	g.AddEdge("B", "D", 10)
+	g.AddEdge("C", "E", 3)
+	g.AddEdge("E", "D", 4)
+	g.AddEdge("D", "F", 11)
+
+	start := "A"
+	pq := prioritymap.New[string, int]()
+	distances := map[string]int{start: 0}
+	previous := make(map[string]string)
+	pq.Set(start, 0)
+
+	for pq.Len() > 0 {
+		vertex, dist, _ := pq.Pop()
+		for next, weight := range g.Successors(vertex) {
+			cand := dist + weight
+			if prev, seen := distances[next]; !seen || cand < prev {
+				distances[next] = cand
+				previous[next] = vertex
+				pq.Set(next, cand)
+			}
+		}
+	}
+
+	for _, v := range []string{"A", "B", "C", "D", "E", "F"} {
+		fmt.Printf("Distance from %s to %s: %d\n", start, v, distances[v])
+	}
+	var path []string
+	for curr := "F"; curr != ""; curr = previous[curr] {
+		path = append(path, curr)
+	}
+	slices.Reverse(path)
+	fmt.Printf("Shortest path to F: %v\n", path)
+
+	// Output:
+	// Distance from A to A: 0
+	// Distance from A to B: 4
+	// Distance from A to C: 2
+	// Distance from A to D: 9
+	// Distance from A to E: 5
+	// Distance from A to F: 20
+	// Shortest path to F: [A C E D F]
+}
+
+func ExampleUndirected_minimumSpanningTree() {
+	// Prim's Minimum Spanning Tree on a weighted undirected graph.
+	g := labeledgraph.NewUndirected[string, int]()
+	g.AddEdge("A", "B", 4)
+	g.AddEdge("A", "H", 8)
+	g.AddEdge("B", "C", 8)
+	g.AddEdge("B", "H", 11)
+	g.AddEdge("C", "I", 2)
+	g.AddEdge("C", "F", 4)
+	g.AddEdge("C", "D", 7)
+	g.AddEdge("D", "E", 9)
+	g.AddEdge("D", "F", 14)
+	g.AddEdge("E", "F", 10)
+	g.AddEdge("F", "G", 2)
+	g.AddEdge("G", "I", 6)
+	g.AddEdge("G", "H", 1)
+	g.AddEdge("H", "I", 7)
+
+	pq := heap.NewFunc[labeledgraph.Edge[string, int]](
+		func(a, b labeledgraph.Edge[string, int]) int {
+			return cmp.Compare(a.Label, b.Label)
+		},
+	)
+	visited := hashset.New[string]()
+	mstEdges := 0
+	totalCost := 0
+
+	start := "A"
+	visited.Add(start)
+	for to, weight := range g.Neighbors(start) {
+		pq.Push(labeledgraph.Edge[string, int]{From: start, To: to, Label: weight})
+	}
+
+	for pq.Len() > 0 {
+		e, _ := pq.Pop()
+		if visited.Has(e.To) {
+			continue
+		}
+		visited.Add(e.To)
+		mstEdges++
+		totalCost += e.Label
+		for next, weight := range g.Neighbors(e.To) {
+			if !visited.Has(next) {
+				pq.Push(labeledgraph.Edge[string, int]{From: e.To, To: next, Label: weight})
+			}
+		}
+	}
+
+	fmt.Printf("Total MST Cost: %d\n", totalCost)
+	fmt.Printf("MST Edge Count: %d\n", mstEdges)
+
+	// Output:
+	// Total MST Cost: 37
+	// MST Edge Count: 8
+}
 
 func ExampleDirected_relationships() {
 	// Create a directed graph with string vertices and string edge labels

@@ -111,3 +111,33 @@ func BenchmarkLinkedHashSet_Backward(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkLinkedHashSet_First(b *testing.B) {
+	s := linkedhashset.New[int]()
+	for i := range 64 {
+		s.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkInt, sinkBool = s.First()
+	}
+}
+
+func BenchmarkLinkedHashSet_RetainAll(b *testing.B) {
+	const size = 1000
+	other := linkedhashset.New[int](linkedhashset.WithCapacity(size / 2))
+	for i := 0; i < size; i += 2 {
+		other.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		b.StopTimer()
+		s := linkedhashset.New[int](linkedhashset.WithCapacity(size))
+		for i := range size {
+			s.Add(i)
+		}
+		b.StartTimer()
+		s.RetainAll(other)
+		sinkInt = s.Len()
+	}
+}

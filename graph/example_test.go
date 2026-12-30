@@ -2,9 +2,84 @@ package graph_test
 
 import (
 	"fmt"
+	"slices"
 
+	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/graph"
+	"github.com/lock14/collections/hashset"
 )
+
+func ExampleDirected_topologicalSort() {
+	// Kahn's topological sort orders build tasks so every dependency runs
+	// before its dependents.
+	g := graph.NewDirected[string]()
+	g.AddEdge("parse", "typecheck")
+	g.AddEdge("typecheck", "codegen")
+	g.AddEdge("codegen", "link")
+
+	inDeg := make(map[string]int, g.VertexCount())
+	q := arraydeque.New[string]()
+	for v := range g.Vertices() {
+		d, _ := g.InDegree(v)
+		inDeg[v] = d
+		if d == 0 {
+			q.PushBack(v)
+		}
+	}
+
+	var order []string
+	for q.Len() > 0 {
+		u, _ := q.PopFront()
+		order = append(order, u)
+		for next := range g.Successors(u) {
+			inDeg[next]--
+			if inDeg[next] == 0 {
+				q.PushBack(next)
+			}
+		}
+	}
+	fmt.Println(order)
+	// Output:
+	// [parse typecheck codegen link]
+}
+
+func ExampleUndirected_shortestPath() {
+	// Breadth-first search finds a shortest-hop path in an unweighted graph.
+	g := graph.NewUndirected[string]()
+	g.AddEdge("A", "B")
+	g.AddEdge("B", "D")
+	g.AddEdge("A", "C")
+	g.AddEdge("C", "D")
+
+	visited := hashset.New[string]()
+	prev := make(map[string]string)
+	q := arraydeque.New[string]()
+	visited.Add("A")
+	q.PushBack("A")
+
+	for q.Len() > 0 {
+		u, _ := q.PopFront()
+		if u == "D" {
+			break
+		}
+		for n := range g.Neighbors(u) {
+			if !visited.Has(n) {
+				visited.Add(n)
+				prev[n] = u
+				q.PushBack(n)
+			}
+		}
+	}
+
+	var path []string
+	for cur := "D"; cur != ""; cur = prev[cur] {
+		path = append(path, cur)
+	}
+	slices.Reverse(path)
+	fmt.Println("hops:", len(path)-1)
+	// Output:
+	// hops: 2
+}
 
 func ExampleDirected_traversal() {
 	// Build a diamond DAG and inspect outgoing and incoming adjacency.

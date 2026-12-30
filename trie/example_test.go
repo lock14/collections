@@ -6,6 +6,28 @@ import (
 	"github.com/lock14/collections/trie"
 )
 
+func ExampleMap_httpRouter() {
+	// Match incoming request paths using LongestPrefixOf, list nested routes
+	// with KeysWithPrefix, and retire an entire version with DeletePrefix.
+	routes := trie.NewMap[string]()
+	routes.Set("/api/", "default-api")
+	routes.Set("/api/v1/users", "users-v1")
+	routes.Set("/api/v1/orders", "orders-v1")
+	routes.Set("/api/v2/users", "users-v2")
+
+	prefix, handler, _ := routes.LongestPrefixOf("/api/v1/users/42")
+	fmt.Printf("matched %s -> %s\n", prefix, handler)
+
+	routes.DeletePrefix("/api/v1/")
+	for path := range routes.KeysWithPrefix("/api/") {
+		fmt.Println("active:", path)
+	}
+	// Output:
+	// matched /api/v1/users -> users-v1
+	// active: /api/
+	// active: /api/v2/users
+}
+
 func ExampleMap() {
 	// Populate a MutableMap and pass it to a helper accepting read-only Map.
 	routes := trie.NewMap[string]()

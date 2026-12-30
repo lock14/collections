@@ -7,6 +7,25 @@ import (
 	"github.com/lock14/collections/arraylist"
 )
 
+func ExampleArrayList_filterInPlace() {
+	// Compact a slice in place using Wrap without allocating a second slice.
+	raw := []int{3, -1, 4, -5, 9, 0}
+	l := arraylist.Wrap(raw)
+	write := 0
+	for i := range l.Len() {
+		if v := l.Get(i); v >= 0 {
+			l.Set(write, v)
+			write++
+		}
+	}
+	for l.Len() > write {
+		_, _ = l.PopBack()
+	}
+	fmt.Println(l)
+	// Output:
+	// [3 4 9 0]
+}
+
 func ExampleArrayList() {
 	// ArrayList provides a dynamically resizing list with O(1) indexed access.
 	list := arraylist.New[string]()

@@ -7,6 +7,26 @@ import (
 	"github.com/lock14/collections/hashset"
 )
 
+func ExampleHashSet_setAlgebra() {
+	// Compute shared (RetainAll) and missing (DeleteAll) permissions.
+	alice := hashset.New[string]()
+	alice.AddAll(slices.Values([]string{"read", "write", "deploy"}))
+	required := hashset.New[string]()
+	required.AddAll(slices.Values([]string{"read", "audit"}))
+
+	shared := hashset.New[string]()
+	shared.AddAll(alice.All())
+	shared.RetainAll(required)
+
+	missing := hashset.New[string]()
+	missing.AddAll(required.All())
+	missing.DeleteAll(alice)
+
+	fmt.Println("shared:", shared, "missing:", missing)
+	// Output:
+	// shared: [read] missing: [audit]
+}
+
 func ExampleHashSet() {
 	// HashSet provides an unordered collection of unique elements with O(1)
 	// average time complexity for Add, Delete, and Has.

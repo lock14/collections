@@ -7,6 +7,42 @@ import (
 	"github.com/lock14/collections/arraydeque"
 )
 
+func ExampleArrayDeque_slidingWindowMax() {
+	// Compute the maximum value in every contiguous window of size k in O(n)
+	// using a monotonic decreasing deque of indices.
+	nums := []int{1, 3, -1, -3, 5, 3, 6, 7}
+	k := 3
+	dq := arraydeque.New[int](arraydeque.WithCapacity(k))
+
+	var out []int
+	for i, v := range nums {
+		for dq.Len() > 0 {
+			front, _ := dq.PeekFront()
+			if front <= i-k {
+				_, _ = dq.PopFront()
+			} else {
+				break
+			}
+		}
+		for dq.Len() > 0 {
+			back, _ := dq.PeekBack()
+			if nums[back] <= v {
+				_, _ = dq.PopBack()
+			} else {
+				break
+			}
+		}
+		dq.PushBack(i)
+		if i >= k-1 {
+			front, _ := dq.PeekFront()
+			out = append(out, nums[front])
+		}
+	}
+	fmt.Println(out)
+	// Output:
+	// [3 3 5 5 6 7]
+}
+
 func ExampleArrayDeque_queue() {
 	// ArrayDeque operates as an O(1) FIFO queue when pushing at the back and
 	// popping from the front.

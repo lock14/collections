@@ -2,6 +2,7 @@ package hashmap_test
 
 import (
 	"fmt"
+	"maps"
 	"testing"
 
 	"github.com/lock14/collections/hashmap"
@@ -96,5 +97,19 @@ func BenchmarkHashMap_All(b *testing.B) {
 			sum += k + v
 		}
 		sinkInt = sum
+	}
+}
+
+func BenchmarkHashMap_SetAll(b *testing.B) {
+	const size = 1000
+	src := make(map[int]int, size)
+	for i := range size {
+		src[i] = i
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		m := hashmap.New[int, int](hashmap.WithCapacity(size))
+		m.SetAll(maps.All(src))
+		sinkInt = m.Len()
 	}
 }

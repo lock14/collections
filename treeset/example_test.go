@@ -8,6 +8,31 @@ import (
 	"github.com/lock14/collections/treeset"
 )
 
+func ExampleTreeSet_leaderboard() {
+	// Maintain sorted player scores supporting range bands (Between),
+	// nearest-rank lookups (Ceiling/Floor), and descending top-N iteration.
+	scores := treeset.New[int]()
+	scores.AddAll(slices.Values([]int{120, 350, 210, 480, 290}))
+
+	floor, _ := scores.Floor(300)
+	ceil, _ := scores.Ceiling(300)
+	fmt.Println("bracket around 300:", floor, ceil)
+
+	fmt.Print("top 3:")
+	count := 0
+	for s := range scores.Backward() {
+		fmt.Printf(" %d", s)
+		count++
+		if count == 3 {
+			break
+		}
+	}
+	fmt.Println()
+	// Output:
+	// bracket around 300: 290 350
+	// top 3: 480 350 290
+}
+
 func ExampleTreeSet() {
 	set := treeset.New[int]()
 
