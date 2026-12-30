@@ -1,6 +1,7 @@
 package hashmap_test
 
 import (
+	"fmt"
 	"testing"
 
 	"github.com/lock14/collections/hashmap"
@@ -11,32 +12,89 @@ var (
 	sinkBool bool
 )
 
-func BenchmarkHashMap_Set(b *testing.B) {
-	b.ReportAllocs()
-	m := hashmap.New[int, int]()
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		m.Set(i, i)
+func BenchmarkHashMap_Set_Default(b *testing.B) {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				m := hashmap.New[int, int]()
+				for i := range size {
+					m.Set(i, i)
+				}
+				sinkInt = m.Len()
+			}
+		})
 	}
 }
 
-func BenchmarkHashMap_Set_Preallocated(b *testing.B) {
-	b.ReportAllocs()
-	m := hashmap.New[int, int](hashmap.WithCapacity(b.N))
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		m.Set(i, i)
+func BenchmarkHashMap_Set_WithCapacity(b *testing.B) {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			b.ReportAllocs()
+			for b.Loop() {
+				m := hashmap.New[int, int](hashmap.WithCapacity(size))
+				for i := range size {
+					m.Set(i, i)
+				}
+				sinkInt = m.Len()
+			}
+		})
 	}
 }
 
 func BenchmarkHashMap_Get(b *testing.B) {
-	b.ReportAllocs()
-	m := hashmap.New[int, int](hashmap.WithCapacity(1000))
-	for i := 0; i < 1000; i++ {
+	for _, size := range []int{1000, 10000} {
+		b.Run(fmt.Sprintf("size_%d", size), func(b *testing.B) {
+			m := hashmap.New[int, int](hashmap.WithCapacity(size))
+			for i := range size {
+				m.Set(i, i)
+			}
+			b.ReportAllocs()
+			for i := 0; b.Loop(); i++ {
+				sinkInt, sinkBool = m.Get(i % size)
+			}
+		})
+	}
+}
+
+func BenchmarkHashMap_Has(b *testing.B) {
+	const size = 4096
+	m := hashmap.New[int, int](hashmap.WithCapacity(size))
+	for i := range size {
 		m.Set(i, i)
 	}
-	b.ResetTimer()
-	for i := 0; i < b.N; i++ {
-		sinkInt, sinkBool = m.Get(i % 1000)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkBool = m.Has(i % size)
+	}
+}
+
+func BenchmarkHashMap_SetDelete(b *testing.B) {
+	const size = 1024
+	m := hashmap.New[int, int](hashmap.WithCapacity(size * 2))
+	for i := range size {
+		m.Set(i, i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		k := size + (i % size)
+		m.Set(k, i)
+		m.Delete(k)
+	}
+}
+
+func BenchmarkHashMap_All(b *testing.B) {
+	const size = 1024
+	m := hashmap.New[int, int](hashmap.WithCapacity(size))
+	for i := range size {
+		m.Set(i, i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sum := 0
+		for k, v := range m.All() {
+			sum += k + v
+		}
+		sinkInt = sum
 	}
 }
