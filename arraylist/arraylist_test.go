@@ -43,6 +43,11 @@ func TestNewAndWrap(t *testing.T) {
 			wantPanic: true,
 		},
 		{
+			name:      "nil_option_panics",
+			build:     func() *ArrayList[int] { return New[int](nil) },
+			wantPanic: true,
+		},
+		{
 			name:  "wrap_nil_slice",
 			build: func() *ArrayList[int] { return Wrap[int](nil) },
 			check: func(t *testing.T, l *ArrayList[int]) {

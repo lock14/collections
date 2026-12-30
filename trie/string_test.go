@@ -93,7 +93,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		{
 			name: "string_representation",
 			check: func(t *testing.T, m MutableMap[string, int]) {
-				sm := m.(*stringMap[int])
+				sm := m.(*StringMap[int])
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
 				}
@@ -428,7 +428,7 @@ func TestStringSet_Operations(t *testing.T) {
 		{
 			name: "prefix_operations_iterators_and_string",
 			check: func(t *testing.T, s MutableSet[string]) {
-				ss := s.(*stringSet)
+				ss := s.(*StringSet)
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
 				}
@@ -515,5 +515,109 @@ func TestStringTrie_ReadOnlyViews(t *testing.T) {
 	var roSet Set[string] = s
 	if got := roSet.String(); got != "[go rust]" {
 		t.Fatalf("roSet.String() = %q, want %q", got, "[go rust]")
+	}
+}
+
+func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
+	t.Parallel()
+	deepKey := string(make([]byte, 100_000))
+	m := NewMap[int]()
+	m.Put(deepKey, 42)
+	if v, ok := m.Get(deepKey); !ok || v != 42 {
+		t.Fatalf("Get(deepKey) = (%d, %v), want (42, true)", v, ok)
+	}
+	if !m.HasPrefix(deepKey[:50_000]) {
+		t.Fatal("expected HasPrefix true for deepKey prefix")
+	}
+	count := 0
+	for range m.Values() {
+		count++
+	}
+	if count != 1 {
+		t.Fatalf("Values() count = %d, want 1", count)
+	}
+	count = 0
+	for k := range m.Keys() {
+		if len(k) != len(deepKey) {
+			t.Fatalf("Keys() len = %d, want %d", len(k), len(deepKey))
+		}
+		count++
+	}
+	if count != 1 {
+		t.Fatalf("Keys() count = %d, want 1", count)
+	}
+	m.Remove(deepKey)
+	if !m.Empty() {
+		t.Fatalf("expected empty map after Remove(deepKey), got size %d", m.Size())
+	}
+	m.Put(deepKey, 99)
+	m.RemovePrefix(deepKey[:50_000])
+	if !m.Empty() {
+		t.Fatalf("expected empty map after RemovePrefix(deepKey[:50k]), got size %d", m.Size())
+	}
+
+	// Cover RemovePrefix keeping a valued ancestor, long prefix (>64 bytes)
+	// in EntriesWithPrefix, and inBulk checks in Values/ValuesWithPrefix.
+	m.Put(deepKey, 99)
+	m.Put(deepKey[:100], 100)
+	m.RemovePrefix(deepKey[:200])
+	if !m.ContainsKey(deepKey[:100]) {
+		t.Fatal("expected valued ancestor retained after RemovePrefix")
+	}
+	entries := 0
+	for range m.EntriesWithPrefix(deepKey[:80]) {
+		entries++
+	}
+	if entries != 1 {
+		t.Fatalf("EntriesWithPrefix(len=80) = %d, want 1", entries)
+	}
+	m.PutAll(func(yield func(string, int) bool) {
+		for range m.Values() {
+			break
+		}
+		for range m.ValuesWithPrefix(deepKey[:80]) {
+			break
+		}
+		_ = yield("x", 1)
+	})
+	if m.inBulk || m.selfIter {
+		t.Fatalf("flags leaked after StringMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+	}
+
+	// Transformed self-AddAll and panic recovery on StringSet.
+	s := NewSet()
+	s.AddAll(slices.Values([]string{"a", "b"}))
+	s.AddAll(func(yield func(string) bool) {
+		for k := range s.All() {
+			if !yield(k + "!") {
+				return
+			}
+		}
+	})
+	if s.Size() != 4 || !s.Contains("a!") || !s.Contains("b!") {
+		t.Fatalf("transformed self-AddAll failed: %s", s.String())
+	}
+	func() {
+		defer func() { _ = recover() }()
+		for range s.All() {
+			panic("boom")
+		}
+	}()
+	if s.m.inBulk || s.m.selfIter {
+		t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
+	}
+	func() {
+		defer func() { _ = recover() }()
+		s.AddAll(func(yield func(string) bool) {
+			for k := range s.All() {
+				if !yield(k) {
+					return
+				}
+				panic("boom")
+			}
+		})
+	}()
+	if s.m.inBulk || s.m.selfIter {
+		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
 }

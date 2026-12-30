@@ -308,6 +308,25 @@ func TestLinkedList_InterfacesIteratorsAndZeroValue(t *testing.T) {
 			},
 		},
 		{
+			name: "recovered_panic_in_range_leaves_list_usable",
+			check: func(t *testing.T) {
+				l := New[int]()
+				l.AddAll(slices.Values([]int{1, 2, 3}))
+				func() {
+					defer func() { _ = recover() }()
+					for v := range l.All() {
+						if v == 2 {
+							panic("boom")
+						}
+					}
+				}()
+				l.AddAll(l.All())
+				if got := slices.Collect(l.All()); !slices.Equal(got, []int{1, 2, 3, 1, 2, 3}) {
+					t.Errorf("after recovered panic AddAll(All) = %v", got)
+				}
+			},
+		},
+		{
 			name: "remove_at_zeros_unlinked_node_pointers",
 			check: func(t *testing.T) {
 				l := New[*int]()

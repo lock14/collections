@@ -48,11 +48,19 @@ var (
 
 // LinkedList is a doubly linked list implementation.
 // The zero value for LinkedList is an empty list ready to use.
+// A LinkedList must not be copied after first use.
 type LinkedList[T any] struct {
-	list      node[T]
-	size      int
-	iterDepth int
+	noCopy noCopy
+	list   node[T]
+	size   int
 }
+
+// noCopy may be added to structs which must not be copied after the first use.
+// See https://golang.org/issues/8005#issuecomment-190753527 for details.
+type noCopy struct{}
+
+func (*noCopy) Lock()   {}
+func (*noCopy) Unlock() {}
 
 type node[T any] struct {
 	data T
@@ -96,17 +104,7 @@ func (l *LinkedList[T]) Push(t T) {
 
 // AddAll appends all elements from the given sequence to the back of the list.
 func (l *LinkedList[T]) AddAll(sequence iter.Seq[T]) {
-	var buf []T
-	buffered := false
 	for t := range sequence {
-		if buffered || l.iterDepth > 0 {
-			buffered = true
-			buf = append(buf, t)
-			continue
-		}
-		l.Add(t)
-	}
-	for _, t := range buf {
 		l.Add(t)
 	}
 }
@@ -245,17 +243,17 @@ func (l *LinkedList[T]) Empty() bool {
 // All returns an iterator over all elements of the list from front to back.
 func (l *LinkedList[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		if l.list.next == nil {
+		if l.size == 0 {
 			return
 		}
-		l.iterDepth++
-		for cur := l.list.next; cur != &l.list; cur = cur.next {
+		rem := l.size
+		cur := l.list.next
+		for range rem {
 			if !yield(cur.data) {
-				l.iterDepth--
 				return
 			}
+			cur = cur.next
 		}
-		l.iterDepth--
 	}
 }
 
@@ -263,17 +261,17 @@ func (l *LinkedList[T]) All() iter.Seq[T] {
 // from back to front.
 func (l *LinkedList[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		if l.list.prev == nil {
+		if l.size == 0 {
 			return
 		}
-		l.iterDepth++
-		for cur := l.list.prev; cur != &l.list; cur = cur.prev {
+		rem := l.size
+		cur := l.list.prev
+		for range rem {
 			if !yield(cur.data) {
-				l.iterDepth--
 				return
 			}
+			cur = cur.prev
 		}
-		l.iterDepth--
 	}
 }
 

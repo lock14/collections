@@ -44,6 +44,13 @@ func TestTreeSet_Constructors(t *testing.T) {
 			},
 		},
 		{
+			name:      "nil_option_panics",
+			wantPanic: true,
+			check: func(_ *testing.T) {
+				NewOrdered[int](nil)
+			},
+		},
+		{
 			name: "custom_degree_and_comparator",
 			check: func(t *testing.T) {
 				s := New[int](
@@ -205,6 +212,94 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				s.RetainAll(testSliceCollection[int]{2, 2, 3, 4})
 				if !slices.Equal(slices.Collect(s.All()), []int{2, 3}) {
 					t.Errorf("expected [2 3], got %s", s.String())
+				}
+
+				// Set fast path when s.Size() <= other.Size().
+				big := NewOrdered[int]()
+				big.AddAll(slices.Values([]int{1, 3, 4, 5}))
+				s.RetainAll(big)
+				if !slices.Equal(slices.Collect(s.All()), []int{3}) {
+					t.Errorf("RetainAll(bigger Set) = %s, want [3]", s.String())
+				}
+
+				// Set fast path when s.Size() > other.Size().
+				s.AddAll(slices.Values([]int{1, 2, 4, 5}))
+				small := NewOrdered[int]()
+				small.AddAll(slices.Values([]int{2, 5}))
+				s.RetainAll(small)
+				if !slices.Equal(slices.Collect(s.All()), []int{2, 5}) {
+					t.Errorf("RetainAll(smaller Set) = %s, want [2 5]", s.String())
+				}
+			},
+		},
+		{
+			name: "retain_all_preserves_equivalence_class_representative",
+			check: func(t *testing.T, _ *TreeSet[int]) {
+				type item struct {
+					key int
+					tag string
+				}
+				byKey := func(a, b item) int {
+					if a.key < b.key {
+						return -1
+					}
+					if a.key > b.key {
+						return 1
+					}
+					return 0
+				}
+				s := New[item](WithComparator(byKey), WithDegree[item](2))
+				s.Add(item{key: 1, tag: "orig"})
+				s.Add(item{key: 2, tag: "drop"})
+				s.RetainAll(testSliceCollection[item]{{key: 1, tag: "probe"}, {key: 1, tag: "dup"}})
+				if s.Size() != 1 || s.First().tag != "orig" {
+					t.Errorf("expected original representative preserved, got size=%d first=%+v", s.Size(), s.First())
+				}
+			},
+		},
+		{
+			name: "recovered_panic_in_range_and_add_all_restores_flags",
+			check: func(t *testing.T, s *TreeSet[int]) {
+				s.AddAll(slices.Values([]int{1, 2, 3}))
+				func() {
+					defer func() { _ = recover() }()
+					for v := range s.All() {
+						if v == 2 {
+							panic("boom")
+						}
+					}
+				}()
+				if s.inBulk || s.selfIter {
+					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				}
+				func() {
+					defer func() { _ = recover() }()
+					s.AddAll(func(yield func(int) bool) {
+						for v := range s.All() {
+							if v == 2 {
+								panic("boom")
+							}
+							if !yield(v) {
+								return
+							}
+						}
+					})
+				}()
+				// Exercise inBulk check across From, To, and Between.
+				s.AddAll(func(yield func(int) bool) {
+					for range s.From(1) {
+						break
+					}
+					for range s.To(3) {
+						break
+					}
+					for range s.Between(1, 3) {
+						break
+					}
+					_ = yield(1)
+				})
+				if s.inBulk || s.selfIter {
+					t.Fatalf("flags leaked after AddAll: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
 				}
 			},
 		},

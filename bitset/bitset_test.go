@@ -173,6 +173,11 @@ func TestNew(t *testing.T) {
 			wantPanic: true,
 		},
 		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
+		{
 			name: "zero_value_struct_usable",
 			check: func(t *testing.T, _ *BitSet) {
 				var zero BitSet
@@ -226,8 +231,29 @@ func TestBitOperations(t *testing.T) {
 				assertPanics(t, "SetBit(-1)", func() { s.SetBit(-1) })
 				assertPanics(t, "ClearBit(-1)", func() { s.ClearBit(-1) })
 				assertPanics(t, "Add(-1)", func() { s.Add(-1) })
-				assertPanics(t, "Contains(-1)", func() { s.Contains(-1) })
-				assertPanics(t, "RemoveElement(-1)", func() { s.RemoveElement(-1) })
+				if s.Contains(-1) {
+					t.Errorf("Contains(-1) = true, want false")
+				}
+				s.SetBit(2)
+				s.RemoveElement(-1)
+				if s.Size() != 1 || !s.Contains(2) {
+					t.Errorf("RemoveElement(-1) modified set: size=%d", s.Size())
+				}
+				s.RemoveAll(testSliceCollection{-1, -5})
+				if s.Size() != 1 || !s.Contains(2) {
+					t.Errorf("RemoveAll(negatives) modified set: size=%d", s.Size())
+				}
+				if s.ContainsAll(testSliceCollection{2, -1}) {
+					t.Errorf("ContainsAll({2, -1}) = true, want false")
+				}
+				s.RetainAll(s)
+				if s.Size() != 1 || !s.Contains(2) {
+					t.Errorf("RetainAll(self) modified set: size=%d", s.Size())
+				}
+				s.RetainAll(testSliceCollection{-1, 2})
+				if s.Size() != 1 || !s.Contains(2) {
+					t.Errorf("RetainAll({-1, 2}) = %v, want [2]", s.String())
+				}
 			},
 		},
 		{

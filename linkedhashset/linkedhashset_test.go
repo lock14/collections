@@ -93,6 +93,41 @@ func TestNew(t *testing.T) {
 			opts:      []Option{WithMaxElements(-1)},
 			wantPanic: true,
 		},
+		{
+			name:      "nil_option_panics",
+			opts:      []Option{nil},
+			wantPanic: true,
+		},
+		{
+			name: "recovered_panic_in_range_and_add_all_restores_flags",
+			check: func(t *testing.T, s *LinkedHashSet[int]) {
+				s.Add(1)
+				s.Add(2)
+				func() {
+					defer func() { _ = recover() }()
+					for range s.All() {
+						panic("boom")
+					}
+				}()
+				if s.inBulk || s.selfIter {
+					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				}
+				func() {
+					defer func() { _ = recover() }()
+					s.AddAll(func(yield func(int) bool) {
+						for v := range s.All() {
+							if !yield(v) {
+								return
+							}
+							panic("boom")
+						}
+					})
+				}()
+				if s.inBulk || s.selfIter {
+					t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				}
+			},
+		},
 	}
 	for _, tc := range cases {
 		tc := tc

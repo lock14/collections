@@ -110,7 +110,8 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - `treeset`: B-tree backed `TreeSet[T]` implementing `MutableNavigableSet` (`New`, `NewOrdered`, `Option`,
   `WithComparator`, `WithDegree`, `DefaultDegree`).
 - `trie`: Prefix trees for `string` and generic `[]E` slice keys (`Map[K, V]`, `MutableMap[K, V]`, `Set[K]`,
-  `MutableSet[K]`, `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`).
+  `MutableSet[K]`, `StringMap[V]`, `StringSet`, `SliceMap[E, V]`, `SliceSet[E]`, `NewMap`, `NewSet`, `NewSliceMap`,
+  `NewSliceSet`).
 
 ## Key design invariants
 

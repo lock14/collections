@@ -53,9 +53,9 @@ func hasSlicePrefix(k, prefix []int) bool {
 	return len(k) >= len(prefix) && slices.Equal(k[:len(prefix)], prefix)
 }
 
-func assertStringMapInvariants[V comparable](t *rapid.T, m *stringMap[V]) {
+func assertStringMapInvariants[V comparable](t *rapid.T, m *StringMap[V]) {
 	t.Helper()
-	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
+	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
 	proptest.True(t, "root non-nil", m.root != nil)
 	var zero V
 	count := 0
@@ -78,9 +78,9 @@ func assertStringMapInvariants[V comparable](t *rapid.T, m *stringMap[V]) {
 	proptest.Equal(t, "size == terminal node count", m.size, count)
 }
 
-func assertSliceMapInvariants[E comparable, V comparable](t *rapid.T, m *sliceMap[E, V]) {
+func assertSliceMapInvariants[E comparable, V comparable](t *rapid.T, m *SliceMap[E, V]) {
 	t.Helper()
-	proptest.Equal(t, "iterDepth quiescent", m.iterDepth, 0)
+	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
 	proptest.True(t, "root non-nil", m.root != nil)
 	var zero V
 	count := 0
@@ -120,7 +120,7 @@ func checkTrieStringProperties(t *testing.T) {
 			Value:       rapid.IntRange(-50, 50),
 			OrderedIter: true,
 			CheckInternal: func(t *rapid.T, m collections.MutableMap[string, int]) {
-				assertStringMapInvariants(t, m.(*stringMap[int]))
+				assertStringMapInvariants(t, m.(*StringMap[int]))
 			},
 		})
 	})
@@ -131,7 +131,7 @@ func checkTrieStringProperties(t *testing.T) {
 			Elem:        genUTF8Key(),
 			OrderedIter: true,
 			CheckInternal: func(t *rapid.T, s collections.MutableSet[string]) {
-				assertStringMapInvariants(t, s.(*stringSet).m)
+				assertStringMapInvariants(t, s.(*StringSet).m)
 			},
 		})
 	})
@@ -155,7 +155,7 @@ func checkTrieStringProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertStringMapInvariants(t, m.(*stringMap[int]))
+				assertStringMapInvariants(t, m)
 				wantAll := sortedKeysWithPrefix("")
 				gotK, gotV := proptest.CollectSeq2(m.All())
 				proptest.SliceEqual(t, "All lexicographical keys", gotK, wantAll)
@@ -260,7 +260,7 @@ func checkTrieStringProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertStringMapInvariants(t, s.(*stringSet).m)
+				assertStringMapInvariants(t, s.m)
 				want := make([]string, 0, len(model))
 				for k := range model {
 					want = append(want, k)
@@ -334,7 +334,7 @@ func checkTrieSliceMapProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertSliceMapInvariants(t, m.(*sliceMap[int, *int]))
+				assertSliceMapInvariants(t, m)
 				proptest.Equal(t, "Size", m.Size(), len(model))
 				proptest.Equal(t, "Empty", m.Empty(), len(model) == 0)
 				proptest.Equal(t, "HasPrefix(nil)", m.HasPrefix(nil), len(model) > 0)
@@ -489,7 +489,7 @@ func checkTrieSliceSetProperties(t *testing.T) {
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				assertSliceMapInvariants(t, s.(*sliceSet[int]).m)
+				assertSliceMapInvariants(t, s.m)
 				proptest.Equal(t, "Size", s.Size(), len(model))
 				proptest.Equal(t, "Empty", s.Empty(), len(model) == 0)
 				proptest.True(t, "ContainsAll(self)", s.ContainsAll(s))
@@ -752,11 +752,23 @@ func TestTrie_Complexity(t *testing.T) {
 		sink, sinkBool = slm.Get(sliceProbe)
 		sinkBool = sinkBool && slm.ContainsKey(sliceProbe) && slm.HasPrefix(slicePrefix)
 	})
+	proptest.AssertZeroAllocsIter(t, "StringMap_Values_EarlyBreak", func() {
+		for v := range sm.Values() {
+			sink = v
+			break
+		}
+	})
+	proptest.AssertZeroAllocsIter(t, "SliceMap_Values_EarlyBreak", func() {
+		for v := range slm.Values() {
+			sink = v
+			break
+		}
+	})
 	_, _, _ = sink, sinkStr, sinkBool
 
 	// Lookup hops equal len(key) regardless of whether Size() is 10 or 50,000.
-	small := NewMap[int]().(*stringMap[int])
-	large := NewMap[int]().(*stringMap[int])
+	small := NewMap[int]()
+	large := NewMap[int]()
 	for i := range 10 {
 		small.Put(fmt.Sprintf("svc/v1/item/%08d", i), i)
 	}

@@ -13,7 +13,6 @@ import (
 
 func assertLinkedListInvariants[T any](t *rapid.T, l *LinkedList[T]) {
 	t.Helper()
-	proptest.Equal(t, "iterDepth quiescent", l.iterDepth, 0)
 	if l.list.next == nil && l.list.prev == nil {
 		proptest.Equal(t, "uninitialized size", l.size, 0)
 		return

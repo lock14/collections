@@ -15,7 +15,7 @@ import (
 
 func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 	t.Helper()
-	proptest.Equal(t, "iterDepth quiescent", h.iterDepth, 0)
+	proptest.True(t, "bulk flags quiescent", !h.inBulk && !h.selfIter)
 	proptest.Equal(t, "Size == len(elements)", h.Size(), len(h.elements))
 	proptest.Equal(t, "Empty == (len==0)", h.Empty(), len(h.elements) == 0)
 
@@ -250,6 +250,21 @@ func TestHeap_Complexity(t *testing.T) {
 	})
 	proptest.AssertMaxCalls(t, "Peek_and_All_ZeroComparisons", *calls, 0)
 	_ = sink
+
+	// Equal-priority Add stops after 1 comparison.
+	*calls = 0
+	h.Add(h.elements[len(h.elements)/2])
+	proptest.AssertMaxCalls(t, "Add_EqualPriority", *calls, 1)
+
+	// Empty-heap AddAll uses Floyd's O(k) bottom-up heapify.
+	cmpFloyd, callsFloyd := proptest.CountingComparator(cmp.Compare[int])
+	hf := New[int](WithComparator(cmpFloyd))
+	desc := make([]int, 10_000)
+	for i := range desc {
+		desc[i] = len(desc) - i
+	}
+	hf.AddAll(slices.Values(desc))
+	proptest.AssertMaxCalls(t, "AddAll_Floyd_10k_Desc", *callsFloyd, 20_000)
 
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
 		g := Min[int]()

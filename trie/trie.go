@@ -134,23 +134,48 @@ type MutableSet[K any] interface {
 }
 
 // NewMap creates an empty mutable trie map for string keys.
-func NewMap[V any]() MutableMap[string, V] {
+func NewMap[V any]() *StringMap[V] {
 	return newStringMap[V]()
 }
 
 // NewSet creates an empty mutable trie set for string elements.
-func NewSet() MutableSet[string] {
+func NewSet() *StringSet {
 	return newStringSet()
 }
 
 // NewSliceMap creates an empty mutable trie map for slice keys of any
 // comparable element type.
-func NewSliceMap[E comparable, V any]() MutableMap[[]E, V] {
+func NewSliceMap[E comparable, V any]() *SliceMap[E, V] {
 	return newSliceMap[E, V]()
 }
 
 // NewSliceSet creates an empty mutable trie set for slice elements of any
 // comparable element type.
-func NewSliceSet[E comparable]() MutableSet[[]E] {
+func NewSliceSet[E comparable]() *SliceSet[E] {
 	return newSliceSet[E]()
+}
+
+func setContainsAll[K any](s Set[K], self any, other collections.Collection[K]) bool {
+	if other == self {
+		return true
+	}
+	for item := range other.All() {
+		if !s.Contains(item) {
+			return false
+		}
+	}
+	return true
+}
+
+func setRemoveAll[K any](s MutableSet[K], self any, other collections.Collection[K]) {
+	if s.Empty() {
+		return
+	}
+	if other == self {
+		s.Clear()
+		return
+	}
+	for t := range other.All() {
+		s.RemoveElement(t)
+	}
 }

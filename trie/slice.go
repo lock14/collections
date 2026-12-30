@@ -10,15 +10,15 @@ import (
 )
 
 var (
-	_ Map[[]int, int]                    = (*sliceMap[int, int])(nil)
-	_ MutableMap[[]int, int]             = (*sliceMap[int, int])(nil)
-	_ collections.MutableMap[[]int, int] = (*sliceMap[int, int])(nil)
-	_ fmt.Stringer                       = (*sliceMap[int, int])(nil)
+	_ Map[[]int, int]                    = (*SliceMap[int, int])(nil)
+	_ MutableMap[[]int, int]             = (*SliceMap[int, int])(nil)
+	_ collections.MutableMap[[]int, int] = (*SliceMap[int, int])(nil)
+	_ fmt.Stringer                       = (*SliceMap[int, int])(nil)
 
-	_ Set[[]int]                    = (*sliceSet[int])(nil)
-	_ MutableSet[[]int]             = (*sliceSet[int])(nil)
-	_ collections.MutableSet[[]int] = (*sliceSet[int])(nil)
-	_ fmt.Stringer                  = (*sliceSet[int])(nil)
+	_ Set[[]int]                    = (*SliceSet[int])(nil)
+	_ MutableSet[[]int]             = (*SliceSet[int])(nil)
+	_ collections.MutableSet[[]int] = (*SliceSet[int])(nil)
+	_ fmt.Stringer                  = (*SliceSet[int])(nil)
 )
 
 type sliceNode[E comparable, V any] struct {
@@ -27,10 +27,13 @@ type sliceNode[E comparable, V any] struct {
 	hasValue bool
 }
 
-type sliceMap[E comparable, V any] struct {
-	root      *sliceNode[E, V]
-	size      int
-	iterDepth int
+// SliceMap is a prefix-tree map for comparable slice keys. Do not use a
+// zero-value SliceMap directly; construct one with NewSliceMap.
+type SliceMap[E comparable, V any] struct {
+	root     *sliceNode[E, V]
+	size     int
+	inBulk   bool
+	selfIter bool
 }
 
 type sliceEntry[E comparable, V any] struct {
@@ -38,24 +41,37 @@ type sliceEntry[E comparable, V any] struct {
 	val V
 }
 
-type sliceSet[E comparable] struct {
-	m *sliceMap[E, struct{}]
+type slicePathStep[E comparable, V any] struct {
+	parent *sliceNode[E, V]
+	elem   E
 }
 
-func newSliceMap[E comparable, V any]() *sliceMap[E, V] {
-	return &sliceMap[E, V]{
+type sliceIterFrame[E comparable, V any] struct {
+	node  *sliceNode[E, V]
+	elem  E
+	depth int
+}
+
+// SliceSet is a prefix-tree set for comparable slice elements. Do not use a
+// zero-value SliceSet directly; construct one with NewSliceSet.
+type SliceSet[E comparable] struct {
+	m *SliceMap[E, struct{}]
+}
+
+func newSliceMap[E comparable, V any]() *SliceMap[E, V] {
+	return &SliceMap[E, V]{
 		root: &sliceNode[E, V]{},
 	}
 }
 
-func newSliceSet[E comparable]() *sliceSet[E] {
-	return &sliceSet[E]{
+func newSliceSet[E comparable]() *SliceSet[E] {
+	return &SliceSet[E]{
 		m: newSliceMap[E, struct{}](),
 	}
 }
 
 // Put associates the specified value with the specified key in the map.
-func (m *sliceMap[E, V]) Put(key []E, value V) {
+func (m *SliceMap[E, V]) Put(key []E, value V) {
 	node := m.root
 	for i := 0; i < len(key); i++ {
 		if node.children == nil {
@@ -78,11 +94,16 @@ func (m *sliceMap[E, V]) Put(key []E, value V) {
 
 // PutAll copies all key-value pairs from seq into the map, overwriting values
 // for existing keys.
-func (m *sliceMap[E, V]) PutAll(seq iter.Seq2[[]E, V]) {
+func (m *SliceMap[E, V]) PutAll(seq iter.Seq2[[]E, V]) {
+	prevBulk, prevSelf := m.inBulk, m.selfIter
+	m.inBulk = true
+	m.selfIter = false
+	defer m.restoreBulk(prevBulk, prevSelf)
+
 	var buf []sliceEntry[E, V]
 	buffered := false
 	for k, v := range seq {
-		if buffered || m.iterDepth > 0 {
+		if buffered || m.selfIter {
 			buffered = true
 			buf = append(buf, sliceEntry[E, V]{key: slices.Clone(k), val: v})
 			continue
@@ -95,31 +116,90 @@ func (m *sliceMap[E, V]) PutAll(seq iter.Seq2[[]E, V]) {
 }
 
 // Remove removes the mapping for the specified key from the map if present.
-func (m *sliceMap[E, V]) Remove(key []E) {
-	if m.removeNode(m.root, key, 0) {
-		m.size--
+func (m *SliceMap[E, V]) Remove(key []E) {
+	var pathBuf [64]slicePathStep[E, V]
+	path := pathBuf[:0]
+	node := m.root
+	for i := 0; i < len(key); i++ {
+		if node.children == nil {
+			return
+		}
+		elem := key[i]
+		next, ok := node.children[elem]
+		if !ok {
+			return
+		}
+		path = append(path, slicePathStep[E, V]{parent: node, elem: elem})
+		node = next
+	}
+	if !node.hasValue {
+		return
+	}
+	node.hasValue = false
+	var zero V
+	node.value = zero
+	m.size--
+	for i := len(path) - 1; i >= 0; i-- {
+		step := path[i]
+		child := step.parent.children[step.elem]
+		if child.hasValue || len(child.children) > 0 {
+			break
+		}
+		delete(step.parent.children, step.elem)
 	}
 }
 
 // RemovePrefix removes all key-value pairs whose keys start with the given
 // prefix.
-func (m *sliceMap[E, V]) RemovePrefix(prefix []E) {
+func (m *SliceMap[E, V]) RemovePrefix(prefix []E) {
 	if len(prefix) == 0 {
 		m.Clear()
 		return
 	}
-	m.removePrefixNode(m.root, prefix, 0)
+	var pathBuf [64]slicePathStep[E, V]
+	path := pathBuf[:0]
+	node := m.root
+	for i := 0; i < len(prefix)-1; i++ {
+		if node.children == nil {
+			return
+		}
+		elem := prefix[i]
+		next, ok := node.children[elem]
+		if !ok {
+			return
+		}
+		path = append(path, slicePathStep[E, V]{parent: node, elem: elem})
+		node = next
+	}
+	if node.children == nil {
+		return
+	}
+	lastElem := prefix[len(prefix)-1]
+	target, ok := node.children[lastElem]
+	if !ok {
+		return
+	}
+	m.size -= countSliceValues(target)
+	delete(node.children, lastElem)
+	for i := len(path) - 1; i >= 0; i-- {
+		step := path[i]
+		child := step.parent.children[step.elem]
+		if child.hasValue || len(child.children) > 0 {
+			break
+		}
+		delete(step.parent.children, step.elem)
+	}
 }
 
 // Clear removes all key-value pairs from the map.
-func (m *sliceMap[E, V]) Clear() {
+func (m *SliceMap[E, V]) Clear() {
 	m.root = &sliceNode[E, V]{}
 	m.size = 0
 }
 
 // Get returns the value associated with the specified key, and a boolean
 // indicating whether it was found.
-func (m *sliceMap[E, V]) Get(key []E) (V, bool) {
+func (m *SliceMap[E, V]) Get(key []E) (V, bool) {
 	node := m.getNode(key)
 	if node != nil && node.hasValue {
 		return node.value, true
@@ -129,24 +209,24 @@ func (m *sliceMap[E, V]) Get(key []E) (V, bool) {
 }
 
 // ContainsKey returns true if the map contains a mapping for the specified key.
-func (m *sliceMap[E, V]) ContainsKey(key []E) bool {
+func (m *SliceMap[E, V]) ContainsKey(key []E) bool {
 	node := m.getNode(key)
 	return node != nil && node.hasValue
 }
 
 // Size returns the number of key-value pairs in the map.
-func (m *sliceMap[E, V]) Size() int {
+func (m *SliceMap[E, V]) Size() int {
 	return m.size
 }
 
 // Empty returns true if the map contains no key-value pairs.
-func (m *sliceMap[E, V]) Empty() bool {
+func (m *SliceMap[E, V]) Empty() bool {
 	return m.size == 0
 }
 
 // HasPrefix returns true if at least one key in the map starts with the given
 // prefix.
-func (m *sliceMap[E, V]) HasPrefix(prefix []E) bool {
+func (m *SliceMap[E, V]) HasPrefix(prefix []E) bool {
 	if len(prefix) == 0 {
 		return m.size > 0
 	}
@@ -155,7 +235,7 @@ func (m *sliceMap[E, V]) HasPrefix(prefix []E) bool {
 
 // LongestPrefixOf returns the longest key in the map that is a prefix of the
 // given query.
-func (m *sliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
+func (m *SliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
 	node := m.root
 	longestLen := -1
 	var longestVal V
@@ -191,7 +271,7 @@ func (m *sliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool) {
 
 // ShortestPrefixOf returns the shortest key in the map that is a prefix of the
 // given query.
-func (m *sliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool) {
+func (m *SliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool) {
 	node := m.root
 	if node.hasValue {
 		return []E{}, node.value, true
@@ -216,20 +296,20 @@ func (m *sliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool) {
 }
 
 // All returns an iterator over all key-value pairs in the map.
-func (m *sliceMap[E, V]) All() iter.Seq2[[]E, V] {
+func (m *SliceMap[E, V]) All() iter.Seq2[[]E, V] {
 	return func(yield func([]E, V) bool) {
 		if m.size == 0 {
 			return
 		}
-		buf := make([]E, 0, 8)
-		m.iterDepth++
-		m.iterate(m.root, &buf, yield)
-		m.iterDepth--
+		if m.inBulk {
+			m.selfIter = true
+		}
+		m.iterate(m.root, nil, yield)
 	}
 }
 
 // Keys returns an iterator over all keys in the map.
-func (m *sliceMap[E, V]) Keys() iter.Seq[[]E] {
+func (m *SliceMap[E, V]) Keys() iter.Seq[[]E] {
 	return func(yield func([]E) bool) {
 		for k := range m.All() {
 			if !yield(k) {
@@ -240,20 +320,21 @@ func (m *sliceMap[E, V]) Keys() iter.Seq[[]E] {
 }
 
 // Values returns an iterator over all values in the map.
-func (m *sliceMap[E, V]) Values() iter.Seq[V] {
+func (m *SliceMap[E, V]) Values() iter.Seq[V] {
 	return func(yield func(V) bool) {
 		if m.size == 0 {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.iterateValues(m.root, yield)
-		m.iterDepth--
 	}
 }
 
 // EntriesWithPrefix returns an iterator over all key-value pairs whose keys
 // start with the given prefix.
-func (m *sliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
+func (m *SliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func([]E, V) bool) {
@@ -261,17 +342,16 @@ func (m *sliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V] {
 		if node == nil {
 			return
 		}
-		buf := make([]E, len(prefixSnap), len(prefixSnap)+8)
-		copy(buf, prefixSnap)
-		m.iterDepth++
-		m.iterate(node, &buf, yield)
-		m.iterDepth--
+		if m.inBulk {
+			m.selfIter = true
+		}
+		m.iterate(node, prefixSnap, yield)
 	}
 }
 
 // KeysWithPrefix returns an iterator over all keys that start with the given
 // prefix.
-func (m *sliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
+func (m *SliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 	entries := m.EntriesWithPrefix(prefix)
 	return func(yield func([]E) bool) {
 		for k := range entries {
@@ -284,7 +364,7 @@ func (m *sliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E] {
 
 // ValuesWithPrefix returns an iterator over all values whose keys start with
 // the given prefix.
-func (m *sliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
+func (m *SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 	prefixSnap := make([]E, len(prefix))
 	copy(prefixSnap, prefix)
 	return func(yield func(V) bool) {
@@ -292,23 +372,25 @@ func (m *sliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V] {
 		if node == nil {
 			return
 		}
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		m.iterateValues(node, yield)
-		m.iterDepth--
 	}
 }
 
 // PrefixesOf returns an iterator over all key-value pairs in the map whose
 // keys are a prefix of the given query.
-func (m *sliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
+func (m *SliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 	querySnap := make([]E, len(query))
 	copy(querySnap, query)
 	return func(yield func([]E, V) bool) {
 		node := m.root
-		m.iterDepth++
+		if m.inBulk {
+			m.selfIter = true
+		}
 		if node.hasValue {
 			if !yield([]E{}, node.value) {
-				m.iterDepth--
 				return
 			}
 		}
@@ -325,17 +407,15 @@ func (m *sliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V] {
 				keyCopy := make([]E, i+1)
 				copy(keyCopy, querySnap[:i+1])
 				if !yield(keyCopy, node.value) {
-					m.iterDepth--
 					return
 				}
 			}
 		}
-		m.iterDepth--
 	}
 }
 
 // String returns the string representation of the map.
-func (m *sliceMap[E, V]) String() string {
+func (m *SliceMap[E, V]) String() string {
 	if m.size == 0 {
 		return "map[]"
 	}
@@ -354,20 +434,35 @@ func (m *sliceMap[E, V]) String() string {
 }
 
 // Add inserts the specified element into the set.
-func (s *sliceSet[E]) Add(item []E) {
+func (s *SliceSet[E]) Add(item []E) {
 	s.m.Put(item, struct{}{})
 }
 
 // AddAll inserts all elements from the given sequence into the set.
-func (s *sliceSet[E]) AddAll(sequence iter.Seq[[]E]) {
+func (s *SliceSet[E]) AddAll(sequence iter.Seq[[]E]) {
+	prevBulk, prevSelf := s.m.inBulk, s.m.selfIter
+	s.m.inBulk = true
+	s.m.selfIter = false
+	defer s.m.restoreBulk(prevBulk, prevSelf)
+
+	var buf [][]E
+	buffered := false
 	for t := range sequence {
+		if buffered || s.m.selfIter {
+			buffered = true
+			buf = append(buf, slices.Clone(t))
+			continue
+		}
+		s.Add(t)
+	}
+	for _, t := range buf {
 		s.Add(t)
 	}
 }
 
 // Remove removes and returns an element from the set.
 // It panics if the set is empty.
-func (s *sliceSet[E]) Remove() []E {
+func (s *SliceSet[E]) Remove() []E {
 	for k := range s.m.Keys() {
 		s.m.Remove(k)
 		return k
@@ -376,31 +471,22 @@ func (s *sliceSet[E]) Remove() []E {
 }
 
 // RemoveElement removes the specified element from the set if present.
-func (s *sliceSet[E]) RemoveElement(item []E) {
+func (s *SliceSet[E]) RemoveElement(item []E) {
 	s.m.Remove(item)
 }
 
 // RemoveAll removes all elements of the specified collection from this set.
-func (s *sliceSet[E]) RemoveAll(other collections.Collection[[]E]) {
-	if s.Empty() {
-		return
-	}
-	if otherSet, ok := other.(*sliceSet[E]); ok && otherSet == s {
-		s.Clear()
-		return
-	}
-	for t := range other.All() {
-		s.RemoveElement(t)
-	}
+func (s *SliceSet[E]) RemoveAll(other collections.Collection[[]E]) {
+	setRemoveAll(s, s, other)
 }
 
 // RetainAll retains only the elements in this set that are contained in the
 // specified collection.
-func (s *sliceSet[E]) RetainAll(other collections.Collection[[]E]) {
+func (s *SliceSet[E]) RetainAll(other collections.Collection[[]E]) {
 	if s.Empty() {
 		return
 	}
-	if otherSet, ok := other.(*sliceSet[E]); ok && otherSet == s {
+	if otherSet, ok := other.(*SliceSet[E]); ok && otherSet == s {
 		return
 	}
 	newMap := newSliceMap[E, struct{}]()
@@ -413,78 +499,70 @@ func (s *sliceSet[E]) RetainAll(other collections.Collection[[]E]) {
 }
 
 // RemovePrefix removes all elements that start with the given prefix.
-func (s *sliceSet[E]) RemovePrefix(prefix []E) {
+func (s *SliceSet[E]) RemovePrefix(prefix []E) {
 	s.m.RemovePrefix(prefix)
 }
 
 // Clear removes all elements from the set.
-func (s *sliceSet[E]) Clear() {
+func (s *SliceSet[E]) Clear() {
 	s.m.Clear()
 }
 
 // Contains returns true if this set contains the specified element.
-func (s *sliceSet[E]) Contains(item []E) bool {
+func (s *SliceSet[E]) Contains(item []E) bool {
 	return s.m.ContainsKey(item)
 }
 
 // ContainsAll returns true if this set contains all elements of the specified
 // collection.
-func (s *sliceSet[E]) ContainsAll(other collections.Collection[[]E]) bool {
-	if otherSet, ok := other.(*sliceSet[E]); ok && otherSet == s {
-		return true
-	}
-	for item := range other.All() {
-		if !s.Contains(item) {
-			return false
-		}
-	}
-	return true
+func (s *SliceSet[E]) ContainsAll(other collections.Collection[[]E]) bool {
+	return setContainsAll(s, s, other)
 }
 
 // Size returns the number of elements in the set.
-func (s *sliceSet[E]) Size() int {
+func (s *SliceSet[E]) Size() int {
 	return s.m.Size()
 }
 
 // Empty returns true if the set contains no elements.
-func (s *sliceSet[E]) Empty() bool {
+func (s *SliceSet[E]) Empty() bool {
 	return s.m.Empty()
 }
 
 // HasPrefix returns true if at least one element in the set starts with the
 // given prefix.
-func (s *sliceSet[E]) HasPrefix(prefix []E) bool {
+func (s *SliceSet[E]) HasPrefix(prefix []E) bool {
 	return s.m.HasPrefix(prefix)
 }
 
 // LongestPrefixOf returns the longest element in the set that is a prefix of
 // the given query.
-func (s *sliceSet[E]) LongestPrefixOf(query []E) ([]E, bool) {
+func (s *SliceSet[E]) LongestPrefixOf(query []E) ([]E, bool) {
 	k, _, ok := s.m.LongestPrefixOf(query)
 	return k, ok
 }
 
 // ShortestPrefixOf returns the shortest element in the set that is a prefix of
 // the given query.
-func (s *sliceSet[E]) ShortestPrefixOf(query []E) ([]E, bool) {
+func (s *SliceSet[E]) ShortestPrefixOf(query []E) ([]E, bool) {
 	k, _, ok := s.m.ShortestPrefixOf(query)
 	return k, ok
 }
 
 // All returns an iterator over all elements in the set.
-func (s *sliceSet[E]) All() iter.Seq[[]E] {
+func (s *SliceSet[E]) All() iter.Seq[[]E] {
 	return s.m.Keys()
 }
 
 // ElementsWithPrefix returns an iterator over all elements that start with the
 // given prefix.
-func (s *sliceSet[E]) ElementsWithPrefix(prefix []E) iter.Seq[[]E] {
+func (s *SliceSet[E]) ElementsWithPrefix(prefix []E) iter.Seq[[]E] {
 	return s.m.KeysWithPrefix(prefix)
 }
 
 // PrefixesOf returns an iterator over all elements in the set that are a
 // prefix of the given query.
-func (s *sliceSet[E]) PrefixesOf(query []E) iter.Seq[[]E] {
+func (s *SliceSet[E]) PrefixesOf(query []E) iter.Seq[[]E] {
 	entries := s.m.PrefixesOf(query)
 	return func(yield func([]E) bool) {
 		for k := range entries {
@@ -496,7 +574,7 @@ func (s *sliceSet[E]) PrefixesOf(query []E) iter.Seq[[]E] {
 }
 
 // String returns the string representation of the set.
-func (s *sliceSet[E]) String() string {
+func (s *SliceSet[E]) String() string {
 	if s.Empty() {
 		return "[]"
 	}
@@ -514,7 +592,12 @@ func (s *sliceSet[E]) String() string {
 	return sb.String()
 }
 
-func (m *sliceMap[E, V]) getNode(prefix []E) *sliceNode[E, V] {
+func (m *SliceMap[E, V]) restoreBulk(prevBulk, prevSelf bool) {
+	m.inBulk = prevBulk
+	m.selfIter = prevSelf
+}
+
+func (m *SliceMap[E, V]) getNode(prefix []E) *sliceNode[E, V] {
 	node := m.root
 	for i := 0; i < len(prefix); i++ {
 		if node.children == nil {
@@ -529,99 +612,63 @@ func (m *sliceMap[E, V]) getNode(prefix []E) *sliceNode[E, V] {
 	return node
 }
 
-func (m *sliceMap[E, V]) removeNode(node *sliceNode[E, V], key []E, depth int) bool {
-	if depth == len(key) {
-		if !node.hasValue {
-			return false
-		}
-		node.hasValue = false
-		var zero V
-		node.value = zero
-		return true
-	}
-	if node.children == nil {
-		return false
-	}
-	elem := key[depth]
-	next, ok := node.children[elem]
-	if !ok {
-		return false
-	}
-	removed := m.removeNode(next, key, depth+1)
-	if removed && !next.hasValue && len(next.children) == 0 {
-		delete(node.children, elem)
-	}
-	return removed
-}
-
-func (m *sliceMap[E, V]) removePrefixNode(node *sliceNode[E, V], prefix []E, depth int) bool {
-	if depth == len(prefix)-1 {
-		if node.children == nil {
-			return false
-		}
-		elem := prefix[depth]
-		target, ok := node.children[elem]
-		if !ok {
-			return false
-		}
-		m.size -= m.countValues(target)
-		delete(node.children, elem)
-		return true
-	}
-	if node.children == nil {
-		return false
-	}
-	elem := prefix[depth]
-	next, ok := node.children[elem]
-	if !ok {
-		return false
-	}
-	removed := m.removePrefixNode(next, prefix, depth+1)
-	if removed && !next.hasValue && len(next.children) == 0 {
-		delete(node.children, elem)
-	}
-	return removed
-}
-
-func (m *sliceMap[E, V]) countValues(node *sliceNode[E, V]) int {
+func countSliceValues[E comparable, V any](start *sliceNode[E, V]) int {
+	var stackBuf [64]*sliceNode[E, V]
+	stack := append(stackBuf[:0], start)
 	count := 0
-	if node.hasValue {
-		count++
-	}
-	for _, child := range node.children {
-		count += m.countValues(child)
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if node.hasValue {
+			count++
+		}
+		for _, child := range node.children {
+			stack = append(stack, child)
+		}
 	}
 	return count
 }
 
-func (m *sliceMap[E, V]) iterate(node *sliceNode[E, V], buf *[]E, yield func([]E, V) bool) bool {
-	if node.hasValue {
-		keyCopy := make([]E, len(*buf))
-		copy(keyCopy, *buf)
-		if !yield(keyCopy, node.value) {
-			return false
+func (m *SliceMap[E, V]) iterate(start *sliceNode[E, V], prefix []E, yield func([]E, V) bool) {
+	var stackBuf [64]sliceIterFrame[E, V]
+	stack := append(stackBuf[:0], sliceIterFrame[E, V]{node: start, depth: len(prefix)})
+	buf := make([]E, len(prefix), len(prefix)+8)
+	copy(buf, prefix)
+
+	for len(stack) > 0 {
+		f := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if f.depth > len(prefix) {
+			buf = append(buf[:f.depth-1], f.elem)
+		}
+		node := f.node
+		if node.hasValue {
+			keyCopy := make([]E, len(buf))
+			copy(keyCopy, buf)
+			if !yield(keyCopy, node.value) {
+				return
+			}
+		}
+		for k, next := range node.children {
+			stack = append(stack, sliceIterFrame[E, V]{node: next, elem: k, depth: f.depth + 1})
 		}
 	}
-	for k, next := range node.children {
-		*buf = append(*buf, k)
-		if !m.iterate(next, buf, yield) {
-			return false
-		}
-		*buf = (*buf)[:len(*buf)-1]
-	}
-	return true
 }
 
-func (m *sliceMap[E, V]) iterateValues(node *sliceNode[E, V], yield func(V) bool) bool {
-	if node.hasValue {
-		if !yield(node.value) {
-			return false
+func (m *SliceMap[E, V]) iterateValues(start *sliceNode[E, V], yield func(V) bool) {
+	var stackBuf [64]*sliceNode[E, V]
+	stack := append(stackBuf[:0], start)
+
+	for len(stack) > 0 {
+		node := stack[len(stack)-1]
+		stack = stack[:len(stack)-1]
+		if node.hasValue {
+			if !yield(node.value) {
+				return
+			}
+		}
+		for _, next := range node.children {
+			stack = append(stack, next)
 		}
 	}
-	for _, next := range node.children {
-		if !m.iterateValues(next, yield) {
-			return false
-		}
-	}
-	return true
 }

@@ -95,8 +95,9 @@ func WithCapacity(capacity int) Option {
 // or access order. Do not use a zero-value LinkedHashSet directly; construct
 // one with New.
 type LinkedHashSet[T comparable] struct {
-	m         *linkedhashmap.LinkedHashMap[T, struct{}]
-	iterDepth int
+	m        *linkedhashmap.LinkedHashMap[T, struct{}]
+	inBulk   bool
+	selfIter bool
 }
 
 // New creates an empty LinkedHashSet configured with the given options.
@@ -107,6 +108,9 @@ func New[T comparable](opts ...Option) *LinkedHashSet[T] {
 		maxElements: math.MaxInt,
 	}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("linkedhashset: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -152,10 +156,15 @@ func (s *LinkedHashSet[T]) AddLast(item T) {
 
 // AddAll inserts all elements from the given sequence into the set.
 func (s *LinkedHashSet[T]) AddAll(sequence iter.Seq[T]) {
+	prevBulk, prevSelf := s.inBulk, s.selfIter
+	s.inBulk = true
+	s.selfIter = false
+	defer s.restoreBulk(prevBulk, prevSelf)
+
 	var buf []T
 	buffered := false
 	for t := range sequence {
-		if buffered || s.iterDepth > 0 {
+		if buffered || s.selfIter {
 			buffered = true
 			buf = append(buf, t)
 			continue
@@ -287,28 +296,28 @@ func (s *LinkedHashSet[T]) Empty() bool {
 // All returns an iterator over the elements in the set in encounter order.
 func (s *LinkedHashSet[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.Keys() {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
 // Backward returns an iterator over the elements in reverse encounter order.
 func (s *LinkedHashSet[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s.iterDepth++
+		if s.inBulk {
+			s.selfIter = true
+		}
 		for k := range s.m.BackwardKeys() {
 			if !yield(k) {
-				s.iterDepth--
 				return
 			}
 		}
-		s.iterDepth--
 	}
 }
 
@@ -330,4 +339,9 @@ func (s *LinkedHashSet[T]) String() string {
 	}
 	sb.WriteByte(']')
 	return sb.String()
+}
+
+func (s *LinkedHashSet[T]) restoreBulk(prevBulk, prevSelf bool) {
+	s.inBulk = prevBulk
+	s.selfIter = prevSelf
 }

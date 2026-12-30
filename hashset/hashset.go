@@ -13,8 +13,8 @@
 //   - Size, Empty, Clear: O(1)
 //   - All: O(n) in unspecified iteration order
 //   - AddAll, ContainsAll, RemoveAll: average O(m) for input size m
-//   - RetainAll: average O(min(n, m)) for *HashSet, O(n) for other Set types,
-//     or O(m) for general collections
+//   - RetainAll: average O(min(n, m)) for *HashSet, O(n * C) for other Set
+//     types (where C is other.Contains cost), or O(m) for general collections
 //
 // # Construction and behavior
 //
@@ -71,6 +71,9 @@ type HashSet[T comparable] struct {
 func New[T comparable](opts ...Option) *HashSet[T] {
 	cfg := &config{}
 	for _, opt := range opts {
+		if opt == nil {
+			panic("hashset: option cannot be nil")
+		}
 		opt(cfg)
 	}
 	if cfg.capacity < 0 {
@@ -132,7 +135,7 @@ func (s *HashSet[T]) RetainAll(other collections.Collection[T]) {
 		if otherSet == s {
 			return
 		}
-		if len(otherSet.m)*8 < len(s.m) {
+		if len(otherSet.m) <= (len(s.m)-1)/8 {
 			keep := make(map[T]struct{}, len(otherSet.m))
 			for item := range otherSet.m {
 				if _, exists := s.m[item]; exists {
