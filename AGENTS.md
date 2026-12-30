@@ -23,6 +23,9 @@ This file defines architecture invariants, package layout, coding standards, and
 - **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
   explicit capacity configuration (`Option` and `WithCapacity`). Scope `Clear` and bulk or word scans to active elements
   (`size` or `maxWordInUse`) rather than unused capacity, and keep `# Complexity` doc bounds synchronized with code.
+- **General-purpose trade-offs**: Optimize for broad real-world workloads without catastrophic worst cases, not narrow
+  microbenchmarks. Reject added complexity, default-only fast paths, or unbounded peak-memory retention unless
+  `internal/workload` shows clear throughput, memory, or GC gains without regressing spiky or small-instance workloads.
 - **No unsupported operation panics**: Follow the Interface Segregation Principle. Never declare or embed methods that
   compile but panic at runtime because a type doesn't support them (such as `AddFirst` or `PutFirst` on sorted
   collections).
@@ -98,6 +101,9 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   amortizing `b.StopTimer()` and `b.StartTimer()` across batches rather than per `b.N` iteration on fast operations.
   Measure steady-state mutators with balanced add and remove pairs, require `0 B/op` and `0 allocs/op` on read paths,
   and benchmark `WithCapacity` preallocation.
+- **Real-world workloads** (`internal/workload`): Run `go test -race -v ./internal/workload` and
+  `go test -run '^$' -bench . -benchmem ./internal/workload` for engine changes. Cover memory lifecycle (spike-and-drain
+  retention, pointer clearing, small-instance overhead, GC scan cost) and Zipfian workloads with `b.ReportMetric`.
 - **Runnable examples** (`example_test.go`): Showcase idiomatic usage in `package <pkg>_test` using standard
   constructors and direct `for ... range` loops over `iter.Seq` or `iter.Seq2` without `slices.Collect` or sorting
   workarounds. End deterministic examples with `// Output:` and unordered collections (`hashmap`, `hashset`, `graph`,

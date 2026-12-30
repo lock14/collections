@@ -76,6 +76,18 @@ jobs:
               echo "No existing package changes detected. Benchmarks skipped."
             } >> "$GITHUB_STEP_SUMMARY"
           else
+            HAS_WORKLOAD=false
+            for p in "${PKGS[@]}"; do
+              if [ "$p" = "./internal/workload" ]; then
+                HAS_WORKLOAD=true
+                break
+              fi
+            done
+            if [ "$HAS_WORKLOAD" = false ] && \
+               git rev-parse --verify "$BASE:internal/workload/bench_test.go" >/dev/null 2>&1 && \
+               [ -f "internal/workload/bench_test.go" ]; then
+              PKGS+=("./internal/workload")
+            fi
             JSON=$(printf "%s\n" "${PKGS[@]}" | jq -R . | jq -s -c .)
             echo "Detected packages for benchmark matrix: $JSON"
             {

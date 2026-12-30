@@ -82,7 +82,8 @@ The root package (`collections.go`) and domain subpackages define composable rea
   `labeledgraph`).
 - Test flags and environment variables: `go test` suites accept `-rapid.checks`, `-rapid.steps`, `-rapid.shrinktime`,
   and `-rapid.seed` for `Test*_Properties`, plus `RUN_EMPIRICAL_COMPLEXITY=1` to enable `Test*_EmpiricalComplexity`
-  Big-O curve-fitting suites.
+  Big-O curve-fitting suites. `internal/workload` holds realistic macro-workload benchmarks and memory-lifecycle tests
+  reporting `live-B`, `retained-B`, and `gc-us` metrics.
 
 ## Architecture and modular packages
 
@@ -118,6 +119,8 @@ The root package (`collections.go`) and domain subpackages define composable rea
 - **Non-concurrent**: Collections aren't thread-safe by design, matching Go's built-in slice and map contracts.
 - **Zero-allocation reads**: Read operations such as `Get`, `Contains`, `Peek`, `Size`, and `Empty` don't allocate on
   the heap.
+- **General-purpose trade-offs**: Engine changes prioritize broad real-world workloads and predictable memory
+  reclamation verified in `internal/workload` rather than narrow microbenchmark optimizations.
 - **Panic semantics**:
   - Out-of-bounds indexing in `Get`, `Set`, `Insert`, and `RemoveAt` panics, matching built-in slice indexing.
   - Positional access or extraction on an empty collection (such as `Remove`, `Pop`, `Peek`, `First`, or `PollFirst`)
