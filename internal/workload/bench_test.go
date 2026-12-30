@@ -8,6 +8,7 @@ import (
 
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/arraylist"
+	"github.com/lock14/collections/bimap"
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/disjointset"
@@ -18,6 +19,7 @@ import (
 	"github.com/lock14/collections/linkedhashmap"
 	"github.com/lock14/collections/linkedlist"
 	"github.com/lock14/collections/prioritymap"
+	"github.com/lock14/collections/ringbuffer"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/trie"
 )
@@ -669,5 +671,44 @@ func BenchmarkWorkload_DisjointSet_Components(b *testing.B) {
 		a := trace[i&(traceLen-1)]
 		c := trace[(i+17)&(traceLen-1)]
 		benchSinkBool = d.Connected(a, c)
+	}
+}
+
+func BenchmarkWorkload_RingBuffer_SlidingMetrics(b *testing.B) {
+	const window = 1024
+	r := ringbuffer.New[float64](window)
+	for i := range window {
+		_, _ = r.Push(float64(i))
+	}
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		evicted, _ := r.Push(float64(i))
+		benchSinkFloat = evicted
+	}
+}
+
+func BenchmarkWorkload_BiMap_StringInterning(b *testing.B) {
+	const (
+		vocab    = 10000
+		traceLen = 65536
+	)
+	names := make([]string, vocab)
+	m := bimap.New[int, string](bimap.WithCapacity(vocab))
+	for i := range vocab {
+		s := fmt.Sprintf("symbol_%05d", i)
+		names[i] = s
+		m.Set(i, s)
+	}
+	trace := buildZipfTrace(vocab, traceLen, 89)
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		idx := trace[i&(traceLen-1)]
+		if i&1 == 0 {
+			benchSinkString, benchSinkBool = m.Get(idx)
+		} else {
+			benchSinkInt, benchSinkBool = m.GetKey(names[idx])
+		}
 	}
 }

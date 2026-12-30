@@ -31,6 +31,8 @@ go doc github.com/lock14/collections/<pkg>
 | Plain indexed sequence or unordered map | Built-in `[]T`, `map[K]V` | Built-in literals or `make` |
 | Bounded LRU cache or encounter-ordered map | `linkedhashmap` | `New`, `NewLRU` |
 | Bounded LRU cache or encounter-ordered set | `linkedhashset` | `New`, `NewLRU` |
+| Bidirectional 1-to-1 key-value lookup | `bimap` | `New` |
+| Fixed-capacity overwriting ring buffer | `ringbuffer` | `New` |
 | Priority queue or binary heap | `heap` | `New`, `NewMax`, `NewFunc` |
 | Indexed priority queue (update or delete by key) | `prioritymap` | `New`, `NewMax`, `NewFunc` |
 | Union-find or connected components | `disjointset` | `New` |
@@ -60,8 +62,8 @@ go doc github.com/lock14/collections/<pkg>
   `PeekBack`, `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of
   panicking. `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
 - **Zero-value safety**: Non-comparator types work immediately at their zero value. Types requiring constructor
-  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`, and `prioritymap.PriorityMap`) treat
-  zero-value reads as empty and panic on mutation unless constructed first.
+  parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`, `prioritymap.PriorityMap`, and
+  `ringbuffer.RingBuffer`) treat zero-value reads as empty and panic on mutation unless constructed first.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**: `graph` and `labeledgraph` encode directedness in separate `Undirected` and `Directed` concrete
