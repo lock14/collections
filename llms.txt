@@ -1,6 +1,6 @@
 # Collections
 
-> Generic data structures and collection interfaces for Go 1.23 and later.
+> Generic data structures and collection interfaces for Go 1.24 and later.
 
 ## Overview
 
@@ -63,6 +63,9 @@ Domain subpackages define specialized interfaces and types:
   `ShortestPrefixOf`, and `PrefixesOf`.
 - `bitset.BitSet`: Word-aligned non-negative integer `collections.SortedSet[int]` adding `SetBit`, `ClearBit`, `GetBit`,
   `Flip`, `FlipRange`, `BitLen`, `Capacity`, `SetBits`, `ToBytes`, and `FromBytes`.
+- `bloom.Filter[T]`: Generic Bloom filter backed by `maphash.Comparable` with `New`, `NewWithParams`, `Add`, `AddAll`,
+  `Has`, `Union`, `Compatible`, `Clone`, `Clear`, `BitLen`, `HashCount`, `SetBits`, `EstimatedCount`, and
+  `EstimatedFalsePositiveRate`.
 - `graph.Undirected[V]` and `graph.Directed[V]`: Separate unlabeled graph types. `Undirected` provides `AddVertex`,
   `DeleteVertex`, `AddEdge`, `DeleteEdge`, `Clear`, `HasVertex`, `HasEdge`, `VertexCount`, `EdgeCount`, `Degree`,
   `Clone`, `Equal`, `Vertices`, `Neighbors` (`iter.Seq[V]`), and `Edges` (`iter.Seq2[V, V]`). `Directed` replaces
@@ -89,6 +92,7 @@ Domain subpackages define specialized interfaces and types:
 - `arraylist`: Slice-backed `ArrayList[T]` implementing `collections.List[T]` (`New`, `Wrap`, `Option`, `WithCapacity`).
 - `bitset`: Dense 64-bit word-aligned `BitSet` implementing `collections.SortedSet[int]` (`New`, `FromBytes`, `Option`,
   `WithCapacity`, `DefaultCapacity`).
+- `bloom`: Generic probabilistic `Filter[T]` using `maphash.Comparable` (`New`, `NewWithParams`).
 - `comparator`: Type-safe comparison primitives (`Comparator[T]`, `NaturalOrder`, `Reverse`).
 - `graph`: Unlabeled `Undirected[V]` and `Directed[V]` graphs (`NewUndirected`, `NewDirected`, `Option`, `WithCapacity`).
 - `hashmap`: Generic wrapper `HashMap[K, V]` implementing `collections.Map[K, V]` (`New`, `Wrap`, `Option`,

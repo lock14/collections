@@ -148,16 +148,11 @@ func AssertZeroAllocs(t *testing.T, name string, fn func()) {
 }
 
 // AssertZeroAllocsIter verifies zero heap allocations on range-over-func
-// iterators, skipping Go 1.23 where the initial rangefunc compiler escaped
-// nested iterator closures under -race (fixed in Go 1.24+).
+// iterators.
 func AssertZeroAllocsIter(t *testing.T, name string, fn func()) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		t.Helper()
-		ver := runtime.Version()
-		if ver == "go1.23" || strings.HasPrefix(ver, "go1.23.") {
-			t.Skipf("skipping rangefunc -race alloc check on %s", ver)
-		}
 		allocs := testing.AllocsPerRun(20, fn)
 		if allocs != 0 {
 			t.Fatalf("%s: got %.2f allocs/op, want 0", name, allocs)

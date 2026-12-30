@@ -8,6 +8,7 @@ import (
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/bitset"
+	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/labeledgraph"
@@ -414,5 +415,52 @@ func TestLabeledGraph_DAGMemoryFootprint(t *testing.T) {
 	)
 	if objsPerNode > 2.5 {
 		t.Errorf("DAG uses %.2f objects/node (exceeds 2.5; check lazy adjacency maps)", objsPerNode)
+	}
+}
+
+func TestBloom_URLMemoryFootprint(t *testing.T) {
+	const (
+		urlCount   = 20000
+		probeCount = 10000
+	)
+
+	urls := buildRealisticURLs(urlCount, 42)
+	base := forceGC()
+	f := bloom.New[string](urlCount, 0.01)
+	for _, u := range urls {
+		f.Add(u)
+	}
+	after := forceGC()
+	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
+	gcScan := measureGCScan(f, 5)
+	bytesPerKey := float64(liveBytes) / float64(urlCount)
+
+	for _, u := range urls {
+		if !f.Has(u) {
+			t.Fatalf("false negative for %q", u)
+		}
+	}
+
+	fps := 0
+	for i := range probeCount {
+		if f.Has(fmt.Sprintf("/unseen/path/%06d", i)) {
+			fps++
+		}
+	}
+	fpr := float64(fps) / float64(probeCount)
+	runtime.KeepAlive(urls)
+	runtime.KeepAlive(f)
+
+	t.Logf("live_MiB=%.4f bytes_per_key=%.2f gc_ms_per_cycle=%.3f empirical_fpr=%.4f",
+		float64(liveBytes)/(1024*1024),
+		bytesPerKey,
+		float64(gcScan.Microseconds())/1000.0,
+		fpr,
+	)
+	if bytesPerKey >= 2.0 {
+		t.Errorf("Bloom filter uses %.2f B/key (exceeds 2.0 B/key threshold)", bytesPerKey)
+	}
+	if fpr >= 0.025 {
+		t.Errorf("Bloom empirical FPR %.4f exceeds 0.025 threshold", fpr)
 	}
 }

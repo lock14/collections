@@ -1,0 +1,91 @@
+package bloom_test
+
+import (
+	"fmt"
+	"testing"
+
+	"github.com/lock14/collections/bloom"
+)
+
+var sinkBool bool
+
+func BenchmarkFilter_Add(b *testing.B) {
+	f := bloom.New[int](10000, 0.01)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		f.Add(i)
+	}
+}
+
+func BenchmarkFilter_Has_Hit(b *testing.B) {
+	const n = 10000
+	f := bloom.New[int](n, 0.01)
+	for i := range n {
+		f.Add(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkBool = f.Has(i % n)
+	}
+}
+
+func BenchmarkFilter_Has_Miss(b *testing.B) {
+	const n = 10000
+	f := bloom.New[int](n, 0.01)
+	for i := range n {
+		f.Add(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkBool = f.Has(n + (i % n))
+	}
+}
+
+func BenchmarkFilter_Add_String(b *testing.B) {
+	const n = 1024
+	keys := make([]string, n)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("key:%06d", i)
+	}
+	f := bloom.New[string](n, 0.01)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		f.Add(keys[i&(n-1)])
+	}
+}
+
+func BenchmarkFilter_Has_String(b *testing.B) {
+	const n = 1024
+	keys := make([]string, n)
+	for i := range keys {
+		keys[i] = fmt.Sprintf("key:%06d", i)
+	}
+	f := bloom.New[string](n, 0.01)
+	for _, k := range keys {
+		f.Add(k)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkBool = f.Has(keys[i&(n-1)])
+	}
+}
+
+func BenchmarkFilter_Clear(b *testing.B) {
+	f := bloom.New[int](10000, 0.01)
+	b.ReportAllocs()
+	for b.Loop() {
+		f.Clear()
+	}
+}
+
+func BenchmarkFilter_Union(b *testing.B) {
+	a := bloom.New[int](10000, 0.01)
+	other := a.Clone()
+	for i := range 1000 {
+		other.Add(i)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		a.Union(other)
+	}
+}

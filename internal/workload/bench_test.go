@@ -9,6 +9,7 @@ import (
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/arraylist"
 	"github.com/lock14/collections/bitset"
+	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/hashmap"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
@@ -583,4 +584,42 @@ func BenchmarkWorkload_ArrayList_BatchBuffer(b *testing.B) {
 		benchSinkInt = int(sum)
 		l.Clear()
 	}
+}
+
+func BenchmarkWorkload_Bloom_URLPrefilter(b *testing.B) {
+	const (
+		urlCount = 20000
+		traceLen = 65536
+	)
+
+	urls := buildRealisticURLs(urlCount, 42)
+	misses := make([]string, urlCount)
+	for i := range misses {
+		misses[i] = fmt.Sprintf("/unseen/path/%06d", i)
+	}
+	trace := buildZipfTrace(urlCount, traceLen, 43)
+
+	base := forceGC()
+	f := bloom.New[string](urlCount, 0.01)
+	for _, u := range urls {
+		f.Add(u)
+	}
+	after := forceGC()
+	livePerKey := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(urlCount)
+	gcScan := measureGCScan(f, 3)
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		idx := trace[i&(traceLen-1)]
+		if i&1 == 0 {
+			benchSinkBool = f.Has(urls[idx])
+		} else {
+			benchSinkBool = f.Has(misses[idx])
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(livePerKey, "live-B/key")
+	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+	runtime.KeepAlive(urls)
+	runtime.KeepAlive(misses)
 }

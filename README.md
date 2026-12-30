@@ -9,7 +9,7 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/lock14/collections.svg)](https://pkg.go.dev/github.com/lock14/collections)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Generic data structures and collection interfaces for Go 1.23 and later with zero external runtime dependencies. Every
+Generic data structures and collection interfaces for Go 1.24 and later with zero external runtime dependencies. Every
 package avoids interface boxing and runtime type assertions while providing zero-allocation read paths and standard Go
 range-over-function iterators.
 
@@ -47,7 +47,7 @@ func main() {
 
 ## Core usage patterns
 
-Configurable collections accept non-generic functional options (`Option`) and expose standard Go 1.23 `iter` iterators
+Configurable collections accept non-generic functional options (`Option`) and expose standard Go 1.24 `iter` iterators
 for traversal:
 
 - **Preallocate capacity, bulk-populate, or wrap existing storage**: Pass `WithCapacity(n)` to `New` on slice-backed,
@@ -58,6 +58,9 @@ for traversal:
 - **Configure ordering and B-tree degree**: Use `New` for `cmp.Ordered` types, or call `NewFunc` with a custom
   comparator function from package `comparator` (`heap.NewMax` constructs a max-heap for `cmp.Ordered` elements). Tune
   B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
+- **Prefilter membership checks**: Construct a probabilistic `bloom.Filter` with `bloom.New` from an expected item
+  count and target false positive rate, or `bloom.NewWithParams` for exact dimensions, and merge cloned shards with
+  `Union`.
 - **Query ranges, neighbors, and bitsets**: Call `From`, `To`, and `Between` for half-open range iteration on
   `treemap.TreeMap`, `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity
   lookups, read the bit length with `BitLen`, and serialize integer bitsets with `bitset.FromBytes` and
@@ -83,6 +86,7 @@ across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
 | [`arraylist`](https://pkg.go.dev/github.com/lock14/collections/arraylist) | List | `ArrayList[T]` | Slice-backed dynamic list implementing `collections.List[T]` (`New` and `Wrap`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
+| [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]` | Generic Bloom filter using `maphash.Comparable` with zero-allocation `Add` and `Has` (`New` and `NewWithParams`) |
 | [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
 | [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Undirected[V]`, `Directed[V]` | Unlabeled undirected and directed graphs (`NewUndirected` and `NewDirected`) |
 | [`hashmap`](https://pkg.go.dev/github.com/lock14/collections/hashmap) | Map | `HashMap[K, V]` | Generic wrapper around Go's built-in map (`New` and `Wrap`) |
