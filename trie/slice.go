@@ -5,18 +5,11 @@ import (
 	"iter"
 	"slices"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
 var (
-	_ Map[[]int, int]             = (*SliceMap[int, int])(nil)
-	_ collections.Map[[]int, int] = (*SliceMap[int, int])(nil)
-	_ fmt.Stringer                = (*SliceMap[int, int])(nil)
-
-	_ Set[[]int]             = (*SliceSet[int])(nil)
-	_ collections.Set[[]int] = (*SliceSet[int])(nil)
-	_ fmt.Stringer           = (*SliceSet[int])(nil)
+	_ fmt.Stringer = (*SliceMap[int, int])(nil)
+	_ fmt.Stringer = (*SliceSet[int])(nil)
 )
 
 const (
@@ -516,20 +509,89 @@ func (s *SliceSet[E]) Delete(item []E) {
 	s.m.Delete(item)
 }
 
-// DeleteAll removes all elements of other from this set.
-func (s *SliceSet[E]) DeleteAll(other collections.Set[[]E]) {
-	setDeleteAll(s, other)
-}
-
-// RetainAll retains only elements in this set that are also in other.
-func (s *SliceSet[E]) RetainAll(other collections.Set[[]E]) {
+// DeleteAll removes every element yielded by sequence from this set.
+func (s *SliceSet[E]) DeleteAll(sequence iter.Seq[[]E]) {
 	if s.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*SliceSet[E]); ok && otherSet == s {
+	prevBulk, prevSelf := s.m.inBulk, s.m.selfIter
+	s.m.inBulk = true
+	s.m.selfIter = false
+	defer s.m.restoreBulk(prevBulk, prevSelf)
+
+	var buf [][]E
+	buffered := false
+	for t := range sequence {
+		if buffered || s.m.selfIter {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Delete(t)
+	}
+	for _, t := range buf {
+		s.Delete(t)
+	}
+}
+
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *SliceSet[E]) DeleteFunc(del func([]E) bool) {
+	if del == nil {
+		panic("trie: predicate cannot be nil")
+	}
+	if s.Len() == 0 {
 		return
 	}
-	if other.Len() == 0 {
+	var drop [][]E
+	for t := range s.All() {
+		if del(t) {
+			drop = append(drop, t)
+		}
+	}
+	for _, t := range drop {
+		s.Delete(t)
+	}
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *SliceSet[E]) RetainFunc(keep func([]E) bool) {
+	if keep == nil {
+		panic("trie: predicate cannot be nil")
+	}
+	if s.Len() == 0 {
+		return
+	}
+	var drop [][]E
+	for t := range s.All() {
+		if !keep(t) {
+			drop = append(drop, t)
+		}
+	}
+	for _, t := range drop {
+		s.Delete(t)
+	}
+}
+
+// Union adds every element present in other to s. A nil other set is treated
+// as empty.
+func (s *SliceSet[E]) Union(other *SliceSet[E]) {
+	if other == nil || other == s || other.Len() == 0 {
+		return
+	}
+	for t := range other.All() {
+		s.Add(t)
+	}
+}
+
+// Intersect retains only elements in s that are also present in other. A nil
+// other set clears s.
+func (s *SliceSet[E]) Intersect(other *SliceSet[E]) {
+	if s.Len() == 0 || other == s {
+		return
+	}
+	if other == nil || other.Len() == 0 {
 		s.Clear()
 		return
 	}
@@ -554,6 +616,36 @@ func (s *SliceSet[E]) RetainAll(other collections.Set[[]E]) {
 	s.m = *newMap
 }
 
+// Difference removes every element present in other from s. A nil other set is
+// treated as empty.
+func (s *SliceSet[E]) Difference(other *SliceSet[E]) {
+	if s.Len() == 0 || other == nil || other.Len() == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	for t := range other.All() {
+		s.Delete(t)
+	}
+}
+
+// Equal reports whether s and other contain the exact same elements. A nil
+// other set is treated as empty.
+func (s *SliceSet[E]) Equal(other *SliceSet[E]) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return s.Len() == 0
+	}
+	if s.Len() != other.Len() {
+		return false
+	}
+	return s.HasAll(other.All())
+}
+
 // DeletePrefix removes all elements starting with prefix.
 func (s *SliceSet[E]) DeletePrefix(prefix []E) {
 	s.m.DeletePrefix(prefix)
@@ -569,9 +661,14 @@ func (s *SliceSet[E]) Has(item []E) bool {
 	return s.m.Has(item)
 }
 
-// HasAll reports whether this set contains all elements of other.
-func (s *SliceSet[E]) HasAll(other collections.Set[[]E]) bool {
-	return setHasAll(s, other)
+// HasAll reports whether this set contains every element yielded by sequence.
+func (s *SliceSet[E]) HasAll(sequence iter.Seq[[]E]) bool {
+	for item := range sequence {
+		if !s.Has(item) {
+			return false
+		}
+	}
+	return true
 }
 
 // Len returns the number of elements in the set.

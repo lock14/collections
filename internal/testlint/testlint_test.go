@@ -326,3 +326,97 @@ func TestPeak(t *testing.T) {
 		})
 	}
 }
+
+func TestCheckDir_ExampleCoverage(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		files    map[string]string
+		wantRule string
+	}{
+		{
+			name: "missing_func_example",
+			files: map[string]string{
+				"pkg/pkg.go": `package pkg
+func New() int { return 0 }
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "missing_method_example",
+			files: map[string]string{
+				"pkg/pkg.go": `package pkg
+type Set[T any] struct{}
+func (s *Set[T]) Add(T) {}
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "exact_and_suffix_match",
+			files: map[string]string{
+				"pkg/pkg.go": `package pkg
+func New() int { return 0 }
+type Set[T any] struct{}
+func (s *Set[T]) Add(T) {}
+`,
+				"pkg/example_test.go": `package pkg_test
+import "fmt"
+func ExampleNew() {
+	fmt.Println("ok")
+	// Output: ok
+}
+func ExampleSet_Add_basic() {
+	fmt.Println("ok")
+	// Output: ok
+}
+`,
+			},
+			wantRule: "",
+		},
+		{
+			name: "skips_internal_packages",
+			files: map[string]string{
+				"internal/helper/helper.go": `package helper
+func Do() {}
+`,
+			},
+			wantRule: "",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			for rel, src := range tc.files {
+				full := filepath.Join(dir, rel)
+				if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+					t.Fatalf("MkdirAll: %v", err)
+				}
+				if err := os.WriteFile(full, []byte(src), 0o600); err != nil {
+					t.Fatalf("WriteFile: %v", err)
+				}
+			}
+			findings, err := CheckDir(dir)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			if tc.wantRule == "" {
+				if len(findings) != 0 {
+					t.Fatalf("expected 0 findings, got %v", findings)
+				}
+				return
+			}
+			for _, f := range findings {
+				if f.Rule == tc.wantRule {
+					return
+				}
+			}
+			t.Fatalf("expected rule %q, got %v", tc.wantRule, findings)
+		})
+	}
+}

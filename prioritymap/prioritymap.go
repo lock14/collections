@@ -2,10 +2,10 @@
 //
 // [PriorityMap] maps unique comparable keys to priorities with O(log n)
 // insertion, arbitrary-key reprioritization, and arbitrary-key deletion. It
-// implements [collections.Map] and [fmt.Stringer]. Choose prioritymap for
-// schedulers, Dijkstra's algorithm, A* search, or timers where an existing
-// key's priority changes or needs cancellation. For a plain priority queue
-// without key lookup or reprioritization, use package heap.
+// implements [fmt.Stringer]. Choose prioritymap for schedulers, Dijkstra's
+// algorithm, A* search, or timers where an existing key's priority changes or
+// needs cancellation. For a plain priority queue without key lookup or
+// reprioritization, use package heap.
 //
 // # Complexity
 //
@@ -40,15 +40,9 @@ import (
 	"fmt"
 	"iter"
 	"strings"
-
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 )
 
-var (
-	_ collections.Map[int, int] = (*PriorityMap[int, int])(nil)
-	_ fmt.Stringer              = (*PriorityMap[int, int])(nil)
-)
+var _ fmt.Stringer = (*PriorityMap[int, int])(nil)
 
 // config holds configuration for a PriorityMap.
 type config struct {
@@ -77,7 +71,7 @@ type entry[K comparable, P any] struct {
 type PriorityMap[K comparable, P any] struct {
 	entries  []entry[K, P]
 	index    map[K]int
-	cmp      comparator.Comparator[P]
+	cmp      func(a, b P) int
 	inBulk   bool
 	selfIter bool
 }
@@ -85,18 +79,18 @@ type PriorityMap[K comparable, P any] struct {
 // New creates a min-priority map for cmp.Ordered priorities using natural
 // ordering. It panics if capacity is negative or an option is nil.
 func New[K comparable, P cmp.Ordered](opts ...Option) *PriorityMap[K, P] {
-	return NewFunc[K](comparator.NaturalOrder[P](), opts...)
+	return NewFunc[K](cmp.Compare[P], opts...)
 }
 
 // NewMax creates a max-priority map for cmp.Ordered priorities using reversed
 // natural ordering. It panics if capacity is negative or an option is nil.
 func NewMax[K comparable, P cmp.Ordered](opts ...Option) *PriorityMap[K, P] {
-	return NewFunc[K](comparator.Reverse(comparator.NaturalOrder[P]()), opts...)
+	return NewFunc[K](func(a, b P) int { return cmp.Compare(b, a) }, opts...)
 }
 
 // NewFunc creates a PriorityMap ordered by cmpFunc. It panics if cmpFunc is
 // nil, if capacity is negative, or if an option is nil.
-func NewFunc[K comparable, P any](cmpFunc comparator.Comparator[P], opts ...Option) *PriorityMap[K, P] {
+func NewFunc[K comparable, P any](cmpFunc func(a, b P) int, opts ...Option) *PriorityMap[K, P] {
 	if cmpFunc == nil {
 		panic("prioritymap: comparator cannot be nil")
 	}

@@ -1,11 +1,10 @@
 // Package arraydeque provides a generic double-ended queue backed by a circular
 // slice.
 //
-// [ArrayDeque] implements [collections.Deque] and [fmt.Stringer]. Choose
-// arraydeque for FIFO queues, LIFO stacks, or double-ended queues where
-// contiguous memory layout and cache locality matter. For indexed random
-// access, use a built-in slice; for fixed-capacity overwriting buffers, use
-// package ringbuffer.
+// [ArrayDeque] implements [fmt.Stringer]. Choose arraydeque for FIFO queues,
+// LIFO stacks, or double-ended queues where contiguous memory layout and cache
+// locality matter. For indexed random access, use a built-in slice; for
+// fixed-capacity overwriting buffers, use package ringbuffer.
 //
 // # Complexity
 //
@@ -33,14 +32,9 @@ import (
 	"fmt"
 	"iter"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
-var (
-	_ collections.Deque[int] = (*ArrayDeque[int])(nil)
-	_ fmt.Stringer           = (*ArrayDeque[int])(nil)
-)
+var _ fmt.Stringer = (*ArrayDeque[int])(nil)
 
 const (
 	// DefaultCapacity is the capacity assigned if no other is provided.

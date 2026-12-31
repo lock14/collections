@@ -7,8 +7,6 @@ import (
 	"math/rand/v2"
 	"slices"
 	"testing"
-
-	"github.com/lock14/collections/comparator"
 )
 
 type dummyPayload struct {
@@ -293,7 +291,7 @@ func TestTreeMap_Constructors(t *testing.T) {
 			name: "custom_comparator_and_degree",
 			check: func(t *testing.T) {
 				m := NewFunc[int, string](
-					comparator.Reverse(comparator.NaturalOrder[int]()),
+					func(a, b int) int { return cmp.Compare(b, a) },
 					WithDegree(3),
 				)
 				m.Set(1, "a")

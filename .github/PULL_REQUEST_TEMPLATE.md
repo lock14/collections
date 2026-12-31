@@ -15,8 +15,8 @@ Summarize the problem or motivation in one or two short sentences, then list the
 ## Architecture checklist
 
 - [ ] **Generics and type safety**: Uses Go generics cleanly and avoids unnecessary `any` boxing or runtime assertions.
-- [ ] **Interface compliance**: Concrete structs declare compile-time assertions
-  (`var _ collections.Interface = (*Type)(nil)`).
+- [ ] **Interface compliance**: Concrete structs declare compile-time assertions for standard library interfaces
+  (`fmt.Stringer`, `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, `io.WriterTo`).
 - [ ] **Standard iteration**: Exposes Go 1.24+ `iter.Seq` or `iter.Seq2` iterators that stop when `yield` returns
   `false`.
 - [ ] **Zero-allocation reads**: Read paths such as `Get`, `Has`, `Peek`, and `Len` report `0 B/op` and `0 allocs/op`.

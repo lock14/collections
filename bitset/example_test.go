@@ -91,13 +91,6 @@ func ExampleNew() {
 	// [1 5 10] Len: 3 BitLen: 11
 }
 
-func ExampleFromBytes() {
-	s := bitset.FromBytes([]byte{0b00001010})
-	fmt.Println(s)
-	// Output:
-	// [1 3]
-}
-
 func ExampleWithCapacity() {
 	s := bitset.New(bitset.WithCapacity(128))
 	s.SetBit(100)
@@ -135,23 +128,60 @@ func ExampleBitSet_Delete() {
 func ExampleBitSet_DeleteAll() {
 	s := bitset.New()
 	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
-	rem := bitset.New()
-	rem.AddAll(slices.Values([]int{2, 4}))
-	s.DeleteAll(rem)
+	s.DeleteAll(slices.Values([]int{2, 4}))
 	fmt.Println(s)
 	// Output:
 	// [1 3]
 }
 
-func ExampleBitSet_RetainAll() {
+func ExampleBitSet_DeleteFunc() {
+	s := bitset.New()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+	fmt.Println(s)
+	// Output:
+	// [1 3]
+}
+
+func ExampleBitSet_RetainFunc() {
+	s := bitset.New()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.RetainFunc(func(v int) bool { return v >= 3 })
+	fmt.Println(s)
+	// Output:
+	// [3 4]
+}
+
+func ExampleBitSet_Intersect() {
 	s := bitset.New()
 	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
 	keep := bitset.New()
 	keep.AddAll(slices.Values([]int{2, 4}))
-	s.RetainAll(keep)
+	s.Intersect(keep)
 	fmt.Println(s)
 	// Output:
 	// [2 4]
+}
+
+func ExampleBitSet_Difference() {
+	s := bitset.New()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	rem := bitset.New()
+	rem.AddAll(slices.Values([]int{2, 4}))
+	s.Difference(rem)
+	fmt.Println(s)
+	// Output:
+	// [1 3]
+}
+
+func ExampleBitSet_Equal() {
+	a := bitset.New()
+	a.AddAll(slices.Values([]int{1, 3}))
+	b := bitset.New()
+	b.AddAll(slices.Values([]int{3, 1}))
+	fmt.Println(a.Equal(b))
+	// Output:
+	// true
 }
 
 func ExampleBitSet_Has() {
@@ -165,9 +195,7 @@ func ExampleBitSet_Has() {
 func ExampleBitSet_HasAll() {
 	s := bitset.New()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	sub := bitset.New()
-	sub.AddAll(slices.Values([]int{1, 3}))
-	fmt.Println(s.HasAll(sub))
+	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
 	// Output:
 	// true
 }
@@ -241,13 +269,32 @@ func ExampleBitSet_SetBits() {
 	// 9
 }
 
-func ExampleBitSet_ToBytes() {
+func ExampleBitSet_MarshalBinary() {
 	s := bitset.New()
 	s.Add(1)
 	s.Add(3)
-	fmt.Printf("%08b\n", s.ToBytes()[0])
+	raw, _ := s.MarshalBinary()
+	fmt.Printf("%08b\n", raw[0])
 	// Output:
 	// 00001010
+}
+
+func ExampleBitSet_UnmarshalBinary() {
+	var s bitset.BitSet
+	_ = s.UnmarshalBinary([]byte{0b00001010})
+	fmt.Println(&s)
+	// Output:
+	// [1 3]
+}
+
+func ExampleBitSet_AppendBinary() {
+	s := bitset.New()
+	s.Add(1)
+	s.Add(3)
+	out, _ := s.AppendBinary([]byte("bits:"))
+	fmt.Printf("%s%08b\n", out[:5], out[5])
+	// Output:
+	// bits:00001010
 }
 
 func ExampleBitSet_First() {

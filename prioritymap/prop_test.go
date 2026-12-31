@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -103,9 +102,9 @@ func TestPriorityMap_Properties(t *testing.T) {
 	proptest.Check(t, "PriorityMap/New_and_NewMax_Reverse_constructor_isomorphism", func(t *rapid.T) {
 		n := rapid.IntRange(0, 35).Draw(t, "n")
 		minP := New[int, int](WithCapacity(0))
-		natP := NewFunc[int](comparator.NaturalOrder[int](), WithCapacity(0))
+		natP := NewFunc[int](cmp.Compare[int], WithCapacity(0))
 		maxP := NewMax[int, int]()
-		revP := NewFunc[int](comparator.Reverse(comparator.NaturalOrder[int]()))
+		revP := NewFunc[int](func(a, b int) int { return cmp.Compare(b, a) })
 
 		wantAsc := make([]int, n)
 		for i := range n {

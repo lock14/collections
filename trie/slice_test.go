@@ -10,11 +10,11 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[[]byte, int])
+		check func(*testing.T, *SliceMap[byte, int])
 	}{
 		{
 			name: "empty_state_and_missing_lookups",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
 				if m.Len() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Len())
 				}
@@ -33,7 +33,7 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "put_overwrite_empty_key_and_remove_pruning",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
 				m.Set([]byte{}, 99)
 				m.Set([]byte("a"), 1)
 				m.Set([]byte("ab"), 2)
@@ -80,8 +80,8 @@ func TestSliceMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "string_representation",
-			check: func(t *testing.T, m Map[[]byte, int]) {
-				sm := m.(*SliceMap[byte, int])
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
+				sm := m
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
 				}
@@ -111,11 +111,11 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[[]byte, int])
+		check func(*testing.T, *SliceMap[byte, int])
 	}{
 		{
 			name: "has_prefix_longest_shortest_and_prefixes_of",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
 				if m.HasPrefix(nil) || m.HasPrefix([]byte("a")) {
 					t.Errorf("expected HasPrefix false on empty map")
 				}
@@ -174,7 +174,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 		},
 		{
 			name: "remove_prefix_all_branches",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
 				m.DeletePrefix([]byte("x"))
 				m.DeletePrefix([]byte("xyz"))
 
@@ -207,7 +207,7 @@ func TestSliceMap_PrefixOperationsIteratorsAndAliasing(t *testing.T) {
 		},
 		{
 			name: "iterators_early_exits_and_caller_slice_mutation_safety",
-			check: func(t *testing.T, m Map[[]byte, int]) {
+			check: func(t *testing.T, m *SliceMap[byte, int]) {
 				if slices.Collect(m.Keys()) != nil || slices.Collect(m.Values()) != nil {
 					t.Errorf("expected empty iterators on empty map")
 				}
@@ -350,11 +350,11 @@ func TestSliceSet_Operations(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Set[[]byte])
+		check func(*testing.T, *SliceSet[byte])
 	}{
 		{
 			name: "add_delete_has_and_clear",
-			check: func(t *testing.T, s Set[[]byte]) {
+			check: func(t *testing.T, s *SliceSet[byte]) {
 				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
@@ -376,53 +376,70 @@ func TestSliceSet_Operations(t *testing.T) {
 		},
 		{
 			name: "bulk_operations_and_self_aliasing",
-			check: func(t *testing.T, s Set[[]byte]) {
+			check: func(t *testing.T, s *SliceSet[byte]) {
 				other := NewSliceSet[byte]()
 				other.Add([]byte("a"))
-				s.DeleteAll(other)
-				s.RetainAll(other)
+				s.DeleteAll(other.All())
+				s.Intersect(other)
+				s.Union(nil)
+				s.Difference(nil)
+				if !s.Equal(nil) {
+					t.Errorf("expected empty Equal(nil)")
+				}
 				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
 
 				s.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b"), []byte("c")}))
-				if !s.HasAll(s) || !s.HasAll(other) {
-					t.Errorf("ContainsAll failed")
+				if !s.HasAll(s.All()) || !s.HasAll(other.All()) {
+					t.Errorf("HasAll failed")
 				}
 				other.Add([]byte("z"))
-				if s.HasAll(other) {
-					t.Errorf("ContainsAll non-subset should be false")
+				if s.HasAll(other.All()) {
+					t.Errorf("HasAll non-subset should be false")
 				}
 
-				s.RetainAll(s)
+				s.Intersect(s)
 				if s.Len() != 3 {
-					t.Errorf("RetainAll(self) changed size to %d", s.Len())
+					t.Errorf("Intersect(self) changed size to %d", s.Len())
 				}
 
 				keep := NewSliceSet[byte]()
 				keep.AddAll(slices.Values([][]byte{[]byte("b"), []byte("c"), []byte("x")}))
-				s.RetainAll(keep)
+				s.Intersect(keep)
 				if s.Len() != 2 || !s.Has([]byte("b")) || !s.Has([]byte("c")) {
-					t.Errorf("RetainAll failed")
+					t.Errorf("Intersect failed")
 				}
 
-				rem := NewSliceSet[byte]()
-				rem.Add([]byte("b"))
-				s.DeleteAll(rem)
-				if s.Len() != 1 || !s.Has([]byte("c")) {
-					t.Errorf("RemoveAll failed")
+				s.Union(keep)
+				if !s.Equal(keep) {
+					t.Errorf("Union/Equal failed")
 				}
-
-				s.DeleteAll(s)
+				s.Difference(keep)
 				if s.Len() != 0 {
-					t.Errorf("RemoveAll(self) should empty set")
+					t.Errorf("Difference failed")
+				}
+
+				s.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b"), []byte("c")}))
+				s.DeleteFunc(func(v []byte) bool { return string(v) == "b" })
+				if s.Len() != 2 || s.Has([]byte("b")) {
+					t.Errorf("DeleteFunc failed")
+				}
+				s.RetainFunc(func(v []byte) bool { return string(v) == "c" })
+				if s.Len() != 1 || !s.Has([]byte("c")) {
+					t.Errorf("RetainFunc failed")
+				}
+
+				s.DeleteAll(s.All())
+				if s.Len() != 0 {
+					t.Errorf("DeleteAll(self) should empty set")
 				}
 			},
 		},
 		{
 			name: "prefix_operations_iterators_and_string",
-			check: func(t *testing.T, s Set[[]byte]) {
-				ss := s.(*SliceSet[byte])
+			check: func(t *testing.T, s *SliceSet[byte]) {
+				ss := s
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
 				}
@@ -502,16 +519,14 @@ func TestSliceTrie_InterfaceCompliance(t *testing.T) {
 	m.Set([]byte("app"), 1)
 	m.Set([]byte("bat"), 3)
 
-	var ifaceMap Map[[]byte, int] = m
-	if ifaceMap.Len() != 2 || !ifaceMap.Has([]byte("app")) || !ifaceMap.Has([]byte("bat")) {
-		t.Fatalf("unexpected interface map state: %s", ifaceMap.String())
+	if m.Len() != 2 || !m.Has([]byte("app")) || !m.Has([]byte("bat")) {
+		t.Fatalf("unexpected map state: %s", m.String())
 	}
 
 	s := NewSliceSet[byte]()
 	s.Add([]byte("go"))
-	var ifaceSet Set[[]byte] = s
-	if ifaceSet.Len() != 1 || !ifaceSet.Has([]byte("go")) {
-		t.Fatalf("unexpected interface set state: %s", ifaceSet.String())
+	if s.Len() != 1 || !s.Has([]byte("go")) {
+		t.Fatalf("unexpected set state: %s", s.String())
 	}
 }
 

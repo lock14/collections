@@ -41,8 +41,6 @@ import (
 	"fmt"
 	"iter"
 	"strings"
-
-	"github.com/lock14/collections/comparator"
 )
 
 var _ fmt.Stringer = (*Tree[int, string])(nil)
@@ -70,17 +68,17 @@ type node[K, V any] struct {
 type Tree[K, V any] struct {
 	root *node[K, V]
 	size int
-	cmp  comparator.Comparator[K]
+	cmp  func(a, b K) int
 }
 
 // New creates an interval Tree for cmp.Ordered endpoint types.
 func New[K cmp.Ordered, V any]() *Tree[K, V] {
-	return NewFunc[K, V](comparator.NaturalOrder[K]())
+	return NewFunc[K, V](cmp.Compare[K])
 }
 
 // NewFunc creates an interval Tree ordered by cmpFunc. It panics if cmpFunc is
 // nil.
-func NewFunc[K, V any](cmpFunc comparator.Comparator[K]) *Tree[K, V] {
+func NewFunc[K, V any](cmpFunc func(a, b K) int) *Tree[K, V] {
 	if cmpFunc == nil {
 		panic("intervaltree: comparator cannot be nil")
 	}

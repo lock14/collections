@@ -4,7 +4,6 @@ import (
 	"maps"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -12,8 +11,8 @@ import (
 func TestHashSet_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.Set(t, proptest.SetSpec[int]{
-		New:  func() collections.Set[int] { return New[int]() },
+	proptest.Set(t, proptest.SetSpec[*HashSet[int], int]{
+		New:  func() *HashSet[int] { return New[int]() },
 		Elem: rapid.IntRange(-40, 40),
 	})
 
@@ -53,7 +52,7 @@ func TestHashSet_Properties(t *testing.T) {
 	}, func(a, b *HashSet[int]) *HashSet[int] {
 		out := New[int]()
 		out.AddAll(a.All())
-		out.RetainAll(b)
+		out.Intersect(b)
 		return out
 	})
 }
@@ -72,7 +71,10 @@ func TestHashSet_Complexity(t *testing.T) {
 		t.Fatal("expected Has(500) == true")
 	}
 	proptest.AssertZeroAllocs(t, "Len", func() { sink = s.Len() })
-	proptest.AssertZeroAllocs(t, "RetainAll_SameSize", func() { s.RetainAll(other) })
+	proptest.AssertZeroAllocs(t, "Intersect_SameSize", func() { s.Intersect(other) })
+	proptest.AssertZeroAllocs(t, "Equal_SameSize", func() { sinkBool = s.Equal(other) })
+	proptest.AssertZeroAllocs(t, "DeleteFunc_NoMatch", func() { s.DeleteFunc(func(int) bool { return false }) })
+	proptest.AssertZeroAllocs(t, "RetainFunc_AllMatch", func() { s.RetainFunc(func(int) bool { return true }) })
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
 		n := 0
 		for v := range s.All() {

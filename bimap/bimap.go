@@ -1,9 +1,9 @@
 // Package bimap provides a generic bidirectional 1-to-1 hash map.
 //
 // [BiMap] maintains unique keys and unique values in lockstep, implementing
-// [collections.Map] and [fmt.Stringer]. Choose bimap when callers need O(1)
-// lookup or deletion by either key or value (for example string interning,
-// symbol tables, or ID-to-name registries).
+// [fmt.Stringer]. Choose bimap when callers need O(1) lookup or deletion by
+// either key or value (for example string interning, symbol tables, or
+// ID-to-name registries).
 //
 // # Complexity
 //
@@ -32,14 +32,9 @@ import (
 	"iter"
 	"maps"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
-var (
-	_ collections.Map[int, string] = (*BiMap[int, string])(nil)
-	_ fmt.Stringer                 = (*BiMap[int, string])(nil)
-)
+var _ fmt.Stringer = (*BiMap[int, string])(nil)
 
 // config holds configuration for a BiMap.
 type config struct {

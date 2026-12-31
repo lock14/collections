@@ -443,7 +443,7 @@ func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
 			if i&1023 == 0 {
 				scratch.Clear()
 				scratch.AddAll(primary.All())
-				scratch.RetainAll(filter)
+				scratch.Intersect(filter)
 				benchSinkInt = scratch.Len()
 			}
 		}
@@ -473,7 +473,7 @@ func BenchmarkWorkload_DenseIDFilter(b *testing.B) {
 			if i&1023 == 0 {
 				scratch.Clear()
 				scratch.AddAll(primary.All())
-				scratch.RetainAll(filter)
+				scratch.Intersect(filter)
 				benchSinkInt = scratch.Len()
 			}
 		}
@@ -678,15 +678,22 @@ func BenchmarkWorkload_Bloom_BytesFilter_Serialization(b *testing.B) {
 	for _, k := range keys {
 		f.AddString(k)
 	}
-	raw := f.ToBytes()
+	raw, err := f.MarshalBinary()
+	if err != nil {
+		b.Fatal(err)
+	}
 	b.ReportAllocs()
 	for b.Loop() {
-		decoded, err := bloom.FromBytes(raw)
-		if err != nil {
+		var decoded bloom.BytesFilter
+		if err := decoded.UnmarshalBinary(raw); err != nil {
 			b.Fatal(err)
 		}
 		benchSinkBool = decoded.HasString(keys[0])
-		benchSinkInt = len(decoded.ToBytes())
+		out, err := decoded.MarshalBinary()
+		if err != nil {
+			b.Fatal(err)
+		}
+		benchSinkInt = len(out)
 	}
 }
 

@@ -1,11 +1,11 @@
 // Package linkedhashmap provides a generic hash map that preserves insertion
 // or access order.
 //
-// [LinkedHashMap] implements [collections.SequencedMap] and [fmt.Stringer] by
-// pairing a Go hash map with a circular doubly linked list. Choose
-// linkedhashmap for deterministic encounter-order iteration or bounded least
-// recently used (LRU) caching. For unordered O(1) maps with lower per-entry
-// overhead, use a built-in Go map; for sorted key order, use package treemap.
+// [LinkedHashMap] implements [fmt.Stringer] by pairing a Go hash map with a
+// circular doubly linked list. Choose linkedhashmap for deterministic
+// encounter-order iteration or bounded least recently used (LRU) caching. For
+// unordered O(1) maps with lower per-entry overhead, use a built-in Go map;
+// for sorted key order, use package treemap.
 //
 // # Complexity
 //
@@ -39,14 +39,9 @@ import (
 	"iter"
 	"math"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
-var (
-	_ collections.SequencedMap[int, int] = (*LinkedHashMap[int, int])(nil)
-	_ fmt.Stringer                       = (*LinkedHashMap[int, int])(nil)
-)
+var _ fmt.Stringer = (*LinkedHashMap[int, int])(nil)
 
 // keyOrder specifies the iteration order maintained by a LinkedHashMap.
 type keyOrder bool

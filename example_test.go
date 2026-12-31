@@ -1,27 +1,17 @@
 package collections_test
 
 import (
+	"cmp"
 	"fmt"
 	"maps"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/arraydeque"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/treemap"
 	"github.com/lock14/collections/treeset"
 )
 
-func ExampleSet() {
-	countShared := func(a, b collections.Set[string]) int {
-		shared := 0
-		for elem := range a.All() {
-			if b.Has(elem) {
-				shared++
-			}
-		}
-		return shared
-	}
-
+func Example_setInterop() {
 	fastLookup := hashset.New[string]()
 	fastLookup.Add("go")
 	fastLookup.Add("generics")
@@ -32,27 +22,26 @@ func ExampleSet() {
 	sorted.Add("iterators")
 	sorted.Add("btree")
 
-	fmt.Println("Shared elements:", countShared(sorted, fastLookup))
+	// Filter across distinct concrete set types using RetainFunc and Has.
+	sorted.RetainFunc(fastLookup.Has)
+
+	fmt.Println("Shared elements:", sorted.Len())
 	// Output:
 	// Shared elements: 2
 }
 
-func ExampleDeque() {
-	printEndsAndReverse := func(d collections.Deque[int]) {
-		front, _ := d.PeekFront()
-		back, _ := d.PeekBack()
-		fmt.Println("Front:", front, "Back:", back)
-		for v := range d.Backward() {
-			fmt.Println(v)
-		}
-	}
-
+func Example_deque() {
 	deque := arraydeque.New[int]()
 	deque.PushBack(10)
 	deque.PushBack(20)
 	deque.PushBack(30)
 
-	printEndsAndReverse(deque)
+	front, _ := deque.PeekFront()
+	back, _ := deque.PeekBack()
+	fmt.Println("Front:", front, "Back:", back)
+	for v := range deque.Backward() {
+		fmt.Println(v)
+	}
 	// Output:
 	// Front: 10 Back: 30
 	// 30
@@ -60,15 +49,12 @@ func ExampleDeque() {
 	// 10
 }
 
-func ExampleMap() {
-	applyOverrides := func(dst collections.Map[string, int]) {
-		overrides := map[string]int{"retries": 3, "timeout": 30}
-		dst.SetAll(maps.All(overrides))
-	}
+func Example_sortedMap() {
+	overrides := map[string]int{"retries": 3, "timeout": 30}
 
-	cfg := treemap.New[string, int]()
+	cfg := treemap.NewFunc[string, int](cmp.Compare[string])
 	cfg.Set("timeout", 10)
-	applyOverrides(cfg)
+	cfg.SetAll(maps.All(overrides))
 
 	for k, v := range cfg.All() {
 		fmt.Printf("%s=%d\n", k, v)

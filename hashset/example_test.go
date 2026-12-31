@@ -8,7 +8,7 @@ import (
 )
 
 func ExampleHashSet_setAlgebra() {
-	// Compute shared (RetainAll) and missing (DeleteAll) permissions.
+	// Compute shared (Intersect) and missing (Difference) permissions.
 	alice := hashset.New[string]()
 	alice.AddAll(slices.Values([]string{"read", "write", "deploy"}))
 	required := hashset.New[string]()
@@ -16,11 +16,11 @@ func ExampleHashSet_setAlgebra() {
 
 	shared := hashset.New[string]()
 	shared.AddAll(alice.All())
-	shared.RetainAll(required)
+	shared.Intersect(required)
 
 	missing := hashset.New[string]()
 	missing.AddAll(required.All())
-	missing.DeleteAll(alice)
+	missing.Difference(alice)
 
 	fmt.Println("shared:", shared, "missing:", missing)
 	// Output:
@@ -100,23 +100,71 @@ func ExampleHashSet_Delete() {
 func ExampleHashSet_DeleteAll() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	other := hashset.New[int]()
-	other.Add(2)
-	s.DeleteAll(other)
+	s.DeleteAll(slices.Values([]int{2}))
 	fmt.Println(s.Has(2), s.Len())
 	// Output:
 	// false 2
 }
 
-func ExampleHashSet_RetainAll() {
+func ExampleHashSet_DeleteFunc() {
+	s := hashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+	fmt.Println(s.Len(), s.Has(1), s.Has(2))
+	// Output:
+	// 2 true false
+}
+
+func ExampleHashSet_RetainFunc() {
+	s := hashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.RetainFunc(func(v int) bool { return v >= 3 })
+	fmt.Println(s.Len(), s.Has(3), s.Has(1))
+	// Output:
+	// 2 true false
+}
+
+func ExampleHashSet_Union() {
+	s := hashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2}))
+	other := hashset.New[int]()
+	other.AddAll(slices.Values([]int{2, 3}))
+	s.Union(other)
+	fmt.Println(s.Len(), s.Has(3))
+	// Output:
+	// 3 true
+}
+
+func ExampleHashSet_Intersect() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
 	other := hashset.New[int]()
 	other.Add(2)
-	s.RetainAll(other)
+	s.Intersect(other)
 	fmt.Println(s.Has(2), s.Len())
 	// Output:
 	// true 1
+}
+
+func ExampleHashSet_Difference() {
+	s := hashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3}))
+	other := hashset.New[int]()
+	other.Add(2)
+	s.Difference(other)
+	fmt.Println(s.Has(2), s.Len())
+	// Output:
+	// false 2
+}
+
+func ExampleHashSet_Equal() {
+	a := hashset.New[int]()
+	a.AddAll(slices.Values([]int{1, 2}))
+	b := hashset.New[int]()
+	b.AddAll(slices.Values([]int{2, 1}))
+	fmt.Println(a.Equal(b))
+	// Output:
+	// true
 }
 
 func ExampleHashSet_Has() {
@@ -130,9 +178,7 @@ func ExampleHashSet_Has() {
 func ExampleHashSet_HasAll() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	sub := hashset.New[int]()
-	sub.AddAll(slices.Values([]int{1, 3}))
-	fmt.Println(s.HasAll(sub))
+	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
 	// Output:
 	// true
 }

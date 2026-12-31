@@ -6,7 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -149,7 +148,7 @@ func TestTree_Properties(t *testing.T) {
 	wOverlap.Verify()
 
 	proptest.Check(t, "Tree/ReverseComparator_isomorphism", func(t *rapid.T) {
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
+		rev := func(a, b int) int { return cmp.Compare(b, a) }
 		fwdTr := New[int, int]()
 		revTr := NewFunc[int, int](rev)
 

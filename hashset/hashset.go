@@ -1,20 +1,20 @@
 // Package hashset provides a generic hash-backed set of unique comparable
 // elements.
 //
-// [HashSet] implements [collections.Set] and [fmt.Stringer] using
-// map[T]struct{}. Choose hashset for average O(1) membership tests and set
-// algebra when iteration order does not matter. For insertion or access
-// ordering, use package linkedhashset; for sorted traversal and range queries,
-// use package treeset; for dense non-negative integers, use package bitset.
+// [HashSet] implements [fmt.Stringer] using map[T]struct{}. Choose hashset
+// for average O(1) membership tests and set algebra when iteration order
+// does not matter. For insertion or access ordering, use package
+// linkedhashset; for sorted traversal and range queries, use package treeset;
+// for dense non-negative integers, use package bitset.
 //
 // # Complexity
 //
 //   - Add, Delete, Has: average O(1)
 //   - Len, Clear: O(1)
-//   - All: O(n) in unspecified iteration order
+//   - All, DeleteFunc, RetainFunc: O(n) in unspecified iteration order
 //   - AddAll, HasAll, DeleteAll: average O(m) for input size m
-//   - RetainAll: average O(min(n, m)) for *HashSet, O(n * C) for other Set
-//     types (where C is other.Has cost)
+//   - Union: average O(m) for *HashSet
+//   - Intersect, Difference, Equal: average O(min(n, m)) for *HashSet
 //
 // # Construction and behavior
 //
@@ -34,14 +34,9 @@ import (
 	"iter"
 	"maps"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
-var (
-	_ collections.Set[int] = (*HashSet[int])(nil)
-	_ fmt.Stringer         = (*HashSet[int])(nil)
-)
+var _ fmt.Stringer = (*HashSet[int])(nil)
 
 // config holds configuration values for a HashSet.
 type config struct {
@@ -103,49 +98,119 @@ func (s *HashSet[T]) Delete(item T) {
 	delete(s.m, item)
 }
 
-// DeleteAll removes every element of other from this set.
-func (s *HashSet[T]) DeleteAll(other collections.Set[T]) {
+// DeleteAll removes every element yielded by sequence from this set.
+func (s *HashSet[T]) DeleteAll(sequence iter.Seq[T]) {
 	if len(s.m) == 0 {
 		return
 	}
-	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
-		s.Clear()
-		return
-	}
-	for t := range other.All() {
+	for t := range sequence {
 		delete(s.m, t)
 	}
 }
 
-// RetainAll retains only elements in this set that are also in other.
-func (s *HashSet[T]) RetainAll(other collections.Set[T]) {
-	if len(s.m) == 0 {
-		return
-	}
-	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
-		return
-	}
-	if other.Len() == 0 {
-		s.Clear()
-		return
-	}
-	if otherSet, ok := other.(*HashSet[T]); ok {
-		if len(otherSet.m) <= (len(s.m)-1)/8 {
-			keep := make(map[T]struct{}, len(otherSet.m))
-			for item := range otherSet.m {
-				if _, exists := s.m[item]; exists {
-					keep[item] = struct{}{}
-				}
-			}
-			s.m = keep
-			return
-		}
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *HashSet[T]) DeleteFunc(del func(T) bool) {
+	if del == nil {
+		panic("hashset: predicate cannot be nil")
 	}
 	for item := range s.m {
-		if !other.Has(item) {
+		if del(item) {
 			delete(s.m, item)
 		}
 	}
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *HashSet[T]) RetainFunc(keep func(T) bool) {
+	if keep == nil {
+		panic("hashset: predicate cannot be nil")
+	}
+	for item := range s.m {
+		if !keep(item) {
+			delete(s.m, item)
+		}
+	}
+}
+
+// Union adds every element present in other to s. A nil other set is treated
+// as empty.
+func (s *HashSet[T]) Union(other *HashSet[T]) {
+	if other == nil || other == s || len(other.m) == 0 {
+		return
+	}
+	if s.m == nil {
+		s.m = make(map[T]struct{}, len(other.m))
+	}
+	for item := range other.m {
+		s.m[item] = struct{}{}
+	}
+}
+
+// Intersect retains only elements in s that are also present in other. A nil
+// other set clears s.
+func (s *HashSet[T]) Intersect(other *HashSet[T]) {
+	if len(s.m) == 0 || other == s {
+		return
+	}
+	if other == nil || len(other.m) == 0 {
+		s.Clear()
+		return
+	}
+	if len(other.m) <= (len(s.m)-1)/8 {
+		keep := make(map[T]struct{}, len(other.m))
+		for item := range other.m {
+			if _, exists := s.m[item]; exists {
+				keep[item] = struct{}{}
+			}
+		}
+		s.m = keep
+		return
+	}
+	for item := range s.m {
+		if _, exists := other.m[item]; !exists {
+			delete(s.m, item)
+		}
+	}
+}
+
+// Difference removes every element present in other from s. A nil other set is
+// treated as empty.
+func (s *HashSet[T]) Difference(other *HashSet[T]) {
+	if len(s.m) == 0 || other == nil || len(other.m) == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	if len(s.m) <= len(other.m) {
+		for item := range s.m {
+			if _, exists := other.m[item]; exists {
+				delete(s.m, item)
+			}
+		}
+		return
+	}
+	for item := range other.m {
+		delete(s.m, item)
+	}
+}
+
+// Equal reports whether s and other contain the exact same elements. A nil
+// other set is treated as empty.
+func (s *HashSet[T]) Equal(other *HashSet[T]) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return len(s.m) == 0
+	}
+	if len(s.m) != len(other.m) {
+		return false
+	}
+	return maps.Equal(s.m, other.m)
 }
 
 // Clear removes all elements from the set.
@@ -159,15 +224,9 @@ func (s *HashSet[T]) Has(item T) bool {
 	return present
 }
 
-// HasAll reports whether the set contains every element of other.
-func (s *HashSet[T]) HasAll(other collections.Set[T]) bool {
-	if otherSet, ok := other.(*HashSet[T]); ok && otherSet == s {
-		return true
-	}
-	if other.Len() > len(s.m) {
-		return false
-	}
-	for item := range other.All() {
+// HasAll reports whether the set contains every element yielded by sequence.
+func (s *HashSet[T]) HasAll(sequence iter.Seq[T]) bool {
+	for item := range sequence {
 		if !s.Has(item) {
 			return false
 		}

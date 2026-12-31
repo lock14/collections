@@ -53,11 +53,16 @@ func TestHashSet_Operations(t *testing.T) {
 					t.Fatalf("unexpected zero state")
 				}
 				s.Delete(1)
-				s.DeleteAll(&s)
-				s.RetainAll(&s)
+				s.DeleteAll(s.All())
+				s.Intersect(&s)
+				s.Union(nil)
+				s.Difference(nil)
+				if !s.Equal(nil) {
+					t.Fatal("expected zero Equal(nil)")
+				}
 				s.Add(1)
 				s.AddAll(slices.Values([]int{2, 3}))
-				if !s.Has(1) || !s.HasAll(&s) || s.Len() != 3 {
+				if !s.Has(1) || !s.HasAll(s.All()) || s.Len() != 3 {
 					t.Fatalf("unexpected set state: %s", s.String())
 				}
 				str := s.String()
@@ -75,7 +80,7 @@ func TestHashSet_Operations(t *testing.T) {
 			},
 		},
 		{
-			name: "bulk_self_and_sparse_retain",
+			name: "bulk_self_and_sparse_intersect",
 			check: func(t *testing.T) {
 				s := New[int]()
 				for i := 0; i < 40; i++ {
@@ -84,12 +89,12 @@ func TestHashSet_Operations(t *testing.T) {
 				small := New[int]()
 				small.Add(5)
 				small.Add(99)
-				s.RetainAll(small)
+				s.Intersect(small)
 				if s.Len() != 1 || !s.Has(5) {
-					t.Fatalf("sparse RetainAll failed: %s", s.String())
+					t.Fatalf("sparse Intersect failed: %s", s.String())
 				}
-				s.RetainAll(s)
-				s.DeleteAll(s)
+				s.Intersect(s)
+				s.DeleteAll(s.All())
 				if s.Len() != 0 {
 					t.Fatalf("DeleteAll(self) failed: len=%d", s.Len())
 				}
@@ -97,10 +102,53 @@ func TestHashSet_Operations(t *testing.T) {
 				other.Add(1)
 				other.Add(2)
 				s.AddAll(slices.Values([]int{2, 3}))
-				s.RetainAll(other)
+				s.Intersect(other)
 				if s.Len() != 1 || !s.Has(2) {
-					t.Fatalf("RetainAll(other) failed: %s", s.String())
+					t.Fatalf("Intersect(other) failed: %s", s.String())
 				}
+				s.Union(other)
+				if s.Len() != 2 || !s.Equal(other) {
+					t.Fatalf("Union/Equal failed: %s", s.String())
+				}
+				s.Difference(other)
+				if s.Len() != 0 {
+					t.Fatalf("Difference failed: %s", s.String())
+				}
+				s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+				s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+				if s.Len() != 2 || !s.Has(1) || !s.Has(3) {
+					t.Fatalf("DeleteFunc failed: %s", s.String())
+				}
+				s.RetainFunc(func(v int) bool { return v == 3 })
+				if s.Len() != 1 || !s.Has(3) {
+					t.Fatalf("RetainFunc failed: %s", s.String())
+				}
+				s.Intersect(nil)
+				if s.Len() != 0 {
+					t.Fatalf("Intersect(nil) failed: %s", s.String())
+				}
+			},
+		},
+		{
+			name: "deletefunc_nil_panics",
+			check: func(t *testing.T) {
+				defer func() {
+					if r := recover(); r == nil {
+						t.Fatal("expected panic for nil DeleteFunc predicate")
+					}
+				}()
+				New[int]().DeleteFunc(nil)
+			},
+		},
+		{
+			name: "retainfunc_nil_panics",
+			check: func(t *testing.T) {
+				defer func() {
+					if r := recover(); r == nil {
+						t.Fatal("expected panic for nil RetainFunc predicate")
+					}
+				}()
+				New[int]().RetainFunc(nil)
 			},
 		},
 	}
@@ -111,5 +159,37 @@ func TestHashSet_Operations(t *testing.T) {
 			t.Parallel()
 			tc.check(t)
 		})
+	}
+}
+
+func TestHashSet_IntersectShrinkThreshold(t *testing.T) {
+	other := New[int]()
+	other.Add(1)
+
+	// (len(s)-1)/8 == 0 for n=8 (in-place delete) and 1 for n=9 (sparse rebuild).
+	makeSet := func(n int) *HashSet[int] {
+		s := New[int](WithCapacity(n))
+		for i := range n {
+			s.Add(i)
+		}
+		return s
+	}
+
+	s8 := []*HashSet[int]{makeSet(8), makeSet(8)}
+	i8 := 0
+	if a := testing.AllocsPerRun(1, func() { s8[i8].Intersect(other); i8++ }); a != 0 {
+		t.Fatalf("Intersect(len=8, other=1) allocated %v, want 0 (in-place delete)", a)
+	}
+	if s8[1].Len() != 1 || !s8[1].Has(1) {
+		t.Fatalf("Intersect(len=8, other=1) = %s, want [1]", s8[1].String())
+	}
+
+	s9 := []*HashSet[int]{makeSet(9), makeSet(9)}
+	i9 := 0
+	if a := testing.AllocsPerRun(1, func() { s9[i9].Intersect(other); i9++ }); a == 0 {
+		t.Fatalf("Intersect(len=9, other=1) allocated 0, want >0 (sparse rebuild)")
+	}
+	if s9[1].Len() != 1 || !s9[1].Has(1) {
+		t.Fatalf("Intersect(len=9, other=1) = %s, want [1]", s9[1].String())
 	}
 }

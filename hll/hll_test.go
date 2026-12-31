@@ -55,8 +55,14 @@ func TestSketch_ConstructorsAndPanics(t *testing.T) {
 func TestSketch_ZeroValueAndCore(t *testing.T) {
 	t.Parallel()
 	var z Sketch
-	if z.Count() != 0 || z.Precision() != 0 || z.ToBytes() != nil || z.Compatible(nil) {
+	if z.Count() != 0 || z.Precision() != 0 || z.Compatible(nil) {
 		t.Fatal("unexpected zero state")
+	}
+	if _, err := z.MarshalBinary(); err == nil {
+		t.Fatal("expected error marshaling uninitialized Sketch")
+	}
+	if _, err := z.AppendBinary(nil); err == nil {
+		t.Fatal("expected error appending uninitialized Sketch")
 	}
 	if z.String() != "hll[p=0 count=0]" {
 		t.Fatalf("String() = %q", z.String())
@@ -101,11 +107,18 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 	h := New(WithPrecision(8))
 	h.AddString("k1")
 	h.AddString("k2")
-	raw := h.ToBytes()
-
-	decoded, err := FromBytes(raw)
+	raw, err := h.MarshalBinary()
 	if err != nil {
-		t.Fatalf("FromBytes failed: %v", err)
+		t.Fatalf("MarshalBinary failed: %v", err)
+	}
+	appended, err := h.AppendBinary([]byte("pfx:"))
+	if err != nil || string(appended[:4]) != "pfx:" || !slices.Equal(appended[4:], raw) {
+		t.Fatalf("AppendBinary mismatch: err=%v len=%d", err, len(appended))
+	}
+
+	var decoded Sketch
+	if err := decoded.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary failed: %v", err)
 	}
 	if !decoded.Compatible(h) || decoded.Count() != h.Count() {
 		t.Fatal("roundtrip mismatch")
@@ -120,9 +133,9 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 	for i := range 16 {
 		maxWire[wireHeaderSize+i] = 61
 	}
-	maxSketch, err := FromBytes(maxWire)
-	if err != nil {
-		t.Fatalf("FromBytes maxRank failed: %v", err)
+	var maxSketch Sketch
+	if err := maxSketch.UnmarshalBinary(maxWire); err != nil {
+		t.Fatalf("UnmarshalBinary maxRank failed: %v", err)
 	}
 	if got := maxSketch.Count(); got != math.MaxUint64 {
 		t.Fatalf("maxRank Count() = %d, want MaxUint64", got)
@@ -144,8 +157,14 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := FromBytes(tc.mutate(raw)); err == nil {
+			target := New(WithPrecision(6))
+			target.AddString("keep-me")
+			beforeCount := target.Count()
+			if err := target.UnmarshalBinary(tc.mutate(raw)); err == nil {
 				t.Fatalf("expected error for %s", tc.name)
+			}
+			if target.Precision() != 6 || target.Count() != beforeCount {
+				t.Fatalf("UnmarshalBinary mutated receiver on error for %s", tc.name)
 			}
 		})
 	}

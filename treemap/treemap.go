@@ -1,11 +1,10 @@
 // Package treemap provides a sorted map backed by a B-tree.
 //
-// [TreeMap] implements [collections.SortedMap] and [fmt.Stringer]. Choose
-// treemap when keys must stay sorted for half-open range scans ([TreeMap.From],
-// [TreeMap.To], [TreeMap.Between]) or proximity lookups ([TreeMap.Lower],
-// [TreeMap.Floor], [TreeMap.Ceiling], [TreeMap.Higher]). For unordered O(1)
-// lookups, use a built-in Go map; for insertion or LRU ordering, use package
-// linkedhashmap.
+// [TreeMap] implements [fmt.Stringer]. Choose treemap when keys must stay
+// sorted for half-open range scans ([TreeMap.From], [TreeMap.To],
+// [TreeMap.Between]) or proximity lookups ([TreeMap.Lower], [TreeMap.Floor],
+// [TreeMap.Ceiling], [TreeMap.Higher]). For unordered O(1) lookups, use a
+// built-in Go map; for insertion or LRU ordering, use package linkedhashmap.
 //
 // # Complexity
 //
@@ -42,15 +41,9 @@ import (
 	"iter"
 	"slices"
 	"strings"
-
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 )
 
-var (
-	_ collections.SortedMap[int, int] = (*TreeMap[int, int])(nil)
-	_ fmt.Stringer                    = (*TreeMap[int, int])(nil)
-)
+var _ fmt.Stringer = (*TreeMap[int, int])(nil)
 
 const (
 	// DefaultDegree is the default minimum degree (t) for the B-tree.
@@ -73,14 +66,13 @@ func WithDegree(degree int) Option {
 	}
 }
 
-// TreeMap is a B-tree backed map implementing collections.SortedMap. Zero-value
-// reads behave safely as an empty map; construct with New or NewFunc before
-// inserting entries.
+// TreeMap is a B-tree backed sorted map. Zero-value reads behave safely as an
+// empty map; construct with New or NewFunc before inserting entries.
 type TreeMap[K any, V any] struct {
 	root       *node[K, V]
 	size       int
 	degree     int
-	comparator comparator.Comparator[K]
+	comparator func(a, b K) int
 	inBulk     bool
 	selfIter   bool
 }
@@ -93,12 +85,12 @@ type kvPair[K, V any] struct {
 // New creates an empty TreeMap for cmp.Ordered keys using natural ascending
 // order. It panics if degree is less than 2 or an option is nil.
 func New[K cmp.Ordered, V any](opts ...Option) *TreeMap[K, V] {
-	return NewFunc[K, V](comparator.NaturalOrder[K](), opts...)
+	return NewFunc[K, V](cmp.Compare[K], opts...)
 }
 
 // NewFunc creates an empty TreeMap ordered by cmpFunc. It panics if cmpFunc
 // is nil, degree is less than 2, or an option is nil.
-func NewFunc[K any, V any](cmpFunc comparator.Comparator[K], opts ...Option) *TreeMap[K, V] {
+func NewFunc[K any, V any](cmpFunc func(a, b K) int, opts ...Option) *TreeMap[K, V] {
 	if cmpFunc == nil {
 		panic("treemap: comparator cannot be nil")
 	}

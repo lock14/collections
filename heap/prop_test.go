@@ -7,8 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -34,10 +32,10 @@ func TestHeap_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.Queue(t, proptest.QueueSpec[int]{
-		New:     func() collections.Queue[int] { return New[int]() },
+		New:     func() proptest.QueueContract[int] { return New[int]() },
 		Elem:    rapid.IntRange(-40, 40),
 		Compare: cmp.Compare[int],
-		CheckInternal: func(t *rapid.T, q collections.Queue[int]) {
+		CheckInternal: func(t *rapid.T, q proptest.QueueContract[int]) {
 			assertHeapInvariants(t, q.(*Heap[int]))
 		},
 	})
@@ -46,7 +44,7 @@ func TestHeap_Properties(t *testing.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, 40).Draw(t, "xs")
 
 		minH := New[int](WithCapacity(0))
-		natH := NewFunc(comparator.NaturalOrder[int](), WithCapacity(0))
+		natH := NewFunc(cmp.Compare[int], WithCapacity(0))
 		minH.AddAll(slices.Values(xs))
 		natH.AddAll(slices.Values(xs))
 		assertHeapInvariants(t, minH)
@@ -60,7 +58,7 @@ func TestHeap_Properties(t *testing.T) {
 			proptest.Equal(t, "New.Pop == NewFunc.Pop", v1, v2)
 		}
 
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
+		rev := func(a, b int) int { return cmp.Compare(b, a) }
 		maxH := NewMax[int]()
 		revH := NewFunc(rev)
 		for _, x := range xs {

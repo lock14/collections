@@ -150,23 +150,71 @@ func ExampleLinkedHashSet_Delete() {
 func ExampleLinkedHashSet_DeleteAll() {
 	s := linkedhashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	rem := linkedhashset.New[int]()
-	rem.Add(2)
-	s.DeleteAll(rem)
+	s.DeleteAll(slices.Values([]int{2}))
 	fmt.Println(s)
 	// Output:
 	// [1 3]
 }
 
-func ExampleLinkedHashSet_RetainAll() {
+func ExampleLinkedHashSet_DeleteFunc() {
+	s := linkedhashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+	fmt.Println(s)
+	// Output:
+	// [1 3]
+}
+
+func ExampleLinkedHashSet_RetainFunc() {
+	s := linkedhashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
+	s.RetainFunc(func(v int) bool { return v >= 3 })
+	fmt.Println(s)
+	// Output:
+	// [3 4]
+}
+
+func ExampleLinkedHashSet_Union() {
+	s := linkedhashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2}))
+	other := linkedhashset.New[int]()
+	other.AddAll(slices.Values([]int{2, 3}))
+	s.Union(other)
+	fmt.Println(s)
+	// Output:
+	// [1 2 3]
+}
+
+func ExampleLinkedHashSet_Intersect() {
 	s := linkedhashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
 	keep := linkedhashset.New[int]()
 	keep.Add(2)
-	s.RetainAll(keep)
+	s.Intersect(keep)
 	fmt.Println(s)
 	// Output:
 	// [2]
+}
+
+func ExampleLinkedHashSet_Difference() {
+	s := linkedhashset.New[int]()
+	s.AddAll(slices.Values([]int{1, 2, 3}))
+	rem := linkedhashset.New[int]()
+	rem.Add(2)
+	s.Difference(rem)
+	fmt.Println(s)
+	// Output:
+	// [1 3]
+}
+
+func ExampleLinkedHashSet_Equal() {
+	a := linkedhashset.New[int]()
+	a.AddAll(slices.Values([]int{1, 2}))
+	b := linkedhashset.New[int]()
+	b.AddAll(slices.Values([]int{2, 1}))
+	fmt.Println(a.Equal(b))
+	// Output:
+	// true
 }
 
 func ExampleLinkedHashSet_Has() {
@@ -180,9 +228,7 @@ func ExampleLinkedHashSet_Has() {
 func ExampleLinkedHashSet_HasAll() {
 	s := linkedhashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	sub := linkedhashset.New[int]()
-	sub.AddAll(slices.Values([]int{1, 3}))
-	fmt.Println(s.HasAll(sub))
+	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
 	// Output:
 	// true
 }

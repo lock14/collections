@@ -42,8 +42,11 @@ func TestSketch_Properties(t *testing.T) {
 		} else if len(model) > 1 {
 			wCM.Hit("multi_key")
 		}
-		decoded, err := FromBytes(s.ToBytes())
-		proptest.True(t, "FromBytes ok", err == nil)
+		raw, err := s.MarshalBinary()
+		proptest.True(t, "MarshalBinary ok", err == nil)
+		var decoded Sketch
+		err = decoded.UnmarshalBinary(raw)
+		proptest.True(t, "UnmarshalBinary ok", err == nil)
 		proptest.True(t, "table roundtrip", slices.Equal(decoded.table, s.table))
 		proptest.Equal(t, "total roundtrip", decoded.Total(), s.Total())
 	})
@@ -93,11 +96,15 @@ func TestSketch_Properties(t *testing.T) {
 		func() *Sketch { return NewWithParams(64, 3) },
 		cmUnion,
 		func(s *Sketch) *Sketch {
-			dec, err := FromBytes(s.ToBytes())
+			raw, err := s.MarshalBinary()
 			if err != nil {
 				panic(err)
 			}
-			return dec
+			var dec Sketch
+			if err := dec.UnmarshalBinary(raw); err != nil {
+				panic(err)
+			}
+			return &dec
 		},
 		cmEq,
 	)
@@ -138,27 +145,36 @@ func countminFuzzSeeds() [][]byte {
 	pop := NewWithParams(32, 3)
 	pop.AddString("alpha", 5)
 	pop.AddString("beta", 12)
+	emptyRaw, err := NewWithParams(32, 3).MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
+	popRaw, err := pop.MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
 	return [][]byte{
-		NewWithParams(32, 3).ToBytes(),
-		pop.ToBytes(),
+		emptyRaw,
+		popRaw,
 		{},
 		[]byte("CMS1"),
 	}
 }
 
-func FuzzFromBytes(f *testing.F) {
+func FuzzUnmarshalBinary(f *testing.F) {
 	for _, s := range countminFuzzSeeds() {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec Sketch
+		if err := dec.UnmarshalBinary(data); err != nil {
 			return
 		}
-		if !slices.Equal(dec.ToBytes(), data) {
-			t.Fatal("ToBytes roundtrip mismatch")
+		round, err := dec.MarshalBinary()
+		if err != nil || !slices.Equal(round, data) {
+			t.Fatalf("MarshalBinary roundtrip mismatch: err=%v", err)
 		}
-		if !dec.Compatible(dec) {
+		if !dec.Compatible(&dec) {
 			t.Fatal("decoded sketch not self-compatible")
 		}
 		if est := dec.Estimate([]byte("probe")); est > dec.Total() {
@@ -172,12 +188,12 @@ func FuzzFromBytes(f *testing.F) {
 	})
 }
 
-func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+func TestFuzzUnmarshalBinary_SeedReachability(t *testing.T) {
 	t.Parallel()
 	sawValid, sawInvalid := false, false
 	for _, data := range countminFuzzSeeds() {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec Sketch
+		if err := dec.UnmarshalBinary(data); err != nil {
 			sawInvalid = true
 			continue
 		}

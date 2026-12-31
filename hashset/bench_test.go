@@ -87,7 +87,7 @@ func BenchmarkHashSet_All(b *testing.B) {
 	}
 }
 
-func BenchmarkHashSet_RetainAll(b *testing.B) {
+func BenchmarkHashSet_Intersect(b *testing.B) {
 	const size = 1000
 	other := hashset.New[int](hashset.WithCapacity(size / 2))
 	for i := 0; i < size; i += 2 {
@@ -101,7 +101,7 @@ func BenchmarkHashSet_RetainAll(b *testing.B) {
 			s.Add(i)
 		}
 		b.StartTimer()
-		s.RetainAll(other)
+		s.Intersect(other)
 		sinkInt = s.Len()
 	}
 }

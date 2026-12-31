@@ -10,16 +10,14 @@ Every package follows consistent Go-idiomatic invariants:
 - **Generics and type safety**:
   - Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints). Avoid `interface{}` or `any`
     boxing and runtime type assertions.
-  - Ordered collections and heaps provide `New` for `cmp.Ordered` types and `NewFunc` for custom comparators, with
-    non-generic `Option` types.
-- **Interface compliance**: Implement the eight flat collection interfaces in `collections.go` and `fmt.Stringer` where
-  applicable. Declare compile-time interface assertions on every concrete struct:
+  - Ordered collections and heaps provide `New` for `cmp.Ordered` types and `NewFunc` accepting unnamed
+    `func(a, b T) int` comparators matching `cmp.Compare`, with non-generic `Option` types.
+- **Standard library interfaces**: Expose concrete generic types with consistent method names and no custom
+  collection interface hierarchy. Declare compile-time assertions for standard library interfaces (`fmt.Stringer`,
+  `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, and `io.WriterTo`):
 
   ```go
-  var (
-  	_ collections.Set[int] = (*HashSet[int])(nil)
-  	_ fmt.Stringer         = (*HashSet[int])(nil)
-  )
+  var _ fmt.Stringer = (*HashSet[int])(nil)
   ```
 
 - **Standard iteration**:
@@ -31,8 +29,7 @@ Every package follows consistent Go-idiomatic invariants:
 - **Non-concurrent by design**:
   - Implementations are single-threaded by contract, matching built-in Go slices and maps. Never add internal mutexes,
     sync primitives, or goroutines to collection structs.
-  - Callers manage synchronization. Immutable `ahocorasick.Matcher` and stateless `comparator` helpers are safe for
-    concurrent read-only use.
+  - Callers manage synchronization. Immutable `ahocorasick.Matcher` is safe for concurrent read-only use.
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
   (`0 B/op` and `0 allocs/op` in benchmarks).
 - **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
@@ -61,8 +58,8 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 
 ## Package architecture and file structure
 
-The root `collections.go` file defines the shared generic interfaces. See [README.md](README.md#package-reference) for
-the complete catalog of concrete subpackages.
+The root `collections.go` file documents shared conventions across all concrete subpackages. See
+[README.md](README.md#package-reference) for the complete catalog of concrete subpackages.
 
 Single-collection packages such as `hashset`, `arraydeque`, `bimap`, and `treeset` contain five files:
 
@@ -182,7 +179,8 @@ with `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`:
 Use these practices when deepening test confidence without overfitting:
 
 - **Test hygiene gate**:
-  - Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all `*_test.go` files.
+  - Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all Go files.
+  - It enforces `example-coverage` for every exported constructor, function, and method in non-`internal/` packages.
   - It rejects assertion-free `Test*` functions, discarded `recover()`, and `Example*` functions without `// Output:`.
   - It rejects constant `rapid.Check` or `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, and unread
     table-driven struct fields.

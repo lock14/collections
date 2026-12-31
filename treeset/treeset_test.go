@@ -1,63 +1,12 @@
 package treeset
 
 import (
+	"cmp"
 	"iter"
 	"slices"
+	"strings"
 	"testing"
-
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 )
-
-type testForeignSet[T comparable] map[T]struct{}
-
-func (c testForeignSet[T]) Add(v T)      { c[v] = struct{}{} }
-func (c testForeignSet[T]) Delete(v T)   { delete(c, v) }
-func (c testForeignSet[T]) Has(v T) bool { _, ok := c[v]; return ok }
-func (c testForeignSet[T]) Len() int     { return len(c) }
-func (c testForeignSet[T]) Clear()       { clear(c) }
-func (c testForeignSet[T]) All() iter.Seq[T] {
-	return func(yield func(T) bool) {
-		for k := range c {
-			if !yield(k) {
-				return
-			}
-		}
-	}
-}
-func (c testForeignSet[T]) AddAll(seq iter.Seq[T]) {
-	for v := range seq {
-		c[v] = struct{}{}
-	}
-}
-func (c testForeignSet[T]) HasAll(other collections.Set[T]) bool {
-	for v := range other.All() {
-		if !c.Has(v) {
-			return false
-		}
-	}
-	return true
-}
-func (c testForeignSet[T]) DeleteAll(other collections.Set[T]) {
-	for v := range other.All() {
-		delete(c, v)
-	}
-}
-func (c testForeignSet[T]) RetainAll(other collections.Set[T]) {
-	for v := range c {
-		if !other.Has(v) {
-			delete(c, v)
-		}
-	}
-}
-
-func makeForeignSet[T comparable](xs ...T) testForeignSet[T] {
-	s := make(testForeignSet[T], len(xs))
-	for _, x := range xs {
-		s[x] = struct{}{}
-	}
-	return s
-}
 
 func TestTreeSet_Constructors(t *testing.T) {
 	t.Parallel()
@@ -134,7 +83,7 @@ func TestTreeSet_Constructors(t *testing.T) {
 			name: "custom_degree_and_comparator",
 			check: func(t *testing.T) {
 				s := NewFunc[int](
-					comparator.Reverse(comparator.NaturalOrder[int]()),
+					func(a, b int) int { return cmp.Compare(b, a) },
 					WithDegree(4),
 				)
 				s.Add(1)
@@ -214,7 +163,7 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 			name: "has_all_including_self_alias",
 			check: func(t *testing.T, s *TreeSet[int]) {
 				s.AddAll(slices.Values([]int{1, 2, 3}))
-				if !s.HasAll(s) {
+				if !s.HasAll(s.All()) {
 					t.Errorf("expected HasAll(self) to return true")
 				}
 				s.AddAll(s.All())
@@ -228,10 +177,10 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				if got := slices.Collect(d2.All()); !slices.Equal(got, []int{1, 2, 3, 4, 5, 6, 7}) {
 					t.Errorf("Degree=2 self AddAll = %v", got)
 				}
-				if !s.HasAll(makeForeignSet(1, 2)) {
+				if !s.HasAll(slices.Values([]int{1, 2})) {
 					t.Errorf("expected subset HasAll to return true")
 				}
-				if s.HasAll(makeForeignSet(1, 4)) {
+				if s.HasAll(slices.Values([]int{1, 4})) {
 					t.Errorf("expected non-subset HasAll to return false")
 				}
 			},
@@ -239,82 +188,95 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 		{
 			name: "delete_all_empty_normal_and_self_alias",
 			check: func(t *testing.T, s *TreeSet[int]) {
-				s.DeleteAll(makeForeignSet(1, 2))
+				s.DeleteAll(slices.Values([]int{1, 2}))
 				if s.Len() != 0 {
 					t.Errorf("expected empty set to remain empty")
 				}
 
 				s.AddAll(slices.Values([]int{1, 2, 3}))
-				s.DeleteAll(makeForeignSet(2, 3))
+				s.DeleteAll(slices.Values([]int{2, 3}))
 				if s.Len() != 1 || !s.Has(1) {
 					t.Errorf("expected [1], got %s", s.String())
 				}
 
 				s.Add(2)
-				s.DeleteAll(s)
+				s.DeleteAll(s.All())
 				if s.Len() != 0 {
 					t.Errorf("expected empty set after DeleteAll(self)")
 				}
 			},
 		},
 		{
-			name: "retain_all_empty_normal_and_self_alias",
+			name: "intersect_union_difference_equal_and_predicates",
 			check: func(t *testing.T, s *TreeSet[int]) {
-				s.RetainAll(makeForeignSet(1, 2))
+				empty := New[int]()
+				s.Intersect(empty)
 				if s.Len() != 0 {
 					t.Errorf("expected empty set to remain empty")
 				}
 
 				s.AddAll(slices.Values([]int{1, 2, 3}))
-				s.RetainAll(s)
+				s.Intersect(s)
 				if s.Len() != 3 {
-					t.Errorf("expected RetainAll(self) to preserve len 3, got %d", s.Len())
+					t.Errorf("expected Intersect(self) to preserve len 3, got %d", s.Len())
 				}
 
 				// s.Len() <= other.Len() branch.
-				s.RetainAll(makeForeignSet(2, 3, 4))
-				if !slices.Equal(slices.Collect(s.All()), []int{2, 3}) {
-					t.Errorf("expected [2 3], got %s", s.String())
-				}
-
 				big := New[int]()
 				big.AddAll(slices.Values([]int{1, 3, 4, 5}))
-				s.RetainAll(big)
-				if !slices.Equal(slices.Collect(s.All()), []int{3}) {
-					t.Errorf("RetainAll(bigger Set) = %s, want [3]", s.String())
+				s.Intersect(big)
+				if !slices.Equal(slices.Collect(s.All()), []int{1, 3}) {
+					t.Errorf("Intersect(bigger Set) = %s, want [1 3]", s.String())
 				}
 
 				// s.Len() > other.Len() branch.
 				s.AddAll(slices.Values([]int{1, 2, 4, 5}))
 				small := New[int]()
 				small.AddAll(slices.Values([]int{2, 5}))
-				s.RetainAll(small)
+				s.Intersect(small)
 				if !slices.Equal(slices.Collect(s.All()), []int{2, 5}) {
-					t.Errorf("RetainAll(smaller Set) = %s, want [2 5]", s.String())
+					t.Errorf("Intersect(smaller Set) = %s, want [2 5]", s.String())
+				}
+				if !s.Equal(small) {
+					t.Errorf("expected Equal true")
+				}
+				s.Union(big)
+				s.Difference(big)
+				if !slices.Equal(slices.Collect(s.All()), []int{2}) {
+					t.Errorf("Union/Difference = %s, want [2]", s.String())
+				}
+				s.AddAll(slices.Values([]int{1, 3, 4}))
+				s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+				if !slices.Equal(slices.Collect(s.All()), []int{1, 3}) {
+					t.Errorf("DeleteFunc = %s, want [1 3]", s.String())
+				}
+				s.RetainFunc(func(v int) bool { return v == 3 })
+				if !slices.Equal(slices.Collect(s.All()), []int{3}) {
+					t.Errorf("RetainFunc = %s, want [3]", s.String())
+				}
+				s.Intersect(nil)
+				if s.Len() != 0 {
+					t.Errorf("Intersect(nil) = %s, want []", s.String())
 				}
 			},
 		},
 		{
-			name: "retain_all_preserves_equivalence_class_representative",
+			name: "intersect_preserves_equivalence_class_representative",
 			check: func(t *testing.T, _ *TreeSet[int]) {
 				type item struct {
 					key int
 					tag string
 				}
 				byKey := func(a, b item) int {
-					if a.key < b.key {
-						return -1
-					}
-					if a.key > b.key {
-						return 1
-					}
-					return 0
+					return cmp.Compare(a.key, b.key)
 				}
 				s := NewFunc[item](byKey, WithDegree(2))
 				s.Add(item{key: 1, tag: "orig"})
 				s.Add(item{key: 2, tag: "drop"})
 				s.Add(item{key: 3, tag: "drop2"})
-				s.RetainAll(makeForeignSet(item{key: 1, tag: "probe"}))
+				probe := NewFunc[item](byKey, WithDegree(2))
+				probe.Add(item{key: 1, tag: "probe"})
+				s.Intersect(probe)
 				first, ok := s.First()
 				if !ok || s.Len() != 1 || first.tag != "orig" {
 					t.Errorf("expected original representative preserved, got len=%d first=%+v", s.Len(), first)
@@ -550,5 +512,22 @@ func TestTreeSet_SortedAndIterators(t *testing.T) {
 			s := New[int](WithDegree(2))
 			tc.check(t, s)
 		})
+	}
+}
+
+func TestTreeSet_EqualDifferentComparators(t *testing.T) {
+	t.Parallel()
+	ci := NewFunc(func(a, b string) int {
+		return cmp.Compare(strings.ToLower(a), strings.ToLower(b))
+	})
+	cs := New[string]()
+	ci.AddAll(slices.Values([]string{"a", "b"}))
+	cs.AddAll(slices.Values([]string{"A", "B"}))
+
+	if ci.Equal(cs) {
+		t.Fatal("expected ci.Equal(cs) to be false when case-sensitive set does not contain lowercase keys")
+	}
+	if cs.Equal(ci) {
+		t.Fatal("expected cs.Equal(ci) to be false when case-sensitive set does not contain lowercase keys")
 	}
 }

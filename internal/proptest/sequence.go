@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
 
@@ -13,27 +12,27 @@ import (
 // (Compare == nil) or priority queues (Compare != nil).
 type QueueSpec[T comparable] struct {
 	// New creates an empty queue under test.
-	New func() collections.Queue[T]
+	New func() QueueContract[T]
 	// Elem generates elements for the queue.
 	Elem *rapid.Generator[T]
 	// Compare defines priority ordering when testing a priority queue (such as
 	// Heap). Leave nil for FIFO queues.
 	Compare func(a, b T) int
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, q collections.Queue[T])
+	CheckInternal func(t *rapid.T, q QueueContract[T])
 }
 
 // DequeSpec configures the Deque property suite.
 type DequeSpec[T comparable] struct {
 	// New creates an empty deque under test.
-	New func() collections.Deque[T]
+	New func() DequeContract[T]
 	// Elem generates elements to insert into the deque.
 	Elem *rapid.Generator[T]
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, deque collections.Deque[T])
+	CheckInternal func(t *rapid.T, deque DequeContract[T])
 }
 
-// Queue verifies the collections.Queue contract in either FIFO mode
+// Queue verifies the QueueContract in either FIFO mode
 // (spec.Compare == nil) or Priority mode (spec.Compare != nil).
 func Queue[T comparable](t *testing.T, spec QueueSpec[T]) {
 	t.Helper()
@@ -173,7 +172,7 @@ func Queue[T comparable](t *testing.T, spec QueueSpec[T]) {
 	})
 }
 
-// Deque verifies the double-ended collections.Deque contract against a slice
+// Deque verifies the double-ended DequeContract against a slice
 // model.
 func Deque[T comparable](t *testing.T, spec DequeSpec[T]) {
 	t.Helper()

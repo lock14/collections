@@ -7,18 +7,20 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
 
 - **Generics and type safety**: Use Go 1.24+ generics with zero external runtime dependencies. Avoid `interface{}` or
   `any` boxing and runtime type assertions where type parameters apply.
-- **Interface compliance**: Implement the eight flat interfaces in `collections.go` and `fmt.Stringer` where applicable,
-  with compile-time assertions (`var _ Interface = (*Type)(nil)`) on every concrete struct.
-- **Standard iteration**: Use `iter.Seq[T]` and `iter.Seq2[K, V]`, and stop immediately when `yield` returns
-  `false`. Support safe `AddAll` and `SetAll` self-iteration without `defer` inside iterator closures.
+- **Standard library interfaces**: Expose concrete generic types without a custom collection interface hierarchy.
+  Implement `fmt.Stringer`, `encoding.BinaryMarshaler`/`BinaryUnmarshaler`/`BinaryAppender`, and `io.WriterTo` where
+  applicable, with compile-time assertions (`var _ fmt.Stringer = (*Type)(nil)`).
+- **Standard iteration and predicates**:
+  - Use `iter.Seq[T]` and `iter.Seq2[K, V]`, stopping immediately when `yield` returns `false`.
+  - Accept unnamed `func(a, b T) int` comparators matching `cmp.Compare`.
+  - On set types, implement sequence-based `DeleteAll` and `HasAll`, plus predicate-based `DeleteFunc` and `RetainFunc`.
+  - On set types, implement same-type `Union`, `Intersect`, `Difference`, and `Equal`.
 - **Non-concurrent by design**: Never add internal mutexes, sync primitives, or goroutines to collection structs.
 - **Zero-allocation reads**: Keep `Get`, `Has`, `Peek`, and `Len` at `0 B/op` and `0 allocs/op` in benchmarks.
 - **Predictable memory and growth**: Use amortized O(1) growth, scope `Clear` and word scans to active elements, and
   keep `# Complexity` doc bounds synchronized with code.
 - **General-purpose trade-offs**: Optimize for broad real-world workloads verified in `internal/workload`, not narrow
   microbenchmarks. Reject default-only fast paths or unbounded peak-memory retention without clear workload gains.
-- **No unsupported operation panics**: Follow the Interface Segregation Principle; never declare methods that compile
-  but panic because a type does not support them.
 - **Code hygiene**: Never shadow Go built-ins (`max`, `min`, `len`, `cap`, `new`, or `delete`). Wrap Go doc comments
   at 80 columns and run `gofmt -s -w .` after edits.
 - **Continuous learning**: Codify user corrections to architecture, style, or workflow rules in `AGENTS.md` or

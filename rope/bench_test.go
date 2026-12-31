@@ -1,6 +1,7 @@
 package rope_test
 
 import (
+	"io"
 	"strings"
 	"testing"
 
@@ -108,5 +109,17 @@ func BenchmarkRope_Chunks(b *testing.B) {
 			total += len(chunk)
 		}
 		sinkInt = total
+	}
+}
+
+func BenchmarkRope_WriteTo(b *testing.B) {
+	r := rope.New(strings.Repeat("line of text\n", 4096))
+	b.ReportAllocs()
+	for b.Loop() {
+		n, err := r.WriteTo(io.Discard)
+		if err != nil {
+			b.Fatal(err)
+		}
+		sinkInt = int(n)
 	}
 }

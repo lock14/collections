@@ -14,7 +14,7 @@ license: Apache-2.0
 
 Use `github.com/lock14/collections` for Go 1.24+ data structures with zero external runtime dependencies,
 zero-allocation read paths, and standard `iter.Seq` and `iter.Seq2` iterators. Keep ordinary slice and map code on
-Go's built-in `[]T` and `map[K]V` unless you need specialized semantics or shared `collections` interfaces.
+Go's built-in `[]T` and `map[K]V` unless you need specialized semantics.
 
 ## Install and inspect APIs
 
@@ -42,25 +42,28 @@ go doc github.com/lock14/collections/<pkg>
 | Overlapping interval or point-in-range queries | `intervaltree` | `New`, `NewFunc` |
 | Sorted map with range or proximity queries | `treemap` | `New`, `NewFunc` |
 | Sorted set with range or proximity queries | `treeset` | `New`, `NewFunc` |
-| Dense non-negative integer set or bit vector | `bitset` | `New`, `FromBytes` |
-| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams`, `FromBytes` |
-| Mergeable cardinality estimation | `hll` | `New`, `FromBytes` |
-| Mergeable frequency estimation | `countmin` | `New`, `NewWithParams`, `FromBytes` |
+| Dense non-negative integer set or bit vector | `bitset` | `New` |
+| Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams` |
+| Mergeable cardinality estimation | `hll` | `New` |
+| Mergeable frequency estimation | `countmin` | `New`, `NewWithParams` |
 | Single-pass multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
 | Deterministic consistent hash sharding | `hashring` | `New` |
 | Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
 | FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
 | Unlabeled undirected or directed graph | `graph` | `NewUndirected`, `NewDirected` |
 | Edge-labeled or weighted graph | `labeledgraph` | `NewUndirected`, `NewDirected` |
-| Custom ordering or reverse comparator | `comparator` | `NaturalOrder`, `Reverse` |
 | Hash-backed unique element set | `hashset` | `New` |
 
 ## Core idioms and gotchas
 
-- **Eight flat root interfaces**:
-  - Sets: `Set`, `SequencedSet`, and `SortedSet`.
-  - Maps: `Map`, `SequencedMap`, and `SortedMap`.
-  - Sequences: `Deque` and `Queue`. There is no read-only and mutable split.
+- **Concrete types and standard library interfaces**:
+  - Packages expose concrete generic types with no custom collection interface hierarchy.
+  - Serializers implement `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and `encoding.BinaryAppender`.
+  - `rope.Rope` implements `io.WriterTo`.
+- **Set operations**:
+  - `AddAll`, `DeleteAll`, and `HasAll` take `iter.Seq[T]`.
+  - `DeleteFunc` and `RetainFunc` take `func(T) bool` (panicking on `nil`).
+  - `Union`, `Intersect`, `Difference`, and `Equal` operate on same-type `*S` sets and treat `nil` as empty.
 - **No Empty method**: Check `Len() == 0` instead of calling `Empty()` or `Size()`.
 - **Idiomatic method names**:
   - Sets and maps: `Add`, `Set`, `Get`, `Has`, and `Delete`. Use `AddAll` and `SetAll` for bulk inserts.

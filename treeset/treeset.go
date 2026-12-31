@@ -1,19 +1,21 @@
 // Package treeset provides a sorted set backed by a B-tree.
 //
-// [TreeSet] implements [collections.SortedSet] and [fmt.Stringer] on top of
-// [treemap.TreeMap]. Choose treeset when elements must stay sorted for
-// half-open range scans ([TreeSet.From], [TreeSet.To], [TreeSet.Between]) or
-// proximity queries ([TreeSet.Lower], [TreeSet.Floor], [TreeSet.Ceiling],
-// [TreeSet.Higher]). For unordered O(1) membership tests, use package hashset;
-// for dense non-negative integers, use package bitset.
+// [TreeSet] implements [fmt.Stringer] on top of [treemap.TreeMap]. Choose
+// treeset when elements must stay sorted for half-open range scans
+// ([TreeSet.From], [TreeSet.To], [TreeSet.Between]) or proximity queries
+// ([TreeSet.Lower], [TreeSet.Floor], [TreeSet.Ceiling], [TreeSet.Higher]). For
+// unordered O(1) membership tests, use package hashset; for dense non-negative
+// integers, use package bitset.
 //
 // # Complexity
 //
 //   - Add, Delete, Has: O(log n)
 //   - AddAll: O(k log(n + k)) for k input elements
 //   - HasAll, DeleteAll: O(m log n) for input size m
-//   - RetainAll: O(n * (C + log n)) for Set arguments when n <= m (where C is
-//     other.Has cost), or O(m log n) otherwise
+//   - DeleteFunc, RetainFunc: O(n log n)
+//   - Union, Difference: O(m log(n + m)) for *TreeSet
+//   - Intersect: O(min(n, m) log max(n, m)) for *TreeSet
+//   - Equal: O(n log n) when lengths match, O(1) otherwise
 //   - First, Last, PopFirst, PopLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
 //   - From, To, Between: O(k + log n) for k yielded elements
@@ -43,15 +45,10 @@ import (
 	"iter"
 	"strings"
 
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/treemap"
 )
 
-var (
-	_ collections.SortedSet[int] = (*TreeSet[int])(nil)
-	_ fmt.Stringer               = (*TreeSet[int])(nil)
-)
+var _ fmt.Stringer = (*TreeSet[int])(nil)
 
 const (
 	// DefaultDegree is the default minimum degree (t) of the underlying B-tree.
@@ -80,7 +77,7 @@ func WithDegree(degree int) Option {
 type TreeSet[T any] struct {
 	m          treemap.TreeMap[T, struct{}]
 	degree     int
-	comparator comparator.Comparator[T]
+	comparator func(a, b T) int
 	inBulk     bool
 	selfIter   bool
 }
@@ -88,12 +85,12 @@ type TreeSet[T any] struct {
 // New creates an empty TreeSet for cmp.Ordered elements using natural
 // ascending order. It panics if degree is less than 2 or an option is nil.
 func New[T cmp.Ordered](opts ...Option) *TreeSet[T] {
-	return NewFunc(comparator.NaturalOrder[T](), opts...)
+	return NewFunc(cmp.Compare[T], opts...)
 }
 
 // NewFunc creates an empty TreeSet ordered by cmpFunc. It panics if cmpFunc
 // is nil, degree is less than 2, or an option is nil.
-func NewFunc[T any](cmpFunc comparator.Comparator[T], opts ...Option) *TreeSet[T] {
+func NewFunc[T any](cmpFunc func(a, b T) int, opts ...Option) *TreeSet[T] {
 	if cmpFunc == nil {
 		panic("treeset: comparator cannot be nil")
 	}
@@ -170,29 +167,89 @@ func (s *TreeSet[T]) Delete(item T) {
 	s.m.Delete(item)
 }
 
-// DeleteAll removes every element of other from this set.
-func (s *TreeSet[T]) DeleteAll(other collections.Set[T]) {
+// DeleteAll removes every element yielded by sequence from this set.
+func (s *TreeSet[T]) DeleteAll(sequence iter.Seq[T]) {
 	if s.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
-		s.Clear()
-		return
+	prevBulk, prevSelf := s.inBulk, s.selfIter
+	s.inBulk = true
+	s.selfIter = false
+	defer s.restoreBulk(prevBulk, prevSelf)
+
+	var buf []T
+	buffered := false
+	for t := range sequence {
+		if buffered || s.selfIter {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Delete(t)
 	}
-	for t := range other.All() {
+	for _, t := range buf {
 		s.Delete(t)
 	}
 }
 
-// RetainAll retains only elements in this set that are also in other.
-func (s *TreeSet[T]) RetainAll(other collections.Set[T]) {
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *TreeSet[T]) DeleteFunc(del func(T) bool) {
+	if del == nil {
+		panic("treeset: predicate cannot be nil")
+	}
 	if s.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
+	var drop []T
+	for item := range s.All() {
+		if del(item) {
+			drop = append(drop, item)
+		}
+	}
+	for _, item := range drop {
+		s.Delete(item)
+	}
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *TreeSet[T]) RetainFunc(keep func(T) bool) {
+	if keep == nil {
+		panic("treeset: predicate cannot be nil")
+	}
+	if s.Len() == 0 {
 		return
 	}
-	if other.Len() == 0 {
+	var drop []T
+	for item := range s.All() {
+		if !keep(item) {
+			drop = append(drop, item)
+		}
+	}
+	for _, item := range drop {
+		s.Delete(item)
+	}
+}
+
+// Union adds every element present in other to s. A nil other set is treated
+// as empty. It panics if s has no comparator and other is non-empty.
+func (s *TreeSet[T]) Union(other *TreeSet[T]) {
+	if other == nil || other == s || other.Len() == 0 {
+		return
+	}
+	for item := range other.All() {
+		s.Add(item)
+	}
+}
+
+// Intersect retains only elements in s that are also present in other. A nil
+// other set clears s.
+func (s *TreeSet[T]) Intersect(other *TreeSet[T]) {
+	if s.Len() == 0 || other == s {
+		return
+	}
+	if other == nil || other.Len() == 0 {
 		s.Clear()
 		return
 	}
@@ -217,6 +274,36 @@ func (s *TreeSet[T]) RetainAll(other collections.Set[T]) {
 	s.m = *kept
 }
 
+// Difference removes every element present in other from s. A nil other set is
+// treated as empty.
+func (s *TreeSet[T]) Difference(other *TreeSet[T]) {
+	if s.Len() == 0 || other == nil || other.Len() == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	for item := range other.All() {
+		s.Delete(item)
+	}
+}
+
+// Equal reports whether s and other contain the exact same elements. A nil
+// other set is treated as empty.
+func (s *TreeSet[T]) Equal(other *TreeSet[T]) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return s.Len() == 0
+	}
+	if s.Len() != other.Len() {
+		return false
+	}
+	return s.HasAll(other.All()) && other.HasAll(s.All())
+}
+
 // Clear removes all elements from the set.
 func (s *TreeSet[T]) Clear() {
 	s.m.Clear()
@@ -227,12 +314,9 @@ func (s *TreeSet[T]) Has(item T) bool {
 	return s.m.Has(item)
 }
 
-// HasAll reports whether this set contains every element of other.
-func (s *TreeSet[T]) HasAll(other collections.Set[T]) bool {
-	if otherSet, ok := other.(*TreeSet[T]); ok && otherSet == s {
-		return true
-	}
-	for item := range other.All() {
+// HasAll reports whether this set contains every element yielded by sequence.
+func (s *TreeSet[T]) HasAll(sequence iter.Seq[T]) bool {
+	for item := range sequence {
 		if !s.Has(item) {
 			return false
 		}

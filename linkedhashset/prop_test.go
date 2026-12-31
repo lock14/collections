@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -12,12 +11,11 @@ import (
 func TestLinkedHashSet_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.SequencedSet(t, proptest.SequencedSetSpec[int]{
-		New:  func() collections.SequencedSet[int] { return New[int]() },
+	proptest.SequencedSet(t, proptest.SequencedSetSpec[*LinkedHashSet[int], int]{
+		New:  func() *LinkedHashSet[int] { return New[int]() },
 		Elem: rapid.IntRange(-40, 40),
-		CheckInternal: func(t *rapid.T, s collections.SequencedSet[int]) {
-			lhs := s.(*LinkedHashSet[int])
-			proptest.True(t, "bulk flags quiescent", !lhs.inBulk && !lhs.selfIter)
+		CheckInternal: func(t *rapid.T, s *LinkedHashSet[int]) {
+			proptest.True(t, "bulk flags quiescent", !s.inBulk && !s.selfIter)
 		},
 	})
 
@@ -89,7 +87,11 @@ func TestLinkedHashSet_Complexity(t *testing.T) {
 		sink = l
 		sinkBool = ok
 	})
-	proptest.AssertZeroAllocs(t, "RetainAll_Set", func() { s.RetainAll(other) })
+	proptest.AssertZeroAllocs(t, "Intersect_Set", func() { s.Intersect(other) })
+	proptest.AssertZeroAllocs(t, "Difference_Empty", func() { s.Difference(nil) })
+	proptest.AssertZeroAllocs(t, "Equal_Set", func() { sinkBool = s.Equal(other) })
+	proptest.AssertZeroAllocs(t, "DeleteFunc_NoMatch", func() { s.DeleteFunc(func(int) bool { return false }) })
+	proptest.AssertZeroAllocs(t, "RetainFunc_AllMatch", func() { s.RetainFunc(func(int) bool { return true }) })
 	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
 		n := 0
 		for v := range s.All() {
