@@ -21,11 +21,12 @@
 // initialization.
 //
 // [MultiSet.AddN], [MultiSet.DeleteN], and [MultiSet.SetCount] panic if n is
-// negative. [MultiSet.Delete], [MultiSet.DeleteN], and [MultiSet.DeleteAll]
-// act as silent no-ops when the element is absent, and delete the underlying
-// entry once its count reaches zero. [MultiSet.Len] returns the total
-// multiplicity across all elements; [MultiSet.UniqueLen] returns the number of
-// distinct elements.
+// negative. [MultiSet.Add] and [MultiSet.AddN] panic if elem is NaN.
+// [MultiSet.Delete], [MultiSet.DeleteN], and [MultiSet.DeleteAll] act as
+// silent no-ops when the element is absent, and delete the underlying entry
+// once its count reaches zero. [MultiSet.Len] returns the total multiplicity
+// across all elements; [MultiSet.UniqueLen] returns the number of distinct
+// elements.
 //
 // # Concurrency
 //
@@ -84,8 +85,17 @@ func New[T comparable](opts ...Option) *MultiSet[T] {
 	}
 }
 
-// Add increments the count of elem by 1.
+func isNaN[T comparable](v T) bool {
+	//nolint:gocritic // NaN is the only comparable value not equal to itself.
+	return v != v
+}
+
+// Add increments the count of elem by 1. It panics if elem is NaN or if the
+// total count overflows int.
 func (s *MultiSet[T]) Add(elem T) {
+	if isNaN(elem) {
+		panic("multiset: element cannot be NaN")
+	}
 	if s.total == math.MaxInt {
 		panic("multiset: count overflow")
 	}
@@ -96,23 +106,25 @@ func (s *MultiSet[T]) Add(elem T) {
 	s.total++
 }
 
-// AddN increments the count of elem by n. It panics if n < 0 or if the
-// resulting element or total count overflows int.
+// AddN increments the count of elem by n. It panics if n < 0, elem is NaN, or
+// the resulting total count overflows int.
 func (s *MultiSet[T]) AddN(elem T, n int) {
 	if n < 0 {
 		panic("multiset: count cannot be negative")
 	}
+	if isNaN(elem) {
+		panic("multiset: element cannot be NaN")
+	}
 	if n == 0 {
 		return
 	}
-	old := s.counts[elem]
 	if n > math.MaxInt-s.total {
 		panic("multiset: count overflow")
 	}
 	if s.counts == nil {
 		s.counts = make(map[T]int)
 	}
-	s.counts[elem] = old + n
+	s.counts[elem] += n
 	s.total += n
 }
 
@@ -129,9 +141,6 @@ func (s *MultiSet[T]) AddAll(seq iter.Seq[T]) {
 	for elem := range seq {
 		if buffered || s.selfIter {
 			buffered = true
-			if snapshot == nil {
-				snapshot = make([]T, 0, s.total)
-			}
 			snapshot = append(snapshot, elem)
 			continue
 		}

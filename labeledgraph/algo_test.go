@@ -220,6 +220,40 @@ func TestShortestPath(t *testing.T) {
 				ShortestPathDirected(g, "a", "c", func(x int) int { return x })
 			},
 		},
+		{
+			name: "float64_inf_weight",
+			fn: func() {
+				g := NewDirected[string, float64]()
+				g.AddEdge("a", "b", math.Inf(1))
+				ShortestPathDirected(g, "a", "b", func(x float64) float64 { return x })
+			},
+		},
+		{
+			name: "float64_overflow_to_inf",
+			fn: func() {
+				g := NewDirected[string, float64]()
+				g.AddEdge("a", "b", math.MaxFloat64)
+				g.AddEdge("b", "c", math.MaxFloat64)
+				ShortestPathDirected(g, "a", "c", func(x float64) float64 { return x })
+			},
+		},
+		{
+			name: "float32_inf_weight",
+			fn: func() {
+				g := NewDirected[string, float32]()
+				g.AddEdge("a", "b", float32(math.Inf(1)))
+				ShortestPathDirected(g, "a", "b", func(x float32) float32 { return x })
+			},
+		},
+		{
+			name: "float32_overflow_to_inf",
+			fn: func() {
+				g := NewDirected[string, float32]()
+				g.AddEdge("a", "b", math.MaxFloat32)
+				g.AddEdge("b", "c", math.MaxFloat32)
+				ShortestPathDirected(g, "a", "c", func(x float32) float32 { return x })
+			},
+		},
 	}
 	for _, tc := range panics {
 		tc := tc

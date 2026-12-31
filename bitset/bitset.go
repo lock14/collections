@@ -145,7 +145,11 @@ func (s *BitSet) UnmarshalBinary(data []byte) error {
 	}
 	s.bits = words
 	s.maxWordInUse = s.lastNonZeroWordFrom(len(words)-1) + 1
-	s.recomputeSize()
+	count := 0
+	for i := range s.maxWordInUse {
+		count += bits.OnesCount64(s.bits[i])
+	}
+	s.size = count
 	return nil
 }
 
@@ -155,9 +159,7 @@ func (s *BitSet) SetBit(bit int) {
 	index, shift := convert(bit)
 	s.ensureSize(index)
 	if s.bits[index]&(1<<shift) == 0 {
-		if s.size != -1 {
-			s.size++
-		}
+		s.size++
 		s.bits[index] |= 1 << shift
 		if index+1 > s.maxWordInUse {
 			s.maxWordInUse = index + 1
@@ -173,15 +175,10 @@ func (s *BitSet) ClearBit(bit int) {
 		return
 	}
 	if s.bits[index]&(1<<shift) != 0 {
-		if s.size != -1 {
-			s.size--
-		}
+		s.size--
 		s.bits[index] &= ^(1 << shift)
 		if index == s.maxWordInUse-1 && s.bits[index] == 0 {
 			s.maxWordInUse = s.lastNonZeroWordFrom(index-1) + 1
-			if s.maxWordInUse == 0 {
-				s.size = 0
-			}
 		}
 	}
 }
@@ -189,10 +186,18 @@ func (s *BitSet) ClearBit(bit int) {
 // Flip sets each bit in [0, s.Capacity()) to the complement of its current
 // value.
 func (s *BitSet) Flip() {
-	for i := 0; i < len(s.bits); i++ {
-		s.bits[i] = ^s.bits[i]
+	lastNonZero := -1
+	count := 0
+	for i := range s.bits {
+		w := ^s.bits[i]
+		s.bits[i] = w
+		if w != 0 {
+			lastNonZero = i
+			count += bits.OnesCount64(w)
+		}
 	}
-	s.invalidateSizeFrom(len(s.bits) - 1)
+	s.maxWordInUse = lastNonZero + 1
+	s.size = count
 }
 
 // FlipRange sets each bit in the half-open range [start, end) to the
@@ -212,16 +217,30 @@ func (s *BitSet) FlipRange(start, end int) {
 
 	firstMask := ^uint64(0) << startShift
 	lastMask := ^uint64(0) >> (wordSize - 1 - lastShift)
+	delta := 0
 	if startIndex == lastIndex {
-		s.bits[startIndex] ^= firstMask & lastMask
+		old := s.bits[startIndex]
+		updated := old ^ (firstMask & lastMask)
+		s.bits[startIndex] = updated
+		delta = bits.OnesCount64(updated) - bits.OnesCount64(old)
 	} else {
-		s.bits[startIndex] ^= firstMask
+		old := s.bits[startIndex]
+		updated := old ^ firstMask
+		s.bits[startIndex] = updated
+		delta += bits.OnesCount64(updated) - bits.OnesCount64(old)
 		for i := startIndex + 1; i < lastIndex; i++ {
-			s.bits[i] = ^s.bits[i]
+			old = s.bits[i]
+			updated = ^old
+			s.bits[i] = updated
+			delta += bits.OnesCount64(updated) - bits.OnesCount64(old)
 		}
-		s.bits[lastIndex] ^= lastMask
+		old = s.bits[lastIndex]
+		updated = old ^ lastMask
+		s.bits[lastIndex] = updated
+		delta += bits.OnesCount64(updated) - bits.OnesCount64(old)
 	}
-	s.invalidateSizeFrom(max(s.maxWordInUse-1, lastIndex))
+	s.size += delta
+	s.maxWordInUse = s.lastNonZeroWordFrom(max(s.maxWordInUse-1, lastIndex)) + 1
 }
 
 // Add inserts the specified non-negative integer into the set.
@@ -321,11 +340,19 @@ func (s *BitSet) Intersect(other *BitSet) {
 		return
 	}
 	limit := min(s.maxWordInUse, other.maxWordInUse)
+	lastNonZero := -1
+	count := 0
 	for i := range limit {
-		s.bits[i] &= other.bits[i]
+		w := s.bits[i] & other.bits[i]
+		s.bits[i] = w
+		if w != 0 {
+			lastNonZero = i
+			count += bits.OnesCount64(w)
+		}
 	}
 	clear(s.bits[limit:s.maxWordInUse])
-	s.invalidateSizeFrom(limit - 1)
+	s.maxWordInUse = lastNonZero + 1
+	s.size = count
 }
 
 // Difference removes every element present in other from s using word-level
@@ -339,10 +366,17 @@ func (s *BitSet) Difference(other *BitSet) {
 		return
 	}
 	limit := min(s.maxWordInUse, other.maxWordInUse)
+	removed := 0
 	for i := range limit {
-		s.bits[i] &^= other.bits[i]
+		old := s.bits[i]
+		masked := old & other.bits[i]
+		if masked != 0 {
+			s.bits[i] = old &^ masked
+			removed += bits.OnesCount64(masked)
+		}
 	}
-	s.invalidateSizeFrom(s.maxWordInUse - 1)
+	s.size -= removed
+	s.maxWordInUse = s.lastNonZeroWordFrom(s.maxWordInUse-1) + 1
 }
 
 // Equal reports whether s and other contain the exact same elements. A nil
@@ -367,10 +401,17 @@ func (s *BitSet) Union(other *BitSet) {
 		return
 	}
 	s.ensureSize(other.maxWordInUse - 1)
+	added := 0
 	for i := range other.maxWordInUse {
-		s.bits[i] |= other.bits[i]
+		old := s.bits[i]
+		diff := other.bits[i] &^ old
+		if diff != 0 {
+			s.bits[i] = old | diff
+			added += bits.OnesCount64(diff)
+		}
 	}
-	s.invalidateSizeFrom(max(s.maxWordInUse, other.maxWordInUse) - 1)
+	s.size += added
+	s.maxWordInUse = max(s.maxWordInUse, other.maxWordInUse)
 }
 
 // Intersects reports whether s and other share at least one element using
@@ -465,9 +506,6 @@ func (s *BitSet) Capacity() int {
 
 // Len returns the number of set bits (population count) in the BitSet.
 func (s *BitSet) Len() int {
-	if s.size == -1 {
-		s.recomputeSize()
-	}
 	return s.size
 }
 
@@ -783,21 +821,4 @@ func (s *BitSet) lastNonZeroWordFrom(top int) int {
 		}
 	}
 	return -1
-}
-
-func (s *BitSet) invalidateSizeFrom(top int) {
-	s.maxWordInUse = s.lastNonZeroWordFrom(top) + 1
-	if s.maxWordInUse == 0 {
-		s.size = 0
-	} else {
-		s.size = -1
-	}
-}
-
-func (s *BitSet) recomputeSize() {
-	size := 0
-	for i := 0; i < s.maxWordInUse; i++ {
-		size += bits.OnesCount64(s.bits[i])
-	}
-	s.size = size
 }

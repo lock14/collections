@@ -287,6 +287,29 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				}
 			},
 		},
+		{
+			name: "new_lru_precedence",
+			check: func(t *testing.T) {
+				m := NewLRU[string, int](2, WithMaxElements(10), WithInsertionOrder())
+				m.Set("a", 1)
+				m.Set("b", 2)
+				// Access-order must still promote "a" on Get.
+				if v, ok := m.Get("a"); !ok || v != 1 {
+					t.Fatalf("Get(a) = (%d, %v)", v, ok)
+				}
+				// MaxElements=2 must still evict "b".
+				m.Set("c", 3)
+				if m.Len() != 2 || m.Has("b") || !m.Has("a") || !m.Has("c") {
+					t.Fatalf("NewLRU options were overridden: %s", m.String())
+				}
+				defer func() {
+					if r := recover(); r == nil {
+						t.Fatal("expected panic for NewLRU(0, WithMaxElements(5))")
+					}
+				}()
+				_ = NewLRU[string, int](0, WithMaxElements(5))
+			},
+		},
 	}
 
 	for _, tc := range cases {

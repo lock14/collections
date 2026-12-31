@@ -286,3 +286,41 @@ func TestMultiSet_AddOverflowAndNestedAddAll(t *testing.T) {
 		t.Fatalf("unexpected counts after nested AddAll: %s", ms.String())
 	}
 }
+
+func TestMultiSet_NaNAndTruncatedSelfAddAll(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{name: "Add_NaN", fn: func() { New[float64]().Add(math.NaN()) }},
+		{name: "AddN_NaN", fn: func() { New[float64]().AddN(math.NaN(), 2) }},
+		{name: "AddN_NaN_zero", fn: func() { New[float64]().AddN(math.NaN(), 0) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		})
+	}
+
+	// High-multiplicity truncated self-iter must not preallocate s.total elements.
+	ms := New[int]()
+	ms.AddN(1, 1_000_000)
+	ms.AddAll(func(yield func(int) bool) {
+		for e := range ms.All() {
+			if !yield(e) {
+				return
+			}
+			break
+		}
+	})
+	if ms.Count(1) != 1_000_001 || ms.Len() != 1_000_001 {
+		t.Fatalf("after truncated self AddAll: count=%d len=%d", ms.Count(1), ms.Len())
+	}
+}

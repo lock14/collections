@@ -405,3 +405,58 @@ func TestBitSet_UnmarshalBinaryEdges(t *testing.T) {
 		t.Fatalf("Difference equal = len %d maxWord %d, want 0/0", a.Len(), a.maxWordInUse)
 	}
 }
+
+func TestBitSet_EagerLen(t *testing.T) {
+	t.Parallel()
+	s := New(WithCapacity(128))
+	s.SetBit(1)
+	s.SetBit(65)
+	if s.size != 2 || s.Len() != 2 {
+		t.Fatalf("after SetBit size=%d Len=%d, want 2", s.size, s.Len())
+	}
+
+	s.Flip()
+	if s.size != 126 || s.Len() != 126 {
+		t.Fatalf("after Flip size=%d Len=%d, want 126", s.size, s.Len())
+	}
+
+	s.FlipRange(0, 10)
+	// Bits 0..9 flipped: bit 1 was 0->1, other 9 were 1->0 => delta -8.
+	if s.size != 118 || s.Len() != 118 {
+		t.Fatalf("after FlipRange single-word size=%d Len=%d, want 118", s.size, s.Len())
+	}
+
+	s.FlipRange(0, 128)
+	// Now only bits 0..9 minus bit 1 (i.e. 9 bits? wait: 128-118=10).
+	if s.size != 10 || s.Len() != 10 {
+		t.Fatalf("after FlipRange multi-word size=%d Len=%d, want 10", s.size, s.Len())
+	}
+
+	other := New()
+	other.SetBit(0)
+	other.SetBit(200)
+	s.Union(other)
+	if s.size != 11 || s.Len() != 11 {
+		t.Fatalf("after Union size=%d Len=%d, want 11", s.size, s.Len())
+	}
+
+	s.Difference(other)
+	if s.size != 9 || s.Len() != 9 {
+		t.Fatalf("after Difference size=%d Len=%d, want 9", s.size, s.Len())
+	}
+
+	keep := New()
+	keep.SetBit(2)
+	keep.SetBit(3)
+	s.Intersect(keep)
+	if s.size != 2 || s.Len() != 2 {
+		t.Fatalf("after Intersect size=%d Len=%d, want 2", s.size, s.Len())
+	}
+
+	if err := s.UnmarshalBinary([]byte{0x0f}); err != nil {
+		t.Fatalf("UnmarshalBinary: %v", err)
+	}
+	if s.size != 4 || s.Len() != 4 {
+		t.Fatalf("after UnmarshalBinary size=%d Len=%d, want 4", s.size, s.Len())
+	}
+}

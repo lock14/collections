@@ -18,9 +18,9 @@
 //
 // [BiMap.Set] enforces the 1-to-1 bijection atomically: if either key or value
 // already belongs to an existing pair, the displaced opposite entry is removed
-// before inserting the new association. [BiMap.Get] and [BiMap.GetKey] return
-// (zero, false) when absent. [BiMap.Delete] and [BiMap.DeleteValue] are silent
-// no-ops when absent.
+// before inserting the new association. It panics if key or value is NaN.
+// [BiMap.Get] and [BiMap.GetKey] return (zero, false) when absent.
+// [BiMap.Delete] and [BiMap.DeleteValue] are silent no-ops when absent.
 //
 // # Concurrency
 //
@@ -85,9 +85,21 @@ func New[K, V comparable](opts ...Option) *BiMap[K, V] {
 	}
 }
 
+func isNaN[T comparable](v T) bool {
+	//nolint:gocritic // NaN is the only comparable value not equal to itself.
+	return v != v
+}
+
 // Set inserts the bijection (key, value). Any existing pair sharing key or
-// value is atomically displaced to preserve uniqueness on both sides.
+// value is atomically displaced to preserve uniqueness on both sides. It
+// panics if key or value is NaN.
 func (m *BiMap[K, V]) Set(key K, value V) {
+	if isNaN(key) {
+		panic("bimap: key cannot be NaN")
+	}
+	if isNaN(value) {
+		panic("bimap: value cannot be NaN")
+	}
 	if m.fwd == nil {
 		m.fwd = make(map[K]V)
 		m.inv = make(map[V]K)
@@ -118,9 +130,6 @@ func (m *BiMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
 	for k, v := range seq {
 		if buffered || m.selfIter {
 			buffered = true
-			if snapshot == nil {
-				snapshot = make([]pair[K, V], 0, len(m.fwd))
-			}
 			snapshot = append(snapshot, pair[K, V]{k: k, v: v})
 			continue
 		}

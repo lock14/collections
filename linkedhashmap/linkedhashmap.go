@@ -138,12 +138,13 @@ func New[K comparable, V any](opts ...Option) *LinkedHashMap[K, V] {
 }
 
 // NewLRU creates a bounded, access-ordered LinkedHashMap holding at most
-// maxElements entries. It panics if maxElements is less than 1, capacity is
-// negative, or an option is nil.
+// maxElements entries. Access ordering and maxElements take precedence over
+// conflicting options in opts. It panics if maxElements is less than 1,
+// capacity is negative, or an option is nil.
 func NewLRU[K comparable, V any](maxElements int, opts ...Option) *LinkedHashMap[K, V] {
 	allOpts := make([]Option, 0, len(opts)+2)
-	allOpts = append(allOpts, WithAccessOrder(), WithMaxElements(maxElements))
 	allOpts = append(allOpts, opts...)
+	allOpts = append(allOpts, WithAccessOrder(), WithMaxElements(maxElements))
 	return New[K, V](allOpts...)
 }
 

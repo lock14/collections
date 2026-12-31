@@ -212,3 +212,16 @@ func TestDisjointSet_SelfUnionAndPathHalving(t *testing.T) {
 		}
 	}
 }
+
+func TestDisjointSet_AllAfterClear(t *testing.T) {
+	t.Parallel()
+	d := New[int]()
+	d.Add(1)
+	d.Add(2)
+	d.Add(3)
+	seq := d.All()
+	d.Clear()
+	if got := slices.Collect(seq); len(got) != 0 {
+		t.Fatalf("All() after Clear() = %v, want empty", got)
+	}
+}
