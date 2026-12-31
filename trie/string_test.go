@@ -656,6 +656,9 @@ func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	if m.inBulk || m.selfIter {
 		t.Fatalf("flags leaked after StringMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 	}
+	if v, ok := m.Get("x"); !ok || v != 1 {
+		t.Fatalf("Get(x) after self-iter SetAll = (%d, %v), want (1, true)", v, ok)
+	}
 
 	// Exercise RemovePrefix mismatch mid-edge and parent re-compression.
 	rp := NewMap[int]()
@@ -684,19 +687,27 @@ func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	if s.Len() != 4 || !s.Has("a!") || !s.Has("b!") {
 		t.Fatalf("transformed self-AddAll failed: %s", s.String())
 	}
+	var gotPanic any
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { gotPanic = recover() }()
 		for range s.All() {
 			panic("boom")
 		}
 	}()
+	if gotPanic != "boom" {
+		t.Fatalf("All panic = %v, want boom", gotPanic)
+	}
 	if s.m.inBulk || s.m.selfIter {
 		t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
+	gotPanic = nil
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { gotPanic = recover() }()
 		s.AddAll(func(yield func(string) bool) {
 			for k := range s.All() {
+				if !s.m.inBulk || !s.m.selfIter {
+					t.Errorf("expected inBulk && selfIter during self-iter AddAll")
+				}
 				if !yield(k) {
 					return
 				}
@@ -704,6 +715,9 @@ func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
 			}
 		})
 	}()
+	if gotPanic != "boom" {
+		t.Fatalf("AddAll panic = %v, want boom", gotPanic)
+	}
 	if s.m.inBulk || s.m.selfIter {
 		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}

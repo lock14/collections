@@ -230,19 +230,27 @@ func TestTreeMap_Constructors(t *testing.T) {
 				m := New[int, int]()
 				m.Set(1, 10)
 				m.Set(2, 20)
+				var gotPanic any
 				func() {
-					defer func() { _ = recover() }()
+					defer func() { gotPanic = recover() }()
 					for range m.All() {
 						panic("boom")
 					}
 				}()
+				if gotPanic != "boom" {
+					t.Fatalf("All panic = %v, want boom", gotPanic)
+				}
 				if m.inBulk || m.selfIter {
 					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 				}
+				gotPanic = nil
 				func() {
-					defer func() { _ = recover() }()
+					defer func() { gotPanic = recover() }()
 					m.SetAll(func(yield func(int, int) bool) {
 						for k, v := range m.All() {
+							if !m.inBulk || !m.selfIter {
+								t.Errorf("expected inBulk && selfIter during self-iter SetAll")
+							}
 							if !yield(k, v) {
 								return
 							}
@@ -250,18 +258,34 @@ func TestTreeMap_Constructors(t *testing.T) {
 						}
 					})
 				}()
+				if gotPanic != "boom" {
+					t.Fatalf("SetAll panic = %v, want boom", gotPanic)
+				}
+				if m.inBulk || m.selfIter {
+					t.Fatalf("flags leaked after SetAll panic: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+				}
 				// Exercise inBulk check across To and Between.
 				m.SetAll(func(yield func(int, int) bool) {
 					for range m.To(2) {
 						break
 					}
+					if !m.selfIter {
+						t.Errorf("expected selfIter=true after To inside SetAll")
+					}
+					m.selfIter = false
 					for range m.Between(1, 3) {
 						break
 					}
-					_ = yield(1, 10)
+					if !m.selfIter {
+						t.Errorf("expected selfIter=true after Between inside SetAll")
+					}
+					_ = yield(99, 990)
 				})
 				if m.inBulk || m.selfIter {
 					t.Fatalf("flags leaked after SetAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+				}
+				if v, ok := m.Get(99); !ok || v != 990 {
+					t.Fatalf("Get(99) = (%d, %v), want (990, true)", v, ok)
 				}
 			},
 		},

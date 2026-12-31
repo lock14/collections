@@ -1,6 +1,7 @@
 package countmin
 
 import (
+	"fmt"
 	"slices"
 	"testing"
 
@@ -11,11 +12,12 @@ import (
 func TestSketch_Properties(t *testing.T) {
 	t.Parallel()
 
+	wCM := proptest.NewWitness(t, "exact_single_key", "multi_key")
 	proptest.Check(t, "NoUndercount_Bound_and_RoundTrip", func(t *rapid.T) {
 		s := NewWithParams(128, 4)
 		model := make(map[string]uint64)
 		var total uint64
-		n := rapid.IntRange(0, 60).Draw(t, "n")
+		n := rapid.OneOf(rapid.Just(1), rapid.IntRange(0, 60)).Draw(t, "n")
 		for range n {
 			k := rapid.StringMatching(`[a-z]{1,4}`).Draw(t, "k")
 			c := uint64(rapid.IntRange(1, 20).Draw(t, "c"))
@@ -28,13 +30,24 @@ func TestSketch_Properties(t *testing.T) {
 			est := s.EstimateString(k)
 			proptest.True(t, "no undercount", est >= want)
 			proptest.True(t, "bounded by total", est <= total)
+			if len(model) == 1 {
+				proptest.Equal(t, "exact single-key estimate", est, want)
+			}
 			proptest.Equal(t, "Estimate == EstimateString", s.Estimate([]byte(k)), est)
+		}
+		if len(model) == 1 {
+			wCM.Hit("exact_single_key")
+			// Ensure an absent key is strictly below total on a low-load sketch.
+			proptest.True(t, "absent estimate < total", s.EstimateString("__absent__") < total)
+		} else if len(model) > 1 {
+			wCM.Hit("multi_key")
 		}
 		decoded, err := FromBytes(s.ToBytes())
 		proptest.True(t, "FromBytes ok", err == nil)
 		proptest.True(t, "table roundtrip", slices.Equal(decoded.table, s.table))
 		proptest.Equal(t, "total roundtrip", decoded.Total(), s.Total())
 	})
+	wCM.Verify()
 
 	cmGen := rapid.Custom(func(t *rapid.T) *Sketch {
 		s := NewWithParams(64, 3)
@@ -51,15 +64,25 @@ func TestSketch_Properties(t *testing.T) {
 		out.Union(b)
 		return out
 	}
+	type cmSnap struct {
+		width int
+		depth int
+		total uint64
+		table []uint64
+	}
 	cmEq := func(a, b *Sketch) bool {
 		return a.Compatible(b) && a.Total() == b.Total() && slices.Equal(a.table, b.table)
 	}
-	proptest.CommutativeMonoid(t, "CountMin", proptest.AlgebraSpec[*Sketch]{
+	proptest.CommutativeMonoid(t, "CountMin", proptest.AlgebraSpec[*Sketch, cmSnap]{
 		Gen:      cmGen,
 		Identity: func() *Sketch { return NewWithParams(64, 3) },
 		Combine:  cmUnion,
-		Equal:    cmEq,
-		Clone:    (*Sketch).Clone,
+		Observe: func(s *Sketch) cmSnap {
+			return cmSnap{width: s.width, depth: s.depth, total: s.total, table: slices.Clone(s.table)}
+		},
+		Equal: func(a, b cmSnap) bool {
+			return a.width == b.width && a.depth == b.depth && a.total == b.total && slices.Equal(a.table, b.table)
+		},
 	})
 	proptest.MonoidHomomorphism(
 		t,
@@ -95,10 +118,13 @@ func TestSketch_Complexity(t *testing.T) {
 func TestSketch_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	s := New(0.01, 0.01)
 	key := []byte("metric-name")
 	var sinkU uint64
-	proptest.AssertBigO(t, "Estimate", proptest.BigO1, proptest.StandardSizes, func(_ int) func(int) {
+	proptest.AssertBigO(t, "Estimate", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		s := New(0.01, 0.01)
+		for i := range n {
+			s.AddString(fmt.Sprintf("k-%d", i), 1)
+		}
 		return func(iters int) {
 			for range iters {
 				sinkU = s.Estimate(key)
@@ -108,14 +134,22 @@ func TestSketch_EmpiricalComplexity(t *testing.T) {
 	_ = sinkU
 }
 
-func FuzzFromBytes(f *testing.F) {
+func countminFuzzSeeds() [][]byte {
 	pop := NewWithParams(32, 3)
 	pop.AddString("alpha", 5)
 	pop.AddString("beta", 12)
-	f.Add(NewWithParams(32, 3).ToBytes())
-	f.Add(pop.ToBytes())
-	f.Add([]byte{})
-	f.Add([]byte("CMS1"))
+	return [][]byte{
+		NewWithParams(32, 3).ToBytes(),
+		pop.ToBytes(),
+		{},
+		[]byte("CMS1"),
+	}
+}
+
+func FuzzFromBytes(f *testing.F) {
+	for _, s := range countminFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		dec, err := FromBytes(data)
 		if err != nil {
@@ -136,4 +170,22 @@ func FuzzFromBytes(f *testing.F) {
 			}
 		}
 	})
+}
+
+func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+	t.Parallel()
+	sawValid, sawInvalid := false, false
+	for _, data := range countminFuzzSeeds() {
+		dec, err := FromBytes(data)
+		if err != nil {
+			sawInvalid = true
+			continue
+		}
+		if dec.Total() > 0 {
+			sawValid = true
+		}
+	}
+	if !sawValid || !sawInvalid {
+		t.Fatalf("seed corpus missing branch: sawValid=%v sawInvalid=%v", sawValid, sawInvalid)
+	}
 }

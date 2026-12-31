@@ -8,23 +8,26 @@ import (
 
 // AlgebraSpec configures algebraic-law property suites for a binary operation
 // and its identity element. Combine must be pure and must not mutate inputs.
-type AlgebraSpec[T any] struct {
+// Observe must return an independent snapshot S (not aliasing internal mutable
+// state of T) so law and non-mutation checks cannot rely on the SUT's own
+// Clone or equality methods.
+type AlgebraSpec[T, S any] struct {
 	// Gen generates values for the law checks.
 	Gen *rapid.Generator[T]
 	// Identity returns a fresh identity element.
 	Identity func() T
 	// Combine applies the binary operation without mutating a or b.
 	Combine func(a, b T) T
-	// Equal reports semantic equality between two elements.
-	Equal func(a, b T) bool
-	// Clone optionally deep-copies inputs so law suites can assert that
-	// Combine (and meet) do not mutate their arguments.
-	Clone func(v T) T
+	// Observe extracts an independent snapshot of v for equality and
+	// non-mutation assertions.
+	Observe func(v T) S
+	// Equal reports semantic equality between two snapshots.
+	Equal func(a, b S) bool
 	// CheckInternal optionally verifies white-box invariants on results.
 	CheckInternal func(t *rapid.T, v T)
 }
 
-func checkAlgebraInternal[T any](t *rapid.T, spec AlgebraSpec[T], vals ...T) {
+func checkAlgebraInternal[T, S any](t *rapid.T, spec AlgebraSpec[T, S], vals ...T) {
 	t.Helper()
 	if spec.CheckInternal == nil {
 		return
@@ -34,24 +37,19 @@ func checkAlgebraInternal[T any](t *rapid.T, spec AlgebraSpec[T], vals ...T) {
 	}
 }
 
-func applyPure[T any](t *rapid.T, label string, spec AlgebraSpec[T], op func(T, T) T, a, b T) T {
+func applyPure[T, S any](t *rapid.T, label string, spec AlgebraSpec[T, S], op func(T, T) T, a, b T) T {
 	t.Helper()
-	if spec.Clone == nil {
-		res := op(a, b)
-		checkAlgebraInternal(t, spec, res)
-		return res
-	}
-	snapA := spec.Clone(a)
-	snapB := spec.Clone(b)
+	snapA := spec.Observe(a)
+	snapB := spec.Observe(b)
 	res := op(a, b)
 	checkAlgebraInternal(t, spec, res)
-	EqualFunc(t, label+" must not mutate left input", a, snapA, spec.Equal)
-	EqualFunc(t, label+" must not mutate right input", b, snapB, spec.Equal)
+	EqualFunc(t, label+" must not mutate left input", spec.Observe(a), snapA, spec.Equal)
+	EqualFunc(t, label+" must not mutate right input", spec.Observe(b), snapB, spec.Equal)
 	return res
 }
 
 // Monoid verifies associativity and left/right identity laws for spec.
-func Monoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
+func Monoid[T, S any](t *testing.T, name string, spec AlgebraSpec[T, S]) {
 	t.Helper()
 
 	Check(t, name+"/Monoid/Associativity", func(t *rapid.T) {
@@ -62,7 +60,7 @@ func Monoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		bc := applyPure(t, "Combine(b,c)", spec, spec.Combine, b, c)
 		lhs := applyPure(t, "Combine(ab,c)", spec, spec.Combine, ab, c)
 		rhs := applyPure(t, "Combine(a,bc)", spec, spec.Combine, a, bc)
-		EqualFunc(t, "(a*b)*c == a*(b*c)", lhs, rhs, spec.Equal)
+		EqualFunc(t, "(a*b)*c == a*(b*c)", spec.Observe(lhs), spec.Observe(rhs), spec.Equal)
 	})
 
 	Check(t, name+"/Monoid/Left_and_Right_Identity", func(t *rapid.T) {
@@ -71,13 +69,13 @@ func Monoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		checkAlgebraInternal(t, spec, id)
 		left := applyPure(t, "Combine(e,a)", spec, spec.Combine, id, a)
 		right := applyPure(t, "Combine(a,e)", spec, spec.Combine, a, id)
-		EqualFunc(t, "e*a == a", left, a, spec.Equal)
-		EqualFunc(t, "a*e == a", right, a, spec.Equal)
+		EqualFunc(t, "e*a == a", spec.Observe(left), spec.Observe(a), spec.Equal)
+		EqualFunc(t, "a*e == a", spec.Observe(right), spec.Observe(a), spec.Equal)
 	})
 }
 
 // CommutativeMonoid verifies the Monoid laws plus commutativity.
-func CommutativeMonoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
+func CommutativeMonoid[T, S any](t *testing.T, name string, spec AlgebraSpec[T, S]) {
 	t.Helper()
 	Monoid(t, name, spec)
 
@@ -86,24 +84,24 @@ func CommutativeMonoid[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		b := spec.Gen.Draw(t, "b")
 		ab := applyPure(t, "Combine(a,b)", spec, spec.Combine, a, b)
 		ba := applyPure(t, "Combine(b,a)", spec, spec.Combine, b, a)
-		EqualFunc(t, "a*b == b*a", ab, ba, spec.Equal)
+		EqualFunc(t, "a*b == b*a", spec.Observe(ab), spec.Observe(ba), spec.Equal)
 	})
 }
 
 // JoinSemilattice verifies the CommutativeMonoid laws plus idempotence,
 // absorption, and monotonicity of the induced partial order.
-func JoinSemilattice[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
+func JoinSemilattice[T, S any](t *testing.T, name string, spec AlgebraSpec[T, S]) {
 	t.Helper()
 	CommutativeMonoid(t, name, spec)
 
 	le := func(x, y T) bool {
-		return spec.Equal(spec.Combine(x, y), y)
+		return spec.Equal(spec.Observe(spec.Combine(x, y)), spec.Observe(y))
 	}
 
 	Check(t, name+"/JoinSemilattice/Idempotence", func(t *rapid.T) {
 		a := spec.Gen.Draw(t, "a")
 		aa := applyPure(t, "Combine(a,a)", spec, spec.Combine, a, a)
-		EqualFunc(t, "a|a == a", aa, a, spec.Equal)
+		EqualFunc(t, "a|a == a", spec.Observe(aa), spec.Observe(a), spec.Equal)
 	})
 
 	Check(t, name+"/JoinSemilattice/Absorption_and_Monotonicity", func(t *rapid.T) {
@@ -113,9 +111,9 @@ func JoinSemilattice[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 		ab := applyPure(t, "Combine(a,b)", spec, spec.Combine, a, b)
 		id := spec.Identity()
 		ee := applyPure(t, "Combine(e,e)", spec, spec.Combine, id, id)
-		EqualFunc(t, "e|e == e", ee, id, spec.Equal)
-		EqualFunc(t, "a|(a|b) == a|b", applyPure(t, "Combine(a,ab)", spec, spec.Combine, a, ab), ab, spec.Equal)
-		EqualFunc(t, "b|(a|b) == a|b", applyPure(t, "Combine(b,ab)", spec, spec.Combine, b, ab), ab, spec.Equal)
+		EqualFunc(t, "e|e == e", spec.Observe(ee), spec.Observe(id), spec.Equal)
+		EqualFunc(t, "a|(a|b) == a|b", spec.Observe(applyPure(t, "Combine(a,ab)", spec, spec.Combine, a, ab)), spec.Observe(ab), spec.Equal)
+		EqualFunc(t, "b|(a|b) == a|b", spec.Observe(applyPure(t, "Combine(b,ab)", spec, spec.Combine, b, ab)), spec.Observe(ab), spec.Equal)
 		c := applyPure(t, "Combine(ab,d)", spec, spec.Combine, ab, d)
 		True(t, "a <= c", le(a, c))
 		True(t, "b <= c", le(b, c))
@@ -125,7 +123,7 @@ func JoinSemilattice[T any](t *testing.T, name string, spec AlgebraSpec[T]) {
 
 // DistributiveLattice verifies JoinSemilattice laws on joinSpec, meet
 // associativity/commutativity/idempotence, absorption, and distributivity.
-func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[T], meet func(a, b T) T) {
+func DistributiveLattice[T, S any](t *testing.T, name string, joinSpec AlgebraSpec[T, S], meet func(a, b T) T) {
 	t.Helper()
 	JoinSemilattice(t, name, joinSpec)
 	join := joinSpec.Combine
@@ -140,9 +138,9 @@ func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[
 		rhs := applyPure(t, "meet(a,bc)", joinSpec, meet, a, bc)
 		ba := applyPure(t, "meet(b,a)", joinSpec, meet, b, a)
 		aa := applyPure(t, "meet(a,a)", joinSpec, meet, a, a)
-		EqualFunc(t, "(a&b)&c == a&(b&c)", lhs, rhs, joinSpec.Equal)
-		EqualFunc(t, "a&b == b&a", ab, ba, joinSpec.Equal)
-		EqualFunc(t, "a&a == a", aa, a, joinSpec.Equal)
+		EqualFunc(t, "(a&b)&c == a&(b&c)", joinSpec.Observe(lhs), joinSpec.Observe(rhs), joinSpec.Equal)
+		EqualFunc(t, "a&b == b&a", joinSpec.Observe(ab), joinSpec.Observe(ba), joinSpec.Equal)
+		EqualFunc(t, "a&a == a", joinSpec.Observe(aa), joinSpec.Observe(a), joinSpec.Equal)
 	})
 
 	Check(t, name+"/DistributiveLattice/Absorption", func(t *rapid.T) {
@@ -152,8 +150,8 @@ func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[
 		jab := applyPure(t, "join(a,b)", joinSpec, join, a, b)
 		jm := applyPure(t, "join(a,mab)", joinSpec, join, a, mab)
 		mj := applyPure(t, "meet(a,jab)", joinSpec, meet, a, jab)
-		EqualFunc(t, "a|(a&b) == a", jm, a, joinSpec.Equal)
-		EqualFunc(t, "a&(a|b) == a", mj, a, joinSpec.Equal)
+		EqualFunc(t, "a|(a&b) == a", joinSpec.Observe(jm), joinSpec.Observe(a), joinSpec.Equal)
+		EqualFunc(t, "a&(a|b) == a", joinSpec.Observe(mj), joinSpec.Observe(a), joinSpec.Equal)
 	})
 
 	Check(t, name+"/DistributiveLattice/Distributivity", func(t *rapid.T) {
@@ -171,8 +169,8 @@ func DistributiveLattice[T any](t *testing.T, name string, joinSpec AlgebraSpec[
 		mab := applyPure(t, "meet(a,b)", joinSpec, meet, a, b)
 		mac := applyPure(t, "meet(a,c)", joinSpec, meet, a, c)
 		mR := applyPure(t, "join(mab,mac)", joinSpec, join, mab, mac)
-		EqualFunc(t, "a|(b&c) == (a|b)&(a|c)", jL, jR, joinSpec.Equal)
-		EqualFunc(t, "a&(b|c) == (a&b)|(a&c)", mL, mR, joinSpec.Equal)
+		EqualFunc(t, "a|(b&c) == (a|b)&(a|c)", joinSpec.Observe(jL), joinSpec.Observe(jR), joinSpec.Equal)
+		EqualFunc(t, "a&(b|c) == (a&b)|(a&c)", joinSpec.Observe(mL), joinSpec.Observe(mR), joinSpec.Equal)
 	})
 }
 

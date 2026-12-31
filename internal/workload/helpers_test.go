@@ -5,6 +5,7 @@ import (
 	"math/rand/v2"
 	"runtime"
 	"strings"
+	"testing"
 	"time"
 )
 
@@ -43,6 +44,34 @@ func heapDelta(after, before uint64) uint64 {
 		return after - before
 	}
 	return 0
+}
+
+func assertMemoryReclaimed(t *testing.T, peak, retained uint64, maxPct float64) {
+	t.Helper()
+	if peak == 0 {
+		t.Fatalf("expected non-zero peak heap allocation (peak=0, retained=%d)", retained)
+	}
+	pct := float64(retained) * 100 / float64(peak)
+	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
+		float64(peak)/(1024*1024),
+		float64(retained)/(1024*1024),
+		pct,
+	)
+	if pct >= maxPct {
+		t.Errorf("retained heap %.2f MiB (%.1f%%) exceeds %.1f%% of peak %.2f MiB",
+			float64(retained)/(1024*1024), pct, maxPct, float64(peak)/(1024*1024))
+	}
+}
+
+func measureRetention[T any](t *testing.T, build func() T, drain func(T), maxPct float64) {
+	t.Helper()
+	base := forceGC()
+	v := build()
+	peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	drain(v)
+	retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
+	runtime.KeepAlive(v)
+	assertMemoryReclaimed(t, peak, retained, maxPct)
 }
 
 func measureGCScan(keep any, cycles int) time.Duration {

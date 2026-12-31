@@ -69,6 +69,7 @@ func TestBitSet_Properties(t *testing.T) {
 		proptest.Equal(t, "Intersects", a.Intersects(b), wantIntersect)
 		proptest.Equal(t, "Intersects symmetric", b.Intersects(a), wantIntersect)
 
+		origA := slices.Collect(a.All())
 		ab := a.Clone()
 		ab.Union(b)
 		ba := b.Clone()
@@ -76,7 +77,7 @@ func TestBitSet_Properties(t *testing.T) {
 		assertBitSetInvariants(t, ab)
 		assertBitSetInvariants(t, ba)
 		proptest.Equal(t, "Union commutative String", ab.String(), ba.String())
-		proptest.True(t, "Clone independent", ab.Len() >= a.Len())
+		proptest.SliceEqual(t, "Clone independent", slices.Collect(a.All()), origA)
 	})
 
 	bsGen := rapid.Custom(func(t *rapid.T) *BitSet {
@@ -86,7 +87,7 @@ func TestBitSet_Properties(t *testing.T) {
 		}
 		return s
 	})
-	proptest.DistributiveLattice(t, "BitSet", proptest.AlgebraSpec[*BitSet]{
+	proptest.DistributiveLattice(t, "BitSet", proptest.AlgebraSpec[*BitSet, []uint64]{
 		Gen:      bsGen,
 		Identity: func() *BitSet { return &BitSet{} },
 		Combine: func(a, b *BitSet) *BitSet {
@@ -94,10 +95,10 @@ func TestBitSet_Properties(t *testing.T) {
 			out.Union(b)
 			return out
 		},
-		Equal: func(a, b *BitSet) bool {
-			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		Observe: func(s *BitSet) []uint64 {
+			return slices.Clone(s.bits[:s.maxWordInUse])
 		},
-		Clone:         (*BitSet).Clone,
+		Equal:         slices.Equal[[]uint64],
 		CheckInternal: assertBitSetInvariants,
 	}, func(a, b *BitSet) *BitSet {
 		out := a.Clone()
@@ -138,17 +139,23 @@ func TestBitSet_Complexity(t *testing.T) {
 		sink = v
 		sinkBool = ok
 	})
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		n := 0
 		for v := range s.All() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Between_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "Between_EarlyBreak", func() int {
+		n := 0
 		for v := range s.Between(100, 1000) {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
 	_, _ = sink, sinkBool
 }
@@ -197,8 +204,16 @@ func FuzzFromBytes(f *testing.F) {
 			}
 		}
 		elems := slices.Collect(s.All())
-		if len(elems) != s.Len() || !slices.IsSorted(elems) {
-			t.Fatalf("All/Len/sort invariant broken: len=%d Len=%d", len(elems), s.Len())
+		var want []int
+		for i, b := range data {
+			for bit := range 8 {
+				if (b>>bit)&1 != 0 {
+					want = append(want, i*8+bit)
+				}
+			}
+		}
+		if !slices.Equal(elems, want) || s.Len() != len(want) {
+			t.Fatalf("FromBytes decoded %v (len=%d), want %v (len=%d)", elems, s.Len(), want, len(want))
 		}
 		if len(elems) > 0 {
 			last, ok := s.Last()
@@ -207,7 +222,7 @@ func FuzzFromBytes(f *testing.F) {
 			}
 		}
 		round := FromBytes(s.ToBytes())
-		if round.Len() != s.Len() || !round.HasAll(s) || !s.HasAll(round) {
+		if !slices.Equal(slices.Collect(round.All()), want) {
 			t.Fatal("FromBytes(ToBytes) roundtrip mismatch")
 		}
 	})

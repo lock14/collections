@@ -116,8 +116,9 @@ func TestHeap_Operations(t *testing.T) {
 			name: "addall_empty_panic_recovery_heapifies",
 			check: func(t *testing.T) {
 				h := New[int]()
+				var gotPanic any
 				func() {
-					defer func() { _ = recover() }()
+					defer func() { gotPanic = recover() }()
 					h.AddAll(func(yield func(int) bool) {
 						for _, v := range []int{5, 3, 1} {
 							if !yield(v) {
@@ -127,6 +128,9 @@ func TestHeap_Operations(t *testing.T) {
 						panic("mid-stream failure")
 					})
 				}()
+				if gotPanic != "mid-stream failure" {
+					t.Fatalf("AddAll panic = %v, want mid-stream failure", gotPanic)
+				}
 				top, ok := h.Peek()
 				if !ok || top != 1 || h.Len() != 3 {
 					t.Fatalf("after panic recovery Peek()=(%d,%v) len=%d, want (1,true) len=3", top, ok, h.Len())

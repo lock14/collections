@@ -325,21 +325,29 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 			name: "recovered_panic_in_range_and_add_all_restores_flags",
 			check: func(t *testing.T, s *TreeSet[int]) {
 				s.AddAll(slices.Values([]int{1, 2, 3}))
+				var gotPanic any
 				func() {
-					defer func() { _ = recover() }()
+					defer func() { gotPanic = recover() }()
 					for v := range s.All() {
 						if v == 2 {
 							panic("boom")
 						}
 					}
 				}()
+				if gotPanic != "boom" {
+					t.Fatalf("All panic = %v, want boom", gotPanic)
+				}
 				if s.inBulk || s.selfIter {
 					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
 				}
+				gotPanic = nil
 				func() {
-					defer func() { _ = recover() }()
+					defer func() { gotPanic = recover() }()
 					s.AddAll(func(yield func(int) bool) {
 						for v := range s.All() {
+							if !s.inBulk || !s.selfIter {
+								t.Errorf("expected inBulk && selfIter during self-iter AddAll")
+							}
 							if v == 2 {
 								panic("boom")
 							}
@@ -349,20 +357,40 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 						}
 					})
 				}()
+				if gotPanic != "boom" {
+					t.Fatalf("AddAll panic = %v, want boom", gotPanic)
+				}
+				if s.inBulk || s.selfIter {
+					t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				}
 				s.AddAll(func(yield func(int) bool) {
 					for range s.From(1) {
 						break
 					}
+					if !s.selfIter {
+						t.Errorf("expected selfIter=true after From inside AddAll")
+					}
+					s.selfIter = false
 					for range s.To(3) {
 						break
 					}
+					if !s.selfIter {
+						t.Errorf("expected selfIter=true after To inside AddAll")
+					}
+					s.selfIter = false
 					for range s.Between(1, 3) {
 						break
 					}
-					_ = yield(1)
+					if !s.selfIter {
+						t.Errorf("expected selfIter=true after Between inside AddAll")
+					}
+					_ = yield(99)
 				})
 				if s.inBulk || s.selfIter {
 					t.Fatalf("flags leaked after AddAll: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				}
+				if !s.Has(99) {
+					t.Fatalf("expected 99 inserted by self-iter AddAll")
 				}
 			},
 		},

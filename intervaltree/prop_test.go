@@ -58,6 +58,7 @@ func assertTreeInvariants[K, V any](t *rapid.T, tr *Tree[K, V]) {
 func TestTree_Properties(t *testing.T) {
 	t.Parallel()
 
+	wOverlap := proptest.NewWitness(t, "overlap_hit", "overlap_miss")
 	proptest.Check(t, "Tree/Differential_model_and_AVL_maxEnd", func(t *rapid.T) {
 		tr := New[int, int]()
 		type iv struct{ s, e int }
@@ -110,6 +111,11 @@ func TestTree_Properties(t *testing.T) {
 					}
 				}
 				sortEntries(want)
+				if len(want) > 0 {
+					wOverlap.Hit("overlap_hit")
+				} else {
+					wOverlap.Hit("overlap_miss")
+				}
 				proptest.True(t, "Overlapping matches brute force", slices.Equal(got, want))
 				proptest.Equal(t, "HasOverlap matches", tr.HasOverlap(s, e), len(want) > 0)
 			},
@@ -140,6 +146,7 @@ func TestTree_Properties(t *testing.T) {
 			},
 		})
 	})
+	wOverlap.Verify()
 
 	proptest.Check(t, "Tree/ReverseComparator_isomorphism", func(t *rapid.T) {
 		rev := comparator.Reverse(comparator.NaturalOrder[int]())
@@ -173,29 +180,65 @@ func TestTree_Properties(t *testing.T) {
 		special := []float64{
 			math.NaN(), math.Inf(-1), -10.0, -1.0, math.Copysign(0, -1), 0.0, 1.0, 10.0, math.Inf(1),
 		}
+		var model []Entry[float64, int]
 		n := rapid.IntRange(0, 25).Draw(t, "n")
 		for i := range n {
 			a := rapid.SampledFrom(special).Draw(t, "a")
 			b := rapid.SampledFrom(special).Draw(t, "b")
 			if cmp.Compare(a, b) < 0 {
 				tr.Set(a, b, i)
+				idx := slices.IndexFunc(model, func(e Entry[float64, int]) bool {
+					return cmp.Compare(e.Start, a) == 0 && cmp.Compare(e.End, b) == 0
+				})
+				if idx >= 0 {
+					model[idx].Value = i
+				} else {
+					model = append(model, Entry[float64, int]{Start: a, End: b, Value: i})
+				}
 			}
 		}
+		slices.SortFunc(model, func(x, y Entry[float64, int]) int {
+			if c := cmp.Compare(x.Start, y.Start); c != 0 {
+				return c
+			}
+			return cmp.Compare(x.End, y.End)
+		})
 		assertTreeInvariants(t, tr)
+		proptest.Equal(t, "Len", tr.Len(), len(model))
+		all := slices.Collect(tr.All())
+		proptest.Equal(t, "len(All)", len(all), len(model))
+		for i, want := range model {
+			proptest.Equal(t, "Start", cmp.Compare(all[i].Start, want.Start), 0)
+			proptest.Equal(t, "End", cmp.Compare(all[i].End, want.End), 0)
+			proptest.Equal(t, "Value", all[i].Value, want.Value)
+			gotV, ok := tr.Get(want.Start, want.End)
+			proptest.True(t, "Get ok", ok)
+			proptest.Equal(t, "Get val", gotV, want.Value)
+		}
 	})
 
 	proptest.Check(t, "Tree/SameStart_different_End_tiebreaking", func(t *rapid.T) {
 		tr := New[int, int]()
 		start := rapid.IntRange(-10, 10).Draw(t, "start")
 		ends := rapid.SliceOfN(rapid.IntRange(start+1, start+30), 1, 20).Draw(t, "ends")
+		model := make(map[int]int, len(ends))
 		for i, e := range ends {
 			tr.Set(start, e, i)
+			model[e] = i
 		}
+		wantEnds := make([]int, 0, len(model))
+		for e := range model {
+			wantEnds = append(wantEnds, e)
+		}
+		slices.Sort(wantEnds)
 		assertTreeInvariants(t, tr)
+		proptest.Equal(t, "Len", tr.Len(), len(wantEnds))
 		all := slices.Collect(tr.All())
-		for i := 1; i < len(all); i++ {
-			proptest.Equal(t, "same start", all[i].Start, start)
-			proptest.True(t, "strictly increasing end", all[i-1].End < all[i].End)
+		proptest.Equal(t, "len(All)", len(all), len(wantEnds))
+		for i, e := range wantEnds {
+			proptest.Equal(t, "Start", all[i].Start, start)
+			proptest.Equal(t, "End", all[i].End, e)
+			proptest.Equal(t, "Value", all[i].Value, model[e])
 		}
 		proptest.AssertSeqContract(t, "All", tr.All(), true)
 		proptest.AssertSeqContract(t, "Overlapping", tr.Overlapping(start, start+10), true)
@@ -217,56 +260,76 @@ func TestTree_Complexity(t *testing.T) {
 
 	*calls = 0
 	_, _ = tr.Get(250000, 250005)
-	proptest.AssertMaxCalls(t, "Get", *calls, 4*logN+4)
+	proptest.AssertCallsInRange(t, "Get", *calls, 1, 4*logN+4)
 
 	*calls = 0
 	tr.Set(250006, 250009, -1)
-	proptest.AssertMaxCalls(t, "Set_Insert", *calls, 12*logN+12)
+	proptest.AssertCallsInRange(t, "Set_Insert", *calls, 1, 12*logN+12)
 
 	*calls = 0
 	tr.Delete(250006, 250009)
-	proptest.AssertMaxCalls(t, "Delete", *calls, 12*logN+12)
+	proptest.AssertCallsInRange(t, "Delete", *calls, 1, 12*logN+12)
 
 	*calls = 0
 	_ = tr.HasOverlap(250005, 250010)
-	proptest.AssertMaxCalls(t, "HasOverlap_Disjoint", *calls, 8*logN+8)
+	proptest.AssertCallsInRange(t, "HasOverlap_Disjoint", *calls, 1, 8*logN+8)
 
 	*calls = 0
 	_ = tr.HasOverlap(250000, 250005)
-	proptest.AssertMaxCalls(t, "HasOverlap_Hit", *calls, 8*logN+8)
+	proptest.AssertCallsInRange(t, "HasOverlap_Hit", *calls, 1, 8*logN+8)
 
 	*calls = 0
 	for range tr.Overlapping(250000, 250005) {
 	}
-	proptest.AssertMaxCalls(t, "Overlapping_SingleHit", *calls, 10*logN+10)
+	proptest.AssertCallsInRange(t, "Overlapping_SingleHit", *calls, 1, 10*logN+10)
 
 	*calls = 0
 	for range tr.Containing(250002) {
 	}
-	proptest.AssertMaxCalls(t, "Containing_SingleHit", *calls, 10*logN+10)
+	proptest.AssertCallsInRange(t, "Containing_SingleHit", *calls, 1, 10*logN+10)
 
 	var sinkVal int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Get_ZeroAllocs", func() { sinkVal, sinkBool = tr.Get(250000, 250005) })
+	if !sinkBool {
+		t.Fatal("expected Get(250000, 250005) hit")
+	}
 	proptest.AssertZeroAllocs(t, "Has_ZeroAllocs", func() { sinkBool = tr.Has(250000, 250005) })
+	if !sinkBool {
+		t.Fatal("expected Has(250000, 250005) hit")
+	}
 	proptest.AssertZeroAllocs(t, "HasOverlap_Hit_ZeroAllocs", func() { sinkBool = tr.HasOverlap(250000, 250005) })
+	if !sinkBool {
+		t.Fatal("expected HasOverlap hit")
+	}
 	proptest.AssertZeroAllocs(t, "HasOverlap_Disjoint_ZeroAllocs", func() { sinkBool = tr.HasOverlap(250005, 250010) })
-	proptest.AssertZeroAllocsIter(t, "Overlapping_SingleHit_Iter", func() {
+	if sinkBool {
+		t.Fatal("expected HasOverlap disjoint miss")
+	}
+	proptest.AssertZeroAllocsIter(t, "Overlapping_SingleHit_Iter", func() int {
+		cnt := 0
 		for e := range tr.Overlapping(250000, 250005) {
 			sinkVal = e.Value
+			cnt++
 		}
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "Containing_SingleHit_Iter", func() {
+	proptest.AssertZeroAllocsIter(t, "Containing_SingleHit_Iter", func() int {
+		cnt := 0
 		for e := range tr.Containing(250002) {
 			sinkVal = e.Value
+			cnt++
 		}
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "All_FullScan_Iter", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan_Iter", func() int {
+		sum, cnt := 0, 0
 		for e := range tr.All() {
 			sum += e.Value
+			cnt++
 		}
 		sinkVal = sum
+		return cnt
 	})
 	_, _ = sinkVal, sinkBool
 }
@@ -359,69 +422,98 @@ func checkIntervalAVLTest(t testing.TB, n *node[int, int]) (int, int, int) {
 	return n.height, lc + rc + 1, n.maxEnd
 }
 
+func intervalTreeFuzzSeeds() [][]byte {
+	return [][]byte{
+		{0, 5, 3, 0, 2, 10, 2, 4, 4, 3, 6, 1, 5, 3},
+		{0, 0, 1, 0, 1, 1, 1, 0, 1, 0, 2, 1, 4, 0, 0},
+	}
+}
+
+func runIntervalTreeFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) {
+	t.Helper()
+	if len(script) > 256 {
+		script = script[:256]
+	}
+	type iv struct{ s, e int }
+	tr := New[int, int]()
+	model := make(map[iv]int)
+	sortEntries := func(es []Entry[int, int]) {
+		slices.SortFunc(es, func(a, b Entry[int, int]) int {
+			if c := cmp.Compare(a.Start, b.Start); c != 0 {
+				return c
+			}
+			return cmp.Compare(a.End, b.End)
+		})
+	}
+	ops := 0
+	for i := 0; i+2 < len(script) && ops < 64; ops++ {
+		op := script[i] % 5
+		if opsSeen != nil {
+			opsSeen[op] = true
+		}
+		s := int(script[i+1]%40) - 20
+		e := s + int(script[i+2]%15) + 1
+		i += 3
+		switch op {
+		case 0:
+			tr.Set(s, e, ops)
+			model[iv{s, e}] = ops
+		case 1:
+			tr.Delete(s, e)
+			delete(model, iv{s, e})
+		case 2:
+			got := slices.Collect(tr.Overlapping(s, e))
+			var want []Entry[int, int]
+			for k, v := range model {
+				if k.s < e && k.e > s {
+					want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
+				}
+			}
+			sortEntries(want)
+			if !slices.Equal(got, want) || tr.HasOverlap(s, e) != (len(want) > 0) {
+				t.Fatalf("Overlapping mismatch for [%d,%d)", s, e)
+			}
+		case 3:
+			got := slices.Collect(tr.Containing(s))
+			var want []Entry[int, int]
+			for k, v := range model {
+				if k.s <= s && s < k.e {
+					want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
+				}
+			}
+			sortEntries(want)
+			if !slices.Equal(got, want) {
+				t.Fatalf("Containing mismatch for %d", s)
+			}
+		case 4:
+			tr.Clear()
+			clear(model)
+		}
+		_, cnt, _ := checkIntervalAVLTest(t, tr.root)
+		if cnt != len(model) || tr.Len() != len(model) {
+			t.Fatalf("size mismatch: cnt=%d Len=%d model=%d", cnt, tr.Len(), len(model))
+		}
+	}
+}
+
 func FuzzIntervalTree(f *testing.F) {
-	f.Add([]byte{0, 5, 3, 0, 2, 10, 2, 4, 4, 3, 6, 1, 5, 3})
-	f.Add([]byte{0, 0, 1, 0, 1, 1, 0, 2, 1, 4, 0, 0})
+	for _, s := range intervalTreeFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, script []byte) {
-		if len(script) > 256 {
-			script = script[:256]
-		}
-		type iv struct{ s, e int }
-		tr := New[int, int]()
-		model := make(map[iv]int)
-		sortEntries := func(es []Entry[int, int]) {
-			slices.SortFunc(es, func(a, b Entry[int, int]) int {
-				if c := cmp.Compare(a.Start, b.Start); c != 0 {
-					return c
-				}
-				return cmp.Compare(a.End, b.End)
-			})
-		}
-		ops := 0
-		for i := 0; i+2 < len(script) && ops < 64; ops++ {
-			op := script[i] % 5
-			s := int(script[i+1]%40) - 20
-			e := s + int(script[i+2]%15) + 1
-			i += 3
-			switch op {
-			case 0:
-				tr.Set(s, e, ops)
-				model[iv{s, e}] = ops
-			case 1:
-				tr.Delete(s, e)
-				delete(model, iv{s, e})
-			case 2:
-				got := slices.Collect(tr.Overlapping(s, e))
-				var want []Entry[int, int]
-				for k, v := range model {
-					if k.s < e && k.e > s {
-						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
-					}
-				}
-				sortEntries(want)
-				if !slices.Equal(got, want) || tr.HasOverlap(s, e) != (len(want) > 0) {
-					t.Fatalf("Overlapping mismatch for [%d,%d)", s, e)
-				}
-			case 3:
-				got := slices.Collect(tr.Containing(s))
-				var want []Entry[int, int]
-				for k, v := range model {
-					if k.s <= s && s < k.e {
-						want = append(want, Entry[int, int]{Start: k.s, End: k.e, Value: v})
-					}
-				}
-				sortEntries(want)
-				if !slices.Equal(got, want) {
-					t.Fatalf("Containing mismatch for %d", s)
-				}
-			case 4:
-				tr.Clear()
-				clear(model)
-			}
-			_, cnt, _ := checkIntervalAVLTest(t, tr.root)
-			if cnt != len(model) || tr.Len() != len(model) {
-				t.Fatalf("size mismatch: cnt=%d Len=%d model=%d", cnt, tr.Len(), len(model))
-			}
-		}
+		runIntervalTreeFuzzScript(t, script, nil)
 	})
+}
+
+func TestFuzzIntervalTree_SeedsCoverAllOpcodes(t *testing.T) {
+	t.Parallel()
+	var seen [5]bool
+	for _, s := range intervalTreeFuzzSeeds() {
+		runIntervalTreeFuzzScript(t, s, &seen)
+	}
+	for op, ok := range seen {
+		if !ok {
+			t.Fatalf("FuzzIntervalTree seed corpus missed opcode %d", op)
+		}
+	}
 }

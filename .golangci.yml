@@ -8,6 +8,7 @@ linters:
   enable:
     - dupword
     - errcheck
+    - gocritic
     - gocyclo
     - govet
     - ineffassign
@@ -20,6 +21,13 @@ linters:
     - unused
     - whitespace
   settings:
+    gocritic:
+      disable-all: true
+      enabled-checks:
+        - dupBranchBody
+        - dupSubExpr
+        - emptyFallthrough
+        - offBy1
     gocyclo:
       min-complexity: 30
     nolintlint:
@@ -44,6 +52,9 @@ linters:
         - name: unexported-return
         - name: indent-error-flow
         - name: errorf
+        - name: identical-branches
+        - name: unreachable-code
+        - name: empty-block
   exclusions:
     generated: lax
     rules:

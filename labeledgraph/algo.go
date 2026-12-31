@@ -338,6 +338,7 @@ func dijkstra[V comparable, L any, W Weight](start, goal V, neighbors func(V, fu
 		}
 		neighbors(u, func(w V, label L) {
 			ew := weight(label)
+			//nolint:gocritic // intentional NaN check without importing math
 			if ew < 0 || ew != ew {
 				panic("labeledgraph: negative or NaN edge weight")
 			}

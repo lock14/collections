@@ -273,6 +273,7 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		proptest.False(t, "Directed clone isolated", d1.HasVertex(99))
 	})
 
+	wAlgo := proptest.NewWitness(t, "has_cycle", "is_dag", "nontrivial_scc")
 	proptest.Check(t, "Algorithms/Topo_Cycle_SCC_Reach_and_Dijkstra", func(t *rapid.T) {
 		dg := NewDirected[int, int]()
 		rev := NewDirected[int, int]()
@@ -311,17 +312,50 @@ func TestLabeledGraph_Properties(t *testing.T) {
 			}
 		}
 
-		// SCC partition check.
+		if acyclic {
+			wAlgo.Hit("is_dag")
+		} else {
+			wAlgo.Hit("has_cycle")
+		}
+		// SCC partition check against independent Floyd-Warshall reachability.
 		sccs := dg.StronglyConnectedComponents()
 		sccID := make(map[int]int, nVerts)
 		for i, comp := range sccs {
+			proptest.True(t, "SCC non-empty", len(comp) > 0)
+			if len(comp) >= 2 {
+				wAlgo.Hit("nontrivial_scc")
+			}
 			for _, v := range comp {
+				proptest.True(t, "SCC vertex in range", v >= 0 && v < nVerts)
 				_, dup := sccID[v]
 				proptest.False(t, "SCC disjoint", dup)
 				sccID[v] = i
 			}
 		}
 		proptest.Equal(t, "SCC covers all vertices", len(sccID), nVerts)
+		reach := make([][]bool, nVerts)
+		for i := range nVerts {
+			reach[i] = make([]bool, nVerts)
+			reach[i][i] = true
+		}
+		for e := range dg.Edges() {
+			reach[e.From][e.To] = true
+		}
+		for k := range nVerts {
+			for i := range nVerts {
+				for j := range nVerts {
+					if reach[i][k] && reach[k][j] {
+						reach[i][j] = true
+					}
+				}
+			}
+		}
+		for u := range nVerts {
+			for v := range nVerts {
+				mutual := reach[u][v] && reach[v][u]
+				proptest.Equal(t, "SCC iff mutual reachability", sccID[u] == sccID[v], mutual)
+			}
+		}
 		for e := range dg.Edges() {
 			// Reverse topological order: edges go from higher index to lower
 			// or equal index.
@@ -336,13 +370,42 @@ func TestLabeledGraph_Properties(t *testing.T) {
 		slices.Sort(revReach)
 		proptest.SliceEqual(t, "Ancestors == rev.Reachable", anc, revReach)
 
-		// Undirected ConnectedComponents partition check.
+		// Undirected ConnectedComponents partition check against independent reachability.
 		comps := ug.ConnectedComponents()
-		seenCC := 0
-		for _, c := range comps {
-			seenCC += len(c)
+		ccID := make(map[int]int, nVerts)
+		for i, c := range comps {
+			proptest.True(t, "CC non-empty", len(c) > 0)
+			for _, v := range c {
+				proptest.True(t, "CC vertex in range", v >= 0 && v < nVerts)
+				_, dup := ccID[v]
+				proptest.False(t, "CC disjoint", dup)
+				ccID[v] = i
+			}
 		}
-		proptest.Equal(t, "ConnectedComponents covers all", seenCC, nVerts)
+		proptest.Equal(t, "ConnectedComponents covers all", len(ccID), nVerts)
+		ureach := make([][]bool, nVerts)
+		for i := range nVerts {
+			ureach[i] = make([]bool, nVerts)
+			ureach[i][i] = true
+		}
+		for e := range ug.Edges() {
+			ureach[e.From][e.To] = true
+			ureach[e.To][e.From] = true
+		}
+		for k := range nVerts {
+			for i := range nVerts {
+				for j := range nVerts {
+					if ureach[i][k] && ureach[k][j] {
+						ureach[i][j] = true
+					}
+				}
+			}
+		}
+		for u := range nVerts {
+			for v := range nVerts {
+				proptest.Equal(t, "CC iff undirected reachable", ccID[u] == ccID[v], ureach[u][v])
+			}
+		}
 
 		// Dijkstra vs Bellman-Ford on directed graph.
 		start := rapid.IntRange(0, nVerts-1).Draw(t, "start")
@@ -373,6 +436,7 @@ func TestLabeledGraph_Properties(t *testing.T) {
 			proptest.Equal(t, "path weight sum", sum, dist)
 		}
 	})
+	wAlgo.Verify()
 }
 
 func TestLabeledGraph_Complexity(t *testing.T) {
@@ -401,30 +465,37 @@ func TestLabeledGraph_Complexity(t *testing.T) {
 		deg, _ := ug.Degree(10)
 		sink = lbl + deg
 	})
-	proptest.AssertZeroAllocsIter(t, "Directed_iterators", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Directed_iterators", func() int {
+		sum, n := 0, 0
 		for w, lbl := range dg.Successors(10) {
 			sum += w + lbl
+			n++
 		}
 		for u, lbl := range dg.Predecessors(10) {
 			sum += u + lbl
+			n++
 		}
 		for e := range dg.Edges() {
 			sum += e.From + e.To + e.Label
+			n++
 			break
 		}
 		sink = sum
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Undirected_iterators", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Undirected_iterators", func() int {
+		sum, n := 0, 0
 		for w, lbl := range ug.Neighbors(10) {
 			sum += w + lbl
+			n++
 		}
 		for e := range ug.Edges() {
 			sum += e.From + e.To + e.Label
+			n++
 			break
 		}
 		sink = sum
+		return n
 	})
 	_, _ = sink, sinkBool
 }

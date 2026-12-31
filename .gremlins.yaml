@@ -1,0 +1,89 @@
+unleash:
+  exclude-files:
+    - "testdata/"
+  threshold:
+    # Run-wide floors stay at 0 so --threshold-min-mutants governs small PR
+    # diffs cleanly; every package is governed by packages below.
+    efficacy: 0
+    mutant-coverage: 0
+    min-mutants: 0
+    packages:
+      # Default floor for any newly added package.
+      github.com/lock14/collections/...:
+        efficacy: 80
+        mutant-coverage: 95
+      github.com/lock14/collections/ahocorasick:
+        efficacy: 88
+        mutant-coverage: 98
+      github.com/lock14/collections/arraydeque:
+        efficacy: 89
+        mutant-coverage: 98
+      github.com/lock14/collections/bimap:
+        efficacy: 82
+        mutant-coverage: 95
+      github.com/lock14/collections/bitset:
+        efficacy: 89
+        mutant-coverage: 98
+      github.com/lock14/collections/bloom:
+        efficacy: 83
+        mutant-coverage: 98
+      github.com/lock14/collections/comparator:
+        efficacy: 90
+        mutant-coverage: 95
+      github.com/lock14/collections/countmin:
+        efficacy: 74
+        mutant-coverage: 98
+      github.com/lock14/collections/disjointset:
+        efficacy: 80
+        mutant-coverage: 95
+      github.com/lock14/collections/graph:
+        efficacy: 87
+        mutant-coverage: 98
+      github.com/lock14/collections/hashring:
+        efficacy: 72
+        mutant-coverage: 98
+      github.com/lock14/collections/hashset:
+        efficacy: 87
+        mutant-coverage: 98
+      github.com/lock14/collections/heap:
+        efficacy: 89
+        mutant-coverage: 98
+      github.com/lock14/collections/hll:
+        efficacy: 73
+        mutant-coverage: 98
+      github.com/lock14/collections/internal/dethash:
+        efficacy: 91
+        mutant-coverage: 98
+      github.com/lock14/collections/intervaltree:
+        efficacy: 80
+        mutant-coverage: 98
+      github.com/lock14/collections/labeledgraph:
+        efficacy: 93
+        mutant-coverage: 98
+      github.com/lock14/collections/linkedhashmap:
+        efficacy: 93
+        mutant-coverage: 98
+      github.com/lock14/collections/linkedhashset:
+        efficacy: 82
+        mutant-coverage: 95
+      github.com/lock14/collections/multiset:
+        efficacy: 87
+        mutant-coverage: 98
+      github.com/lock14/collections/prioritymap:
+        efficacy: 84
+        mutant-coverage: 98
+      github.com/lock14/collections/ringbuffer:
+        efficacy: 95
+        mutant-coverage: 98
+      github.com/lock14/collections/rope:
+        efficacy: 79
+        mutant-coverage: 98
+      github.com/lock14/collections/treemap:
+        efficacy: 89
+        mutant-coverage: 98
+      github.com/lock14/collections/treeset:
+        efficacy: 92
+        mutant-coverage: 98
+      github.com/lock14/collections/trie:
+        efficacy: 87
+        mutant-coverage: 98

@@ -177,6 +177,10 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				if _, _, ok := m.PopFirst(); !ok {
 					t.Fatal("PopFirst failed")
 				}
+				m.Set("z", 99)
+				if m.Len() != 1 {
+					t.Fatalf("expected non-empty before Clear, got len=%d", m.Len())
+				}
 				m.Clear()
 				if m.Len() != 0 || m.String() != "map[]" {
 					t.Fatalf("Clear failed: len=%d", m.Len())
@@ -196,6 +200,9 @@ func TestLinkedHashMap_Operations(t *testing.T) {
 				// Peek must not promote "a".
 				if v, ok := m.Peek("a"); !ok || v != 1 {
 					t.Fatalf("Peek(a) = (%d, %v), want (1, true)", v, ok)
+				}
+				if fk, fv, ok := m.First(); !ok || fk != "a" || fv != 1 {
+					t.Fatalf("Peek promoted a: First() = (%q, %d, %v), want (a, 1, true)", fk, fv, ok)
 				}
 				if _, ok := m.Peek("missing"); ok {
 					t.Fatal("expected Peek(missing) false")

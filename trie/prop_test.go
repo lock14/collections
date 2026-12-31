@@ -730,24 +730,25 @@ func checkTrieIsomorphisms(t *testing.T) {
 	})
 }
 
-func countStringPathHops[V any](root *stringNode[V], key string) int64 {
+func countStringPathHops[V any](root *stringNode[V], key string) (int64, bool, V) {
 	var hops int64
+	var zero V
 	cur := root
 	pos := 0
 	for pos < len(key) {
 		hops++
 		idx, ok := findStringChild(cur.children, key[pos])
 		if !ok {
-			break
+			return hops, false, zero
 		}
 		child := cur.children[idx].child
 		if len(key)-pos < len(child.prefix) || key[pos:pos+len(child.prefix)] != child.prefix {
-			break
+			return hops, false, zero
 		}
 		pos += len(child.prefix)
 		cur = child
 	}
-	return hops
+	return hops, cur.hasValue, cur.value
 }
 
 func TestTrie_Complexity(t *testing.T) {
@@ -785,17 +786,26 @@ func TestTrie_Complexity(t *testing.T) {
 		sink, sinkBool = slm.Get(sliceProbe)
 		sinkBool = sinkBool && slm.Has(sliceProbe) && slm.HasPrefix(slicePrefix)
 	})
-	proptest.AssertZeroAllocsIter(t, "StringMap_Values_EarlyBreak", func() {
+	if !sinkBool {
+		t.Fatal("expected SliceMap hit for probe and prefix")
+	}
+	proptest.AssertZeroAllocsIter(t, "StringMap_Values_EarlyBreak", func() int {
+		cnt := 0
 		for v := range sm.Values() {
 			sink = v
+			cnt++
 			break
 		}
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "SliceMap_Values_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "SliceMap_Values_EarlyBreak", func() int {
+		cnt := 0
 		for v := range slm.Values() {
 			sink = v
+			cnt++
 			break
 		}
+		return cnt
 	})
 	_, _, _ = sink, sinkStr, sinkBool
 
@@ -809,10 +819,19 @@ func TestTrie_Complexity(t *testing.T) {
 		large.Set(fmt.Sprintf("svc/v1/item/%08d", i), i)
 	}
 	target := "svc/v1/item/00000007"
-	hopsSmall := countStringPathHops(small.root, target)
-	hopsLarge := countStringPathHops(large.root, target)
-	if hopsSmall > int64(len(target)) || hopsLarge > int64(len(target)) {
-		t.Fatalf("hops exceeded key len: small=%d large=%d len=%d", hopsSmall, hopsLarge, len(target))
+	hopsSmall, foundSmall, valSmall := countStringPathHops(small.root, target)
+	hopsLarge, foundLarge, valLarge := countStringPathHops(large.root, target)
+	if !foundSmall || valSmall != 7 || !foundLarge || valLarge != 7 {
+		t.Fatalf("path walk failed to find target: small=(%v,%d) large=(%v,%d)", foundSmall, valSmall, foundLarge, valLarge)
+	}
+	if v, ok := small.Get(target); !ok || v != 7 {
+		t.Fatalf("small.Get(%q) = (%d, %v), want (7, true)", target, v, ok)
+	}
+	if v, ok := large.Get(target); !ok || v != 7 {
+		t.Fatalf("large.Get(%q) = (%d, %v), want (7, true)", target, v, ok)
+	}
+	if hopsSmall > 2 || hopsLarge > 6 {
+		t.Fatalf("radix path compression exceeded hop bounds: small=%d (max 2) large=%d (max 6)", hopsSmall, hopsLarge)
 	}
 }
 
@@ -875,166 +894,224 @@ func fuzzKey(b []byte) string {
 	return string(out)
 }
 
+func stringMapFuzzSeeds() [][]byte {
+	return [][]byte{
+		{0, 2, 0, 1, 7, 0, 3, 0, 1, 2, 9, 2, 1, 0, 3, 3, 0, 1, 2},
+		{0, 1, 0, 3, 1, 0, 4, 2, 0, 1, 1, 1, 0},
+	}
+}
+
+func runStringMapFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) {
+	t.Helper()
+	if len(script) > 256 {
+		script = script[:256]
+	}
+	m := NewMap[int]()
+	model := make(map[string]int)
+	ops := 0
+	for i := 0; i < len(script) && ops < 64; ops++ {
+		op := script[i] % 5
+		i++
+		if i >= len(script) {
+			break
+		}
+		kLen := int(script[i]) % 6
+		i++
+		if i+kLen > len(script) {
+			break
+		}
+		if opsSeen != nil {
+			opsSeen[op] = true
+		}
+		k := fuzzKey(script[i : i+kLen])
+		i += kLen
+		switch op {
+		case 0: // Set
+			v := i
+			m.Set(k, v)
+			model[k] = v
+		case 1: // Delete
+			m.Delete(k)
+			delete(model, k)
+		case 2: // DeletePrefix
+			m.DeletePrefix(k)
+			for mk := range model {
+				if strings.HasPrefix(mk, k) {
+					delete(model, mk)
+				}
+			}
+		case 3: // Prefix queries
+			wantHasPrefix := false
+			wantPrefKeys := 0
+			for mk := range model {
+				if strings.HasPrefix(mk, k) {
+					wantHasPrefix = true
+					wantPrefKeys++
+				}
+			}
+			if m.HasPrefix(k) != wantHasPrefix {
+				t.Fatalf("HasPrefix(%q) mismatch", k)
+			}
+			if got := len(slices.Collect(m.KeysWithPrefix(k))); got != wantPrefKeys {
+				t.Fatalf("KeysWithPrefix(%q) len=%d want %d", k, got, wantPrefKeys)
+			}
+		case 4: // Longest/Shortest/PrefixesOf
+			var wantL, wantS string
+			hasL, hasS := false, false
+			wantCount := 0
+			for mk := range model {
+				if strings.HasPrefix(k, mk) {
+					wantCount++
+					if !hasL || len(mk) > len(wantL) {
+						wantL, hasL = mk, true
+					}
+					if !hasS || len(mk) < len(wantS) {
+						wantS, hasS = mk, true
+					}
+				}
+			}
+			gl, gv, okL := m.LongestPrefixOf(k)
+			if okL != hasL || (okL && (gl != wantL || gv != model[wantL])) {
+				t.Fatalf("LongestPrefixOf(%q) mismatch", k)
+			}
+			gs, sv, okS := m.ShortestPrefixOf(k)
+			if okS != hasS || (okS && (gs != wantS || sv != model[wantS])) {
+				t.Fatalf("ShortestPrefixOf(%q) mismatch", k)
+			}
+			pCount := 0
+			for pk, pv := range m.PrefixesOf(k) {
+				if !strings.HasPrefix(k, pk) || model[pk] != pv {
+					t.Fatalf("PrefixesOf(%q) invalid pair %q:%d", k, pk, pv)
+				}
+				pCount++
+			}
+			if pCount != wantCount {
+				t.Fatalf("PrefixesOf(%q) count=%d want %d", k, pCount, wantCount)
+			}
+		}
+		if m.Len() != len(model) {
+			t.Fatalf("Len=%d want %d", m.Len(), len(model))
+		}
+		got, ok := m.Get(k)
+		want, wantOK := model[k]
+		if ok != wantOK || got != want {
+			t.Fatalf("Get(%q) = (%d,%v), want (%d,%v)", k, got, ok, want, wantOK)
+		}
+	}
+}
+
 func FuzzStringMap(f *testing.F) {
-	f.Add([]byte{0, 2, 0, 1, 7, 0, 3, 0, 1, 2, 9, 2, 1, 0, 3, 3, 0, 1, 2})
-	f.Add([]byte{0, 0, 5, 2, 0, 0, 1, 0, 1, 1, 1, 2})
+	for _, s := range stringMapFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, script []byte) {
-		if len(script) > 256 {
-			script = script[:256]
-		}
-		m := NewMap[int]()
-		model := make(map[string]int)
-		ops := 0
-		for i := 0; i < len(script) && ops < 64; ops++ {
-			op := script[i] % 5
-			i++
-			if i >= len(script) {
-				break
-			}
-			kLen := int(script[i]) % 6
-			i++
-			if i+kLen > len(script) {
-				break
-			}
-			k := fuzzKey(script[i : i+kLen])
-			i += kLen
-			switch op {
-			case 0: // Set
-				v := i
-				m.Set(k, v)
-				model[k] = v
-			case 1: // Delete
-				m.Delete(k)
-				delete(model, k)
-			case 2: // DeletePrefix
-				m.DeletePrefix(k)
-				for mk := range model {
-					if strings.HasPrefix(mk, k) {
-						delete(model, mk)
-					}
-				}
-			case 3: // Prefix queries
-				wantHasPrefix := false
-				wantPrefKeys := 0
-				for mk := range model {
-					if strings.HasPrefix(mk, k) {
-						wantHasPrefix = true
-						wantPrefKeys++
-					}
-				}
-				if m.HasPrefix(k) != wantHasPrefix {
-					t.Fatalf("HasPrefix(%q) mismatch", k)
-				}
-				if got := len(slices.Collect(m.KeysWithPrefix(k))); got != wantPrefKeys {
-					t.Fatalf("KeysWithPrefix(%q) len=%d want %d", k, got, wantPrefKeys)
-				}
-			case 4: // Longest/Shortest/PrefixesOf
-				var wantL, wantS string
-				hasL, hasS := false, false
-				wantCount := 0
-				for mk := range model {
-					if strings.HasPrefix(k, mk) {
-						wantCount++
-						if !hasL || len(mk) > len(wantL) {
-							wantL, hasL = mk, true
-						}
-						if !hasS || len(mk) < len(wantS) {
-							wantS, hasS = mk, true
-						}
-					}
-				}
-				gl, gv, okL := m.LongestPrefixOf(k)
-				if okL != hasL || (okL && (gl != wantL || gv != model[wantL])) {
-					t.Fatalf("LongestPrefixOf(%q) mismatch", k)
-				}
-				gs, sv, okS := m.ShortestPrefixOf(k)
-				if okS != hasS || (okS && (gs != wantS || sv != model[wantS])) {
-					t.Fatalf("ShortestPrefixOf(%q) mismatch", k)
-				}
-				pCount := 0
-				for pk, pv := range m.PrefixesOf(k) {
-					if !strings.HasPrefix(k, pk) || model[pk] != pv {
-						t.Fatalf("PrefixesOf(%q) invalid pair %q:%d", k, pk, pv)
-					}
-					pCount++
-				}
-				if pCount != wantCount {
-					t.Fatalf("PrefixesOf(%q) count=%d want %d", k, pCount, wantCount)
-				}
-			}
-			if m.Len() != len(model) {
-				t.Fatalf("Len=%d want %d", m.Len(), len(model))
-			}
-			got, ok := m.Get(k)
-			want, wantOK := model[k]
-			if ok != wantOK || got != want {
-				t.Fatalf("Get(%q) = (%d,%v), want (%d,%v)", k, got, ok, want, wantOK)
-			}
-		}
+		runStringMapFuzzScript(t, script, nil)
 	})
 }
 
+func TestFuzzStringMap_SeedsCoverAllOpcodes(t *testing.T) {
+	t.Parallel()
+	var seen [5]bool
+	for _, s := range stringMapFuzzSeeds() {
+		runStringMapFuzzScript(t, s, &seen)
+	}
+	for op, ok := range seen {
+		if !ok {
+			t.Fatalf("FuzzStringMap seed corpus missed opcode %d", op)
+		}
+	}
+}
+
+func sliceMapFuzzSeeds() [][]byte {
+	return [][]byte{
+		{0, 2, 0, 1, 0, 3, 0, 1, 2, 2, 1, 0, 3, 3, 0, 1, 2},
+		{0, 0, 2, 0, 1, 1, 1, 2},
+	}
+}
+
+func runSliceMapFuzzScript(t *testing.T, script []byte, opsSeen *[4]bool) {
+	t.Helper()
+	if len(script) > 256 {
+		script = script[:256]
+	}
+	m := NewSliceMap[byte, int]()
+	model := make(map[string]int)
+	ops := 0
+	for i := 0; i < len(script) && ops < 64; ops++ {
+		op := script[i] % 4
+		i++
+		if i >= len(script) {
+			break
+		}
+		kLen := int(script[i]) % 6
+		i++
+		if i+kLen > len(script) {
+			break
+		}
+		if opsSeen != nil {
+			opsSeen[op] = true
+		}
+		kb := make([]byte, kLen)
+		for j := range kLen {
+			kb[j] = script[i+j] % 4
+		}
+		i += kLen
+		ks := string(kb)
+		switch op {
+		case 0:
+			m.Set(kb, ops)
+			model[ks] = ops
+		case 1:
+			m.Delete(kb)
+			delete(model, ks)
+		case 2:
+			m.DeletePrefix(kb)
+			for mk := range model {
+				if strings.HasPrefix(mk, ks) {
+					delete(model, mk)
+				}
+			}
+		case 3:
+			wantHas := false
+			for mk := range model {
+				if strings.HasPrefix(mk, ks) {
+					wantHas = true
+					break
+				}
+			}
+			if m.HasPrefix(kb) != wantHas {
+				t.Fatalf("HasPrefix mismatch")
+			}
+		}
+		if m.Len() != len(model) {
+			t.Fatalf("Len=%d want %d", m.Len(), len(model))
+		}
+		got, ok := m.Get(kb)
+		want, wantOK := model[ks]
+		if ok != wantOK || got != want {
+			t.Fatalf("Get mismatch: got=(%d,%v) want=(%d,%v)", got, ok, want, wantOK)
+		}
+	}
+}
+
 func FuzzSliceMap(f *testing.F) {
-	f.Add([]byte{0, 2, 0, 1, 0, 3, 0, 1, 2, 2, 1, 0, 3, 3, 0, 1, 2})
-	f.Add([]byte{0, 0, 2, 0, 1, 1, 1, 2})
+	for _, s := range sliceMapFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, script []byte) {
-		if len(script) > 256 {
-			script = script[:256]
-		}
-		m := NewSliceMap[byte, int]()
-		model := make(map[string]int)
-		ops := 0
-		for i := 0; i < len(script) && ops < 64; ops++ {
-			op := script[i] % 4
-			i++
-			if i >= len(script) {
-				break
-			}
-			kLen := int(script[i]) % 6
-			i++
-			if i+kLen > len(script) {
-				break
-			}
-			kb := make([]byte, kLen)
-			for j := range kLen {
-				kb[j] = script[i+j] % 4
-			}
-			i += kLen
-			ks := string(kb)
-			switch op {
-			case 0:
-				m.Set(kb, ops)
-				model[ks] = ops
-			case 1:
-				m.Delete(kb)
-				delete(model, ks)
-			case 2:
-				m.DeletePrefix(kb)
-				for mk := range model {
-					if strings.HasPrefix(mk, ks) {
-						delete(model, mk)
-					}
-				}
-			case 3:
-				wantHas := false
-				for mk := range model {
-					if strings.HasPrefix(mk, ks) {
-						wantHas = true
-						break
-					}
-				}
-				if m.HasPrefix(kb) != wantHas {
-					t.Fatalf("HasPrefix mismatch")
-				}
-			}
-			if m.Len() != len(model) {
-				t.Fatalf("Len=%d want %d", m.Len(), len(model))
-			}
-			got, ok := m.Get(kb)
-			want, wantOK := model[ks]
-			if ok != wantOK || got != want {
-				t.Fatalf("Get mismatch: got=(%d,%v) want=(%d,%v)", got, ok, want, wantOK)
-			}
-		}
+		runSliceMapFuzzScript(t, script, nil)
 	})
+}
+
+func TestFuzzSliceMap_SeedsCoverAllOpcodes(t *testing.T) {
+	t.Parallel()
+	var seen [4]bool
+	for _, s := range sliceMapFuzzSeeds() {
+		runSliceMapFuzzScript(t, s, &seen)
+	}
+	for op, ok := range seen {
+		if !ok {
+			t.Fatalf("FuzzSliceMap seed corpus missed opcode %d", op)
+		}
+	}
 }

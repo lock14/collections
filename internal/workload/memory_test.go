@@ -2,6 +2,7 @@ package workload_test
 
 import (
 	"fmt"
+	"math"
 	"runtime"
 	"strings"
 	"testing"
@@ -49,20 +50,8 @@ func TestLinkedHashMap_SpikeAndDrain(t *testing.T) {
 	retained := heapDelta(afterMem.HeapAlloc, base.HeapAlloc)
 	runtime.KeepAlive(m)
 
-	var retainedPct float64
-	if peak > 0 {
-		retainedPct = float64(retained) * 100 / float64(peak)
-	}
-	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%% retained_B_per_live=%.1f",
-		float64(peak)/(1024*1024),
-		float64(retained)/(1024*1024),
-		retainedPct,
-		float64(retained)/float64(keepCount),
-	)
-	if peak > 0 && retained > peak/2 {
-		t.Errorf("retained heap %.2f MiB (%.1f%%) exceeds 50%% of peak %.2f MiB after draining 99%% of entries",
-			float64(retained)/(1024*1024), retainedPct, float64(peak)/(1024*1024))
-	}
+	t.Logf("retained_B_per_live=%.1f", float64(retained)/float64(keepCount))
+	assertMemoryReclaimed(t, peak, retained, 50.0)
 }
 
 func TestLinkedHashMap_BoundedLRU_SteadyState(t *testing.T) {
@@ -366,19 +355,7 @@ func TestPointerReclamation_OnDrain(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			peak, retained := tc.run()
-			var pct float64
-			if peak > 0 {
-				pct = float64(retained) * 100 / float64(peak)
-			}
-			t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
-				float64(peak)/(1024*1024),
-				float64(retained)/(1024*1024),
-				pct,
-			)
-			if peak > 0 && retained > peak/3 {
-				t.Errorf("%s retained %.2f MiB (%.1f%%) of peak %.2f MiB after draining 99%% of pointers",
-					tc.name, float64(retained)/(1024*1024), pct, float64(peak)/(1024*1024))
-			}
+			assertMemoryReclaimed(t, peak, retained, 33.4)
 		})
 	}
 }
@@ -447,46 +424,63 @@ func TestTreeMap_ManySmallInstances(t *testing.T) {
 	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
 	runtime.KeepAlive(maps)
 
+	bytesPerMap := float64(liveBytes) / float64(instanceCount)
 	t.Logf("total_MiB=%.2f bytes_per_map=%.1f bytes_per_entry=%.1f",
 		float64(liveBytes)/(1024*1024),
-		float64(liveBytes)/float64(instanceCount),
+		bytesPerMap,
 		float64(liveBytes)/float64(instanceCount*3),
 	)
+	if maps[0].Len() != 3 {
+		t.Fatalf("expected 3 entries per map, got %d", maps[0].Len())
+	}
+	if liveBytes == 0 {
+		t.Fatal("expected non-zero live heap allocation")
+	}
+	if bytesPerMap > 16384 {
+		t.Errorf("TreeMap uses %.1f B/map (exceeds 16384 B/map threshold)", bytesPerMap)
+	}
 }
 
 func TestTreeMap_GCScanCost(t *testing.T) {
 	const elemCount = 50000
 
-	measureVariant := func(name string, build func() any) {
+	measureVariant := func(name string, maxBytesPerElem float64, build func() any) {
 		base := forceGC()
 		holder := build()
 		after := forceGC()
 		liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
 		gcScan := measureGCScan(holder, 5)
 		runtime.KeepAlive(holder)
+		bytesPerElem := float64(liveBytes) / float64(elemCount)
 		t.Logf("variant=%s live_MiB=%.2f bytes_per_elem=%.1f gc_ms_per_cycle=%.3f",
 			name,
 			float64(liveBytes)/(1024*1024),
-			float64(liveBytes)/float64(elemCount),
+			bytesPerElem,
 			float64(gcScan.Microseconds())/1000.0,
 		)
+		if liveBytes == 0 {
+			t.Fatalf("variant %s allocated 0 live bytes", name)
+		}
+		if maxBytesPerElem > 0 && bytesPerElem > maxBytesPerElem {
+			t.Errorf("variant %s uses %.1f B/elem (exceeds %.1f B/elem threshold)", name, bytesPerElem, maxBytesPerElem)
+		}
 	}
 
-	measureVariant("default_degree", func() any {
+	measureVariant("default_degree", 96, func() any {
 		m := treemap.New[int, int]()
 		for i := 0; i < elemCount; i++ {
 			m.Set(i, i)
 		}
 		return m
 	})
-	measureVariant("degree_16", func() any {
+	measureVariant("degree_16", 96, func() any {
 		m := treemap.New[int, int](treemap.WithDegree(16))
 		for i := 0; i < elemCount; i++ {
 			m.Set(i, i)
 		}
 		return m
 	})
-	measureVariant("noscan_slice_baseline", func() any {
+	measureVariant("noscan_slice_baseline", 0, func() any {
 		type pair struct {
 			k int
 			v int
@@ -662,46 +656,28 @@ func TestBloom_BytesFilterMemoryAndRoundTrip(t *testing.T) {
 
 func TestRope_LargeDeleteReclamation(t *testing.T) {
 	const chunks = 4000
-	base := forceGC()
-	r := rope.New("")
-	chunk := strings.Repeat("abcdefghij", 20) + "\n"
-	for range chunks {
-		r.Insert(r.Len(), chunk)
-	}
-	peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-	r.Delete(0, r.Len()-200)
-	retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-	runtime.KeepAlive(r)
-	pct := float64(retained) / float64(peak) * 100
-	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
-		float64(peak)/(1024*1024),
-		float64(retained)/(1024*1024),
-		pct,
-	)
-	if pct >= 15.0 {
-		t.Errorf("Rope retained %.1f%% of peak heap after deleting most text", pct)
-	}
+	measureRetention(t, func() *rope.Rope {
+		r := rope.New("")
+		chunk := strings.Repeat("abcdefghij", 20) + "\n"
+		for range chunks {
+			r.Insert(r.Len(), chunk)
+		}
+		return r
+	}, func(r *rope.Rope) {
+		r.Delete(0, r.Len()-200)
+	}, 15.0)
 }
 
 func TestRope_LargeDeleteFromSingleBigString(t *testing.T) {
-	baseStr := strings.Repeat("0123456789abcdef\n", 65536) // ~1.1 MiB
-	base := forceGC()
-	r := rope.New(baseStr)
-	baseStr = ""
-	_ = baseStr
-	peak := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-	r.Delete(0, r.Len()-128)
-	retained := heapDelta(forceGC().HeapAlloc, base.HeapAlloc)
-	runtime.KeepAlive(r)
-	pct := float64(retained) / float64(peak) * 100
-	t.Logf("peak_MiB=%.2f retained_MiB=%.2f retained_pct=%.1f%%",
-		float64(peak)/(1024*1024),
-		float64(retained)/(1024*1024),
-		pct,
-	)
-	if pct >= 15.0 {
-		t.Errorf("Rope retained %.1f%% of peak heap from single large string after delete", pct)
-	}
+	measureRetention(t, func() *rope.Rope {
+		baseStr := strings.Repeat("0123456789abcdef\n", 65536) // ~1.1 MiB
+		r := rope.New(baseStr)
+		baseStr = ""
+		_ = baseStr
+		return r
+	}, func(r *rope.Rope) {
+		r.Delete(0, r.Len()-128)
+	}, 15.0)
 }
 
 func TestHLL_And_CountMin_Accuracy(t *testing.T) {
@@ -717,17 +693,26 @@ func TestHLL_And_CountMin_Accuracy(t *testing.T) {
 	h.AddString("hot-event")
 
 	gotCard := float64(h.Count())
-	relErr := (gotCard - float64(distinct+1)) / float64(distinct+1)
-	if relErr < 0 {
-		relErr = -relErr
-	}
+	relErr := math.Abs(gotCard-float64(distinct+1)) / float64(distinct+1)
 	t.Logf("hll_count=%d expected=%d rel_err=%.4f", h.Count(), distinct+1, relErr)
 	if relErr >= 0.05 {
 		t.Errorf("HLL relative error %.4f exceeds 0.05 threshold", relErr)
 	}
+	wantTotal := uint64(distinct + 250)
+	if cm.Total() != wantTotal {
+		t.Errorf("CountMin Total() = %d, want %d", cm.Total(), wantTotal)
+	}
+	maxOverEst := uint64(math.Ceil(0.005 * float64(cm.Total())))
 	hotEst := cm.EstimateString("hot-event")
-	t.Logf("countmin_hot_est=%d total=%d", hotEst, cm.Total())
+	coldEst := cm.EstimateString("cold-unseen-event")
+	t.Logf("countmin_hot_est=%d cold_est=%d max_over_est=%d total=%d", hotEst, coldEst, maxOverEst, cm.Total())
 	if hotEst < 250 {
 		t.Errorf("CountMin undercounted hot-event: got %d, want >= 250", hotEst)
+	}
+	if hotEst > 250+maxOverEst {
+		t.Errorf("CountMin overestimated hot-event: got %d, want <= %d", hotEst, 250+maxOverEst)
+	}
+	if coldEst > maxOverEst {
+		t.Errorf("CountMin overestimated unseen key: got %d, want <= %d", coldEst, maxOverEst)
 	}
 }

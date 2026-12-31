@@ -215,17 +215,94 @@ jobs:
           if-no-files-found: ignore
           retention-days: 7
 
+  mutation-testing:
+    name: Mutation Testing (${{ matrix.pkg }})
+    needs: discover-packages
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        pkg: ${{ fromJson(needs.discover-packages.outputs.packages) }}
+    env:
+      PKG: ${{ matrix.pkg }}
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: 'stable'
+
+      - name: Install gremlins
+        run: go install github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2
+
+      - name: Run gremlins mutation suite
+        id: gremlins
+        run: |
+          SAFE_PKG="${PKG#./}"
+          SAFE_PKG="${SAFE_PKG//\//-}"
+          echo "safe_pkg=$SAFE_PKG" >> "$GITHUB_OUTPUT"
+
+          LOG_FILE="${RUNNER_TEMP}/gremlins-${SAFE_PKG}.log"
+          EXCERPT_DIR="${RUNNER_TEMP}/excerpt"
+          mkdir -p "$EXCERPT_DIR"
+
+          set +e
+          gremlins unleash --schemata \
+            --test-memory-limit 512M \
+            --timeout-max 15s \
+            --output-statuses l \
+            "$PKG" 2>&1 | tee "$LOG_FILE"
+          EXIT_CODE=${PIPESTATUS[0]}
+          set -e
+
+          {
+            echo "## Nightly mutation testing: \`$PKG\`"
+            echo ""
+            echo "- **Commit**: \`$GITHUB_SHA\`"
+            if [ "$EXIT_CODE" -eq 0 ]; then
+              echo "- **Status**: Passed"
+            else
+              echo "- **Status**: Failed (exit code \`$EXIT_CODE\`)"
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          if [ "$EXIT_CODE" -ne 0 ]; then
+            {
+              echo "### Mutation testing: \`$PKG\`"
+              echo ""
+              echo '```text'
+              tail -n 40 "$LOG_FILE"
+              echo '```'
+            } > "${EXCERPT_DIR}/mutation-${SAFE_PKG}.md"
+          fi
+
+          exit "$EXIT_CODE"
+
+      - name: Upload mutation failure excerpt
+        if: failure() && steps.gremlins.outputs.safe_pkg != ''
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rapid-failure-excerpt-mutation-${{ steps.gremlins.outputs.safe_pkg }}-${{ github.run_id }}
+          path: ${{ runner.temp }}/excerpt/mutation-${{ steps.gremlins.outputs.safe_pkg }}.md
+          if-no-files-found: ignore
+          retention-days: 7
+
   report-failure:
     name: Report Failure Issue
     needs:
       - discover-packages
       - property-stress
       - empirical-complexity
+      - mutation-testing
     if: >-
       always() &&
       (needs.discover-packages.result == 'failure' ||
        needs.property-stress.result == 'failure' ||
-       needs.empirical-complexity.result == 'failure') &&
+       needs.empirical-complexity.result == 'failure' ||
+       needs.mutation-testing.result == 'failure') &&
       github.repository == 'lock14/collections'
     runs-on: ubuntu-latest
     permissions:

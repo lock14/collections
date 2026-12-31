@@ -106,10 +106,16 @@ func TestRing_Operations(t *testing.T) {
 	if z.Len() != 0 || z.String() != "hashring[]" {
 		t.Fatalf("ring not empty after deletes: %s", z.String())
 	}
+	if _, ok := z.Get("user:42"); ok || len(z.GetN("user:42", 3)) != 0 {
+		t.Fatalf("expected empty routing after deletes")
+	}
 	z.Add("node-x")
 	z.Clear()
 	if z.Len() != 0 {
 		t.Fatalf("Clear failed")
+	}
+	if _, ok := z.Get("user:42"); ok || len(z.GetN("user:42", 3)) != 0 {
+		t.Fatalf("expected empty routing after Clear")
 	}
 }
 
