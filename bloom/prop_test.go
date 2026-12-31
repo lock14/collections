@@ -11,6 +11,7 @@ import (
 func TestFilter_Properties(t *testing.T) {
 	t.Parallel()
 
+	wBloom := proptest.NewWitness(t, "true_positive", "true_negative")
 	proptest.Check(t, "NoFalseNegatives_and_monotonic_SetBits", func(t *rapid.T) {
 		f := New[int](100, 0.01)
 		seen := make(map[int]struct{})
@@ -23,6 +24,10 @@ func TestFilter_Properties(t *testing.T) {
 				prevBits = cur
 				for x := range seen {
 					proptest.True(t, "Has(inserted)", f.Has(x))
+					wBloom.Hit("true_positive")
+				}
+				if !f.Has(999999) {
+					wBloom.Hit("true_negative")
 				}
 			},
 			"Add": func(t *rapid.T) {
@@ -38,6 +43,7 @@ func TestFilter_Properties(t *testing.T) {
 			},
 		})
 	})
+	wBloom.Verify()
 
 	proptest.Check(t, "Union_commutative_and_preserves_membership", func(t *rapid.T) {
 		base := New[string](128, 0.01)
@@ -205,25 +211,47 @@ func TestFilter_Properties(t *testing.T) {
 	})
 
 	proto := New[int](128, 0.01)
+	freshFilter := func() *Filter[int] {
+		return &Filter[int]{
+			words:     make([]uint64, len(proto.words)),
+			numBits:   proto.numBits,
+			numHashes: proto.numHashes,
+			seed1:     proto.seed1,
+			seed2:     proto.seed2,
+		}
+	}
 	filterGen := rapid.Custom(func(t *rapid.T) *Filter[int] {
-		f := proto.Clone()
+		f := freshFilter()
 		for _, x := range rapid.SliceOfN(rapid.IntRange(-200, 200), 0, 20).Draw(t, "xs") {
 			f.Add(x)
 		}
 		return f
 	})
-	proptest.JoinSemilattice(t, "Filter", proptest.AlgebraSpec[*Filter[int]]{
+	type filterSnap struct {
+		numBits   uint64
+		numHashes int
+		words     []uint64
+	}
+	snapFilter := func(f *Filter[int]) filterSnap {
+		return filterSnap{
+			numBits:   f.numBits,
+			numHashes: f.numHashes,
+			words:     slices.Clone(f.words),
+		}
+	}
+	eqSnap := func(a, b filterSnap) bool {
+		return a.numBits == b.numBits && a.numHashes == b.numHashes && slices.Equal(a.words, b.words)
+	}
+	proptest.JoinSemilattice(t, "Filter", proptest.AlgebraSpec[*Filter[int], filterSnap]{
 		Gen:      filterGen,
-		Identity: func() *Filter[int] { return proto.Clone() },
+		Identity: freshFilter,
 		Combine: func(a, b *Filter[int]) *Filter[int] {
 			out := a.Clone()
 			out.Union(b)
 			return out
 		},
-		Equal: func(a, b *Filter[int]) bool {
-			return a.Compatible(b) && slices.Equal(a.words, b.words)
-		},
-		Clone: (*Filter[int]).Clone,
+		Observe: snapFilter,
+		Equal:   eqSnap,
 	})
 
 	bytesGen := rapid.Custom(func(t *rapid.T) *BytesFilter {
@@ -241,12 +269,25 @@ func TestFilter_Properties(t *testing.T) {
 	bytesEq := func(a, b *BytesFilter) bool {
 		return a.Compatible(b) && slices.Equal(a.words, b.words)
 	}
-	proptest.JoinSemilattice(t, "BytesFilter", proptest.AlgebraSpec[*BytesFilter]{
+	proptest.JoinSemilattice(t, "BytesFilter", proptest.AlgebraSpec[*BytesFilter, filterSnap]{
 		Gen:      bytesGen,
 		Identity: func() *BytesFilter { return NewBytesWithParams(128, 3) },
 		Combine:  bytesUnion,
-		Equal:    bytesEq,
-		Clone:    (*BytesFilter).Clone,
+		Observe: func(f *BytesFilter) filterSnap {
+			return filterSnap{
+				numBits:   f.numBits,
+				numHashes: f.numHashes,
+				words:     slices.Clone(f.words),
+			}
+		},
+		Equal: eqSnap,
+	})
+	proptest.Check(t, "BytesFilter/Clone_independence", func(t *rapid.T) {
+		orig := bytesGen.Draw(t, "orig")
+		before := orig.ToBytes()
+		cloned := orig.Clone()
+		cloned.AddString("mutated-only-in-clone")
+		proptest.True(t, "orig unchanged after mutating clone", slices.Equal(orig.ToBytes(), before))
 	})
 	proptest.MonoidHomomorphism(
 		t,
@@ -321,15 +362,23 @@ func TestFilter_EmpiricalComplexity(t *testing.T) {
 	_ = sinkBool
 }
 
-func FuzzFromBytes(f *testing.F) {
+func bloomFuzzSeeds() [][]byte {
 	empty := NewBytes(64, 0.01)
 	pop := NewBytes(128, 0.01)
 	pop.AddString("alpha")
 	pop.Add([]byte("beta"))
-	f.Add(empty.ToBytes())
-	f.Add(pop.ToBytes())
-	f.Add([]byte{})
-	f.Add([]byte("BLMF"))
+	return [][]byte{
+		empty.ToBytes(),
+		pop.ToBytes(),
+		{},
+		[]byte("BLMF"),
+	}
+}
+
+func FuzzFromBytes(f *testing.F) {
+	for _, s := range bloomFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		dec, err := FromBytes(data)
 		if err != nil {
@@ -348,4 +397,22 @@ func FuzzFromBytes(f *testing.F) {
 		_ = dec.Has([]byte("probe"))
 		_ = dec.HasString("probe")
 	})
+}
+
+func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+	t.Parallel()
+	sawValid, sawInvalid := false, false
+	for _, data := range bloomFuzzSeeds() {
+		dec, err := FromBytes(data)
+		if err != nil {
+			sawInvalid = true
+			continue
+		}
+		if dec.SetBits() > 0 {
+			sawValid = true
+		}
+	}
+	if !sawValid || !sawInvalid {
+		t.Fatalf("seed corpus missing branch: sawValid=%v sawInvalid=%v", sawValid, sawInvalid)
+	}
 }

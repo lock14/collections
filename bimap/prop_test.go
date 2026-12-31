@@ -1,7 +1,7 @@
 package bimap
 
 import (
-	"slices"
+	"maps"
 	"testing"
 
 	"github.com/lock14/collections/internal/proptest"
@@ -28,35 +28,30 @@ func TestBiMap_Properties(t *testing.T) {
 	proptest.Check(t, "BiMap/Iterators_repeatability_reentrancy_and_strict_stop", func(t *rapid.T) {
 		m := New[int, int]()
 		n := rapid.IntRange(0, 20).Draw(t, "n")
+		want := make(map[int]int, n)
+		wantVals := make([]int, 0, n)
 		for i := range n {
-			m.Set(i, i*3+1)
+			v := i*3 + 1
+			m.Set(i, v)
+			want[i] = v
+			wantVals = append(wantVals, v)
 		}
 		assertBiMapInvariants(t, m)
 		proptest.Equal(t, "Len", m.Len(), n)
 
-		seen1 := make(map[int]int, n)
-		for k, v := range m.All() {
-			seen1[k] = v
-		}
-		seen2 := make(map[int]int, n)
-		for k, v := range m.All() {
-			seen2[k] = v
-		}
-		proptest.Equal(t, "All repeatable len", len(seen1), len(seen2))
-		for k, v := range seen1 {
-			proptest.Equal(t, "All repeatable val", seen2[k], v)
-		}
-		proptest.Equal(t, "Keys len", len(slices.Collect(m.Keys())), n)
-		proptest.Equal(t, "Values len", len(slices.Collect(m.Values())), n)
+		proptest.AssertSeq2Contract(t, "All", m.All(), false)
+		proptest.AssertSeqContract(t, "Keys", m.Keys(), false)
+		proptest.AssertSeqContract(t, "Values", m.Values(), false)
 
-		if n > 0 {
-			stops := 0
-			for range m.All() {
-				stops++
-				break
-			}
-			proptest.Equal(t, "All strict stop", stops, 1)
+		gotAll := maps.Collect(m.All())
+		proptest.True(t, "All matches expected map", maps.Equal(gotAll, want))
+
+		wantKeys := make([]int, 0, n)
+		for i := range n {
+			wantKeys = append(wantKeys, i)
 		}
+		proptest.True(t, "Keys match expected", proptest.SameMultiset(proptest.CollectSeq(m.Keys()), wantKeys))
+		proptest.True(t, "Values match expected", proptest.SameMultiset(proptest.CollectSeq(m.Values()), wantVals))
 	})
 
 	proptest.Check(t, "BiMap/Atomic_bijection_model", func(t *rapid.T) {
@@ -139,9 +134,11 @@ func TestBiMap_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "BiMap/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		n := rapid.IntRange(1, 10).Draw(t, "n")
 		m := New[int, int]()
-		m.Set(1, 10)
-		m.Set(2, 20)
+		for i := range n {
+			m.Set(i, i*10+1)
+		}
 		proptest.Panics(t, "panic during SetAll", func() {
 			m.SetAll(func(yield func(int, int) bool) {
 				for k, v := range m.All() {
@@ -187,26 +184,32 @@ func TestBiMap_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "HasValue", func() { sinkBool = m.HasValue(n/2 + 10000) })
 	proptest.AssertZeroAllocs(t, "Len", func() { sinkInt = m.Len() })
 
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, n := 0, 0
 		for k, v := range m.All() {
 			sum += k + v
+			n++
 		}
 		sinkInt = sum
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() int {
+		sum, n := 0, 0
 		for k := range m.Keys() {
 			sum += k
+			n++
 		}
 		sinkInt = sum
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() int {
+		sum, n := 0, 0
 		for v := range m.Values() {
 			sum += v
+			n++
 		}
 		sinkInt = sum
+		return n
 	})
 	_, _ = sinkInt, sinkBool
 }

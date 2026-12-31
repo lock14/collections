@@ -196,6 +196,7 @@ func TestGraph_Properties(t *testing.T) {
 		proptest.True(t, "Directed Clone Equal", d1.Equal(d1.Clone()))
 	})
 
+	wSP := proptest.NewWitness(t, "directed_reachable", "directed_unreachable", "undirected_reachable", "undirected_unreachable")
 	proptest.Check(t, "Algorithms/ShortestPath_matches_BFS_depth", func(t *rapid.T) {
 		dg := NewDirected[int]()
 		ug := NewUndirected[int]()
@@ -204,31 +205,73 @@ func TestGraph_Properties(t *testing.T) {
 			dg.AddVertex(v)
 			ug.AddVertex(v)
 		}
+		dirAdj := make([][]int, nVerts)
+		undirAdj := make([][]int, nVerts)
 		nEdges := rapid.IntRange(0, 18).Draw(t, "nEdges")
 		for range nEdges {
 			u := rapid.IntRange(0, nVerts-1).Draw(t, "u")
 			v := rapid.IntRange(0, nVerts-1).Draw(t, "v")
 			dg.AddEdge(u, v)
 			ug.AddEdge(u, v)
+			dirAdj[u] = append(dirAdj[u], v)
+			undirAdj[u] = append(undirAdj[u], v)
+			undirAdj[v] = append(undirAdj[v], u)
+		}
+		bfsDist := func(adj [][]int, src, dst int) int {
+			dist := make([]int, len(adj))
+			for i := range dist {
+				dist[i] = -1
+			}
+			dist[src] = 0
+			q := []int{src}
+			for len(q) > 0 {
+				u := q[0]
+				q = q[1:]
+				if u == dst {
+					return dist[u]
+				}
+				for _, w := range adj[u] {
+					if dist[w] == -1 {
+						dist[w] = dist[u] + 1
+						q = append(q, w)
+					}
+				}
+			}
+			return -1
 		}
 		start := rapid.IntRange(0, nVerts-1).Draw(t, "start")
 		goal := rapid.IntRange(0, nVerts-1).Draw(t, "goal")
 
-		if p, ok := dg.ShortestPath(start, goal); ok {
+		wantDirDist := bfsDist(dirAdj, start, goal)
+		p, ok := dg.ShortestPath(start, goal)
+		proptest.Equal(t, "directed ShortestPath ok", ok, wantDirDist >= 0)
+		if ok {
+			wSP.Hit("directed_reachable")
+			proptest.Equal(t, "directed dist", len(p)-1, wantDirDist)
 			proptest.Equal(t, "start", p[0], start)
 			proptest.Equal(t, "goal", p[len(p)-1], goal)
 			for i := range len(p) - 1 {
 				proptest.True(t, "directed path edge", dg.HasEdge(p[i], p[i+1]))
 			}
+		} else {
+			wSP.Hit("directed_unreachable")
 		}
-		if p, ok := ug.ShortestPath(start, goal); ok {
-			proptest.Equal(t, "undirected start", p[0], start)
-			proptest.Equal(t, "undirected goal", p[len(p)-1], goal)
-			for i := range len(p) - 1 {
-				proptest.True(t, "undirected path edge", ug.HasEdge(p[i], p[i+1]))
+		wantUndirDist := bfsDist(undirAdj, start, goal)
+		pu, okU := ug.ShortestPath(start, goal)
+		proptest.Equal(t, "undirected ShortestPath ok", okU, wantUndirDist >= 0)
+		if okU {
+			wSP.Hit("undirected_reachable")
+			proptest.Equal(t, "undirected dist", len(pu)-1, wantUndirDist)
+			proptest.Equal(t, "undirected start", pu[0], start)
+			proptest.Equal(t, "undirected goal", pu[len(pu)-1], goal)
+			for i := range len(pu) - 1 {
+				proptest.True(t, "undirected path edge", ug.HasEdge(pu[i], pu[i+1]))
 			}
+		} else {
+			wSP.Hit("undirected_unreachable")
 		}
 	})
+	wSP.Verify()
 }
 
 func TestGraph_Complexity(t *testing.T) {
@@ -253,30 +296,37 @@ func TestGraph_Complexity(t *testing.T) {
 		deg, _ := ug.Degree(10)
 		sink = deg
 	})
-	proptest.AssertZeroAllocsIter(t, "Directed_iterators", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Directed_iterators", func() int {
+		sum, n := 0, 0
 		for v := range dg.Successors(10) {
 			sum += v
+			n++
 		}
 		for u := range dg.Predecessors(10) {
 			sum += u
+			n++
 		}
 		for u, v := range dg.Edges() {
 			sum += u + v
+			n++
 			break
 		}
 		sink = sum
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Undirected_iterators", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Undirected_iterators", func() int {
+		sum, n := 0, 0
 		for v := range ug.Neighbors(10) {
 			sum += v
+			n++
 		}
 		for u, v := range ug.Edges() {
 			sum += u + v
+			n++
 			break
 		}
 		sink = sum
+		return n
 	})
 	_, _ = sink, sinkBool
 }

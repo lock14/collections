@@ -6,6 +6,8 @@ import (
 	"testing"
 )
 
+var allocEscapeSink []int
+
 func TestComplexityClassString(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -96,21 +98,108 @@ func TestCountingComparatorAndAssertions(t *testing.T) {
 	if wrapped(1, 2) >= 0 || wrapped(2, 2) != 0 {
 		t.Fatal("unexpected comparator result")
 	}
+	if *calls != 2 {
+		t.Fatalf("CountingComparator calls = %d, want 2", *calls)
+	}
 	AssertMaxCalls(t, "two calls", *calls, 2)
+	AssertCallsInRange(t, "two calls in range", *calls, 1, 2)
 
 	var sink int
 	AssertZeroAllocs(t, "zero alloc arithmetic", func() {
 		sink++
 	})
-	AssertMaxAllocs(t, "bounded alloc slice", 1, func() {
-		b := make([]int, 4)
-		sink = b[0]
+	AssertZeroAllocsIter(t, "yields one zero alloc", func() int {
+		sink++
+		return 1
+	})
+	AssertMaxAllocs(t, "one alloc slice", 1, func() {
+		allocEscapeSink = make([]int, 16)
+		sink = allocEscapeSink[0]
 	})
 	_ = sink
+
+	// Negative tests proving complexity/alloc assertions fail when exceeded or vacuous.
+	mustFail(t, "AssertMaxCalls_rejects_excess", func(ft *testing.T) {
+		AssertMaxCalls(ft, "too many", 3, 2)
+	})
+	mustFail(t, "AssertCallsInRange_rejects_below_min", func(ft *testing.T) {
+		AssertCallsInRange(ft, "too few", 0, 1, 5)
+	})
+	mustFail(t, "AssertCallsInRange_rejects_above_max", func(ft *testing.T) {
+		AssertCallsInRange(ft, "too many", 6, 1, 5)
+	})
+	mustFail(t, "AssertZeroAllocs_rejects_alloc", func(ft *testing.T) {
+		AssertZeroAllocs(ft, "allocates", func() {
+			allocEscapeSink = make([]int, 8)
+		})
+	})
+	mustFail(t, "AssertZeroAllocsIter_rejects_zero_yield", func(ft *testing.T) {
+		AssertZeroAllocsIter(ft, "empty iter", func() int { return 0 })
+	})
+	mustFail(t, "AssertZeroAllocsIter_rejects_alloc", func(ft *testing.T) {
+		AssertZeroAllocsIter(ft, "alloc iter", func() int {
+			allocEscapeSink = make([]int, 8)
+			return 1
+		})
+	})
+	mustFail(t, "AssertMaxAllocs_rejects_zero_alloc", func(ft *testing.T) {
+		AssertMaxAllocs(ft, "zero allocs", 2, func() {
+			sink++
+		})
+	})
+	mustFail(t, "AssertMaxAllocs_rejects_excess", func(ft *testing.T) {
+		AssertMaxAllocs(ft, "two allocs", 1, func() {
+			allocEscapeSink = make([]int, 8)
+			allocEscapeSink = make([]int, 16)
+		})
+	})
+	mustFail(t, "verifyComplexitySamples_rejects_quadratic_as_O1", func(ft *testing.T) {
+		verifyComplexitySamples(ft, "bad O(1)", BigO1, []ScaleSample{
+			{N: 256, NsPerOp: 10},
+			{N: 1024, NsPerOp: 160},
+			{N: 4096, NsPerOp: 2560},
+		})
+	})
+	mustFail(t, "AssertBigO_rejects_linear_as_O1", func(ft *testing.T) {
+		var acc int
+		AssertBigO(ft, "linear", BigO1, []int{16, 64, 256, 1024}, func(n int) func(int) {
+			return func(iters int) {
+				for range iters {
+					for j := range n * 400 {
+						acc += j
+					}
+				}
+			}
+		})
+		_ = acc
+	})
+	mustFail(t, "AssertBigOBatch_rejects_linear_as_O1", func(ft *testing.T) {
+		var acc int
+		AssertBigOBatch(ft, "linear batch", BigO1, []int{16, 64, 256, 1024}, 5, func(n, batch int) func() {
+			return func() {
+				for range batch {
+					for j := range n * 400 {
+						acc += j
+					}
+				}
+			}
+		})
+		_ = acc
+	})
 
 	t.Run("SkipUnlessEmpirical skips when unset", func(t *testing.T) {
 		t.Setenv("RUN_EMPIRICAL_COMPLEXITY", "")
 		SkipUnlessEmpirical(t)
 		t.Fatal("expected SkipUnlessEmpirical to skip test")
 	})
+
+	for _, val := range []string{"1", "true", "TRUE"} {
+		t.Run("SkipUnlessEmpirical_allows_"+val, func(t *testing.T) {
+			t.Setenv("RUN_EMPIRICAL_COMPLEXITY", val)
+			SkipUnlessEmpirical(t)
+			if t.Skipped() {
+				t.Fatalf("SkipUnlessEmpirical unexpectedly skipped for %q", val)
+			}
+		})
+	}
 }

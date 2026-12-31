@@ -1,6 +1,7 @@
 package linkedhashset
 
 import (
+	"slices"
 	"testing"
 
 	"github.com/lock14/collections"
@@ -31,24 +32,40 @@ func TestLinkedHashSet_Properties(t *testing.T) {
 		proptest.False(t, "Has(x) after Delete", s.Has(x))
 	})
 
+	wEv := proptest.NewWitness(t, "evicted", "no_evict")
 	proptest.Check(t, "LinkedHashSet/AddEvict_LRU", func(t *rapid.T) {
 		limit := rapid.IntRange(1, 8).Draw(t, "limit")
 		s := NewLRU[int](limit, WithCapacity(limit))
+		var order []int
 		xs := rapid.SliceOfN(rapid.IntRange(0, 15), 1, 30).Draw(t, "xs")
 		for _, x := range xs {
-			existed := s.Has(x)
-			wasFull := s.Len() == limit
-			first, hasFirst := s.First()
-			ev, evicted := s.AddEvict(x)
-			if wasFull && !existed {
-				proptest.True(t, "evicted expected", evicted && hasFirst)
-				proptest.Equal(t, "evicted elem", ev, first)
+			idx := slices.Index(order, x)
+			wantEvicted := false
+			var wantEv int
+			if idx >= 0 {
+				order = append(slices.Delete(order, idx, idx+1), x)
 			} else {
-				proptest.False(t, "no eviction expected", evicted)
+				if len(order) == limit {
+					wantEvicted = true
+					wantEv = order[0]
+					order = order[1:]
+				}
+				order = append(order, x)
 			}
+			ev, evicted := s.AddEvict(x)
+			proptest.Equal(t, "evicted", evicted, wantEvicted)
+			if wantEvicted {
+				wEv.Hit("evicted")
+				proptest.Equal(t, "evicted elem", ev, wantEv)
+			} else {
+				wEv.Hit("no_evict")
+			}
+			proptest.True(t, "Has(x) after AddEvict", s.Has(x))
 			proptest.True(t, "Len <= limit", s.Len() <= limit)
+			proptest.SliceEqual(t, "All matches LRU order", slices.Collect(s.All()), order)
 		}
 	})
+	wEv.Verify()
 }
 
 func TestLinkedHashSet_Complexity(t *testing.T) {
@@ -61,6 +78,9 @@ func TestLinkedHashSet_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(500) })
+	if !sinkBool {
+		t.Fatal("expected Has(500) hit")
+	}
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
 		f, ok := s.First()
 		sink = f
@@ -70,17 +90,23 @@ func TestLinkedHashSet_Complexity(t *testing.T) {
 		sinkBool = ok
 	})
 	proptest.AssertZeroAllocs(t, "RetainAll_Set", func() { s.RetainAll(other) })
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		n := 0
 		for v := range s.All() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() int {
+		n := 0
 		for v := range s.Backward() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
 	_, _ = sink, sinkBool
 }

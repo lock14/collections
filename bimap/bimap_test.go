@@ -167,20 +167,44 @@ func TestBiMap_BijectionAndOperations(t *testing.T) {
 	}
 
 	// Exhaustive iteration via Keys/Values inside SetAll.
+	wantByKey := map[string]int{"d": 101, "e": 102, "f": 103}
 	m.SetAll(func(yield func(string, int) bool) {
 		for k := range m.Keys() {
-			if !yield(k, len(k)+100) {
+			if !yield(k, wantByKey[k]) {
 				return
 			}
 		}
 	})
+	if m.inBulk || m.selfIter {
+		t.Fatalf("flags leaked after Keys SetAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+	}
+	if m.Len() != 3 {
+		t.Fatalf("Len after Keys SetAll = %d, want 3", m.Len())
+	}
+	for k, wantV := range wantByKey {
+		if got, ok := m.Get(k); !ok || got != wantV {
+			t.Fatalf("Get(%q) after Keys SetAll = (%d, %v), want (%d, true)", k, got, ok, wantV)
+		}
+	}
+
 	m.SetAll(func(yield func(string, int) bool) {
 		for v := range m.Values() {
-			if !yield("v", v) {
+			if !yield("v"+string(rune('0'+v%10)), v+100) {
 				return
 			}
 		}
 	})
+	if m.inBulk || m.selfIter {
+		t.Fatalf("flags leaked after Values SetAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+	}
+	if m.Len() != 6 {
+		t.Fatalf("Len after Values SetAll = %d, want 6", m.Len())
+	}
+	for _, wantV := range []int{201, 202, 203} {
+		if !m.HasValue(wantV) {
+			t.Fatalf("expected value %d after Values SetAll, got %s", wantV, m.String())
+		}
+	}
 
 	m.Clear()
 	if m.Len() != 0 || m.String() != "map[]" {
@@ -222,17 +246,22 @@ func TestBiMap_NestedSetAllSelfIteration(t *testing.T) {
 				m.SetAll(func(inner func(string, int) bool) {
 					_ = inner("c", 3)
 				})
+				if !m.inBulk || !m.selfIter {
+					t.Fatalf("outer bulk flags clobbered by nested SetAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
+				}
 			}
 			if !yield(k, v+10) {
 				return
 			}
 		}
+		// Yield a new key after nested SetAll so buffering is exercised.
+		_ = yield("d", 40)
 	})
 	if m.inBulk || m.selfIter {
 		t.Fatalf("flags leaked: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 	}
-	if m.Len() != 3 {
-		t.Fatalf("Len() = %d, want 3", m.Len())
+	if m.Len() != 4 {
+		t.Fatalf("Len() = %d, want 4", m.Len())
 	}
 	if v, ok := m.Get("a"); !ok || v != 11 {
 		t.Fatalf("Get(a) = (%d, %v), want (11, true)", v, ok)
@@ -242,5 +271,8 @@ func TestBiMap_NestedSetAllSelfIteration(t *testing.T) {
 	}
 	if v, ok := m.Get("c"); !ok || (v != 3 && v != 13) {
 		t.Fatalf("Get(c) = (%d, %v), want (3 or 13, true)", v, ok)
+	}
+	if v, ok := m.Get("d"); !ok || v != 40 {
+		t.Fatalf("Get(d) = (%d, %v), want (40, true)", v, ok)
 	}
 }

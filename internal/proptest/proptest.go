@@ -30,6 +30,74 @@ func Check(t *testing.T, name string, prop func(t *rapid.T)) {
 	})
 }
 
+// Witness tracks named branch or regime hits across a property test run and
+// fails the test if any required event was never observed.
+type Witness struct {
+	t        testing.TB
+	counts   map[string]int
+	order    []string
+	verified bool
+}
+
+// NewWitness registers required event names that must each be observed at least
+// once before Verify is called. It also registers a cleanup check so forgetting
+// to call Verify fails the test.
+func NewWitness(t testing.TB, events ...string) *Witness {
+	t.Helper()
+	w := &Witness{
+		t:      t,
+		counts: make(map[string]int, len(events)),
+		order:  make([]string, 0, len(events)),
+	}
+	for _, e := range events {
+		if _, exists := w.counts[e]; !exists {
+			w.counts[e] = 0
+			w.order = append(w.order, e)
+		}
+	}
+	t.Cleanup(func() {
+		if !w.verified && !t.Failed() {
+			t.Errorf("proptest.Witness: Verify() was never called")
+		}
+	})
+	return w
+}
+
+// Hit records one observation of a registered event name. It panics if event
+// was not passed to NewWitness so typos fail immediately.
+func (w *Witness) Hit(event string) {
+	if _, ok := w.counts[event]; !ok {
+		panic(fmt.Sprintf("proptest.Witness: unregistered event %q", event))
+	}
+	w.counts[event]++
+}
+
+// Verify logs all event counts and fails the test if any registered event was
+// never observed.
+func (w *Witness) Verify() {
+	w.t.Helper()
+	w.verified = true
+	if w.t.Failed() {
+		return
+	}
+	var summary strings.Builder
+	var missing []string
+	for i, e := range w.order {
+		if i > 0 {
+			summary.WriteByte(' ')
+		}
+		c := w.counts[e]
+		fmt.Fprintf(&summary, "%s=%d", e, c)
+		if c == 0 {
+			missing = append(missing, e)
+		}
+	}
+	w.t.Logf("[Witness] %s", summary.String())
+	if len(missing) > 0 {
+		w.t.Fatalf("proptest.Witness: required event(s) never observed: %s", strings.Join(missing, ", "))
+	}
+}
+
 // Equal fails the test if got does not equal want.
 func Equal[T comparable](t *rapid.T, label string, got, want T) {
 	t.Helper()

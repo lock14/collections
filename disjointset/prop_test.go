@@ -203,12 +203,14 @@ func TestDisjointSet_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = d.Has(n / 2) })
 	proptest.AssertZeroAllocs(t, "SetSize", func() { sinkInt, sinkBool = d.SetSize(n / 2) })
 	proptest.AssertZeroAllocs(t, "Union_AlreadyConnected", func() { sinkBool = d.Union(0, n-1) })
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, cnt := 0, 0
 		for v := range d.All() {
 			sum += v
+			cnt++
 		}
 		sinkInt = sum
+		return cnt
 	})
 	proptest.AssertMaxAllocs(t, "Growth_10k", 160, func() {
 		g := New[int]()

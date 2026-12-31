@@ -1,6 +1,7 @@
 package hashset
 
 import (
+	"maps"
 	"testing"
 
 	"github.com/lock14/collections"
@@ -34,7 +35,7 @@ func TestHashSet_Properties(t *testing.T) {
 		}
 		return s
 	})
-	proptest.DistributiveLattice(t, "HashSet", proptest.AlgebraSpec[*HashSet[int]]{
+	proptest.DistributiveLattice(t, "HashSet", proptest.AlgebraSpec[*HashSet[int], map[int]struct{}]{
 		Gen:      hsGen,
 		Identity: func() *HashSet[int] { return New[int]() },
 		Combine: func(a, b *HashSet[int]) *HashSet[int] {
@@ -43,8 +44,11 @@ func TestHashSet_Properties(t *testing.T) {
 			out.AddAll(b.All())
 			return out
 		},
-		Equal: func(a, b *HashSet[int]) bool {
-			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		Observe: func(s *HashSet[int]) map[int]struct{} {
+			return maps.Clone(s.m)
+		},
+		Equal: func(a, b map[int]struct{}) bool {
+			return maps.Equal(a, b)
 		},
 	}, func(a, b *HashSet[int]) *HashSet[int] {
 		out := New[int]()
@@ -64,13 +68,19 @@ func TestHashSet_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(500) })
+	if !sinkBool {
+		t.Fatal("expected Has(500) == true")
+	}
 	proptest.AssertZeroAllocs(t, "Len", func() { sink = s.Len() })
 	proptest.AssertZeroAllocs(t, "RetainAll_SameSize", func() { s.RetainAll(other) })
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		n := 0
 		for v := range s.All() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
 	_, _ = sink, sinkBool
 }

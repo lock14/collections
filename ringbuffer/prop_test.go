@@ -140,14 +140,22 @@ func TestRingBuffer_Properties(t *testing.T) {
 		})
 	})
 
+	wWrap := proptest.NewWitness(t, "wrapped", "unwrapped")
 	proptest.Check(t, "RingBuffer/SelfPushAll_All_and_Backward_preserves_order", func(t *rapid.T) {
 		capacity := rapid.IntRange(1, 16).Draw(t, "capacity")
 		xs := rapid.SliceOfN(rapid.IntRange(-50, 50), 0, capacity*2).Draw(t, "xs")
+		if len(xs) > capacity {
+			wWrap.Hit("wrapped")
+		} else {
+			wWrap.Hit("unwrapped")
+		}
+		initial := slices.Clone(xs[max(0, len(xs)-capacity):])
 
 		r1 := New[int](capacity)
 		r1.PushAll(slices.Values(xs))
-		want1 := slices.Collect(r1.All())
-		for _, v := range slices.Clone(want1) {
+		proptest.SliceEqual(t, "initial All()", slices.Collect(r1.All()), initial)
+		want1 := slices.Clone(initial)
+		for _, v := range initial {
 			if len(want1) == capacity {
 				want1 = append(want1[1:], v)
 			} else {
@@ -160,8 +168,10 @@ func TestRingBuffer_Properties(t *testing.T) {
 
 		r2 := New[int](capacity)
 		r2.PushAll(slices.Values(xs))
-		want2 := slices.Collect(r2.All())
-		rev := slices.Collect(r2.Backward())
+		rev := slices.Clone(initial)
+		slices.Reverse(rev)
+		proptest.SliceEqual(t, "initial Backward()", slices.Collect(r2.Backward()), rev)
+		want2 := slices.Clone(initial)
 		for _, v := range rev {
 			if len(want2) == capacity {
 				want2 = append(want2[1:], v)
@@ -173,11 +183,15 @@ func TestRingBuffer_Properties(t *testing.T) {
 		assertRingBufferInvariants(t, r2)
 		proptest.SliceEqual(t, "PushAll(Backward())", slices.Collect(r2.All()), want2)
 	})
+	wWrap.Verify()
 
 	proptest.Check(t, "RingBuffer/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
-		r := New[int](4)
-		r.Push(1)
-		r.Push(2)
+		capacity := rapid.IntRange(2, 8).Draw(t, "capacity")
+		n := rapid.IntRange(1, capacity).Draw(t, "n")
+		r := New[int](capacity)
+		for i := range n {
+			r.Push(i + 1)
+		}
 		proptest.Panics(t, "panic during PushAll", func() {
 			r.PushAll(func(yield func(int) bool) {
 				for v := range r.Backward() {
@@ -209,19 +223,23 @@ func TestRingBuffer_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "Set", func() { r.Set(512, 99) })
 	proptest.AssertZeroAllocs(t, "First", func() { sinkInt, sinkBool = r.First() })
 	proptest.AssertZeroAllocs(t, "Last", func() { sinkInt, sinkBool = r.Last() })
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, cnt := 0, 0
 		for v := range r.All() {
 			sum += v
+			cnt++
 		}
 		sinkInt = sum
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "Backward_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Backward_FullScan", func() int {
+		sum, cnt := 0, 0
 		for v := range r.Backward() {
 			sum += v
+			cnt++
 		}
 		sinkInt = sum
+		return cnt
 	})
 	proptest.AssertZeroAllocs(t, "Clear", func() {
 		r.Clear()

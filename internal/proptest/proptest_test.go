@@ -2,11 +2,43 @@ package proptest
 
 import (
 	"iter"
+	"maps"
+	"os"
+	"path/filepath"
 	"slices"
 	"testing"
 
+	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
+
+func mustFail(t *testing.T, name string, fn func(t *testing.T)) {
+	t.Helper()
+	t.Run(name, func(t *testing.T) {
+		t.Helper()
+		t.Cleanup(func() {
+			matches, _ := filepath.Glob(filepath.Join("testdata", "rapid", "ExpectFail_"+name+"*"))
+			for _, m := range matches {
+				_ = os.RemoveAll(m)
+			}
+			_ = os.Remove(filepath.Join("testdata", "rapid"))
+			_ = os.Remove("testdata")
+		})
+		ok := testing.RunTests(func(_, _ string) (bool, error) { return true, nil }, []testing.InternalTest{
+			{Name: "ExpectFail_" + name, F: fn},
+		})
+		if ok {
+			t.Fatalf("%s: expected failure on invalid input, got pass", name)
+		}
+	})
+}
+
+func mustFailRapid(t *testing.T, name string, fn func(t *rapid.T)) {
+	t.Helper()
+	mustFail(t, name, func(ft *testing.T) {
+		rapid.Check(ft, fn)
+	})
+}
 
 func TestCollectSeqAndPrefix(t *testing.T) {
 	t.Parallel()
@@ -138,7 +170,20 @@ func TestSameMultiset(t *testing.T) {
 
 func TestAssertionsAndContracts(t *testing.T) {
 	t.Parallel()
-	Check(t, "Assertions/Helpers_and_Contracts", func(t *rapid.T) {
+
+	seq := slices.Values([]int{1, 2, 3, 4})
+	seq2 := iter.Seq2[string, int](func(yield func(string, int) bool) {
+		for _, kv := range []struct {
+			k string
+			v int
+		}{{"a", 1}, {"b", 2}, {"c", 3}, {"d", 4}} {
+			if !yield(kv.k, kv.v) {
+				return
+			}
+		}
+	})
+
+	rapid.Check(t, func(t *rapid.T) {
 		Equal(t, "Equal", 1, 1)
 		SliceEqual(t, "SliceEqual", []int{1, 2}, []int{1, 2})
 		EqualFunc(t, "EqualFunc", []int{1, 2}, []int{1, 2}, slices.Equal[[]int])
@@ -146,23 +191,10 @@ func TestAssertionsAndContracts(t *testing.T) {
 		False(t, "False", false)
 		Panics(t, "Panics", func() { panic("expected") })
 
-		seq := slices.Values([]int{1, 2, 3, 4})
 		AssertSeqContract(t, "ordered seq", seq, true)
 		AssertSeqContract(t, "unordered seq", seq, false)
 		AssertSeqEarlyBreak(t, "seq break", seq, []int{1, 2, 3, 4}, 2)
 
-		seq2 := iter.Seq2[string, int](func(yield func(string, int) bool) {
-			if !yield("a", 1) {
-				return
-			}
-			if !yield("b", 2) {
-				return
-			}
-			if !yield("c", 3) {
-				return
-			}
-			_ = yield("d", 4)
-		})
 		AssertSeq2Contract(t, "ordered seq2", seq2, true)
 		AssertSeq2Contract(t, "unordered seq2", seq2, false)
 		AssertSeq2EarlyBreak(t, "seq2 break", seq2, []string{"a", "b", "c", "d"}, []int{1, 2, 3, 4}, 2)
@@ -174,5 +206,148 @@ func TestAssertionsAndContracts(t *testing.T) {
 		AssertUnorderedMapString(t, "empty", "map[]", map[string]int{})
 		AssertUnorderedMapString(t, "single", "map[a:1]", map[string]int{"a": 1})
 		AssertUnorderedMapString(t, "multi", "map[b:2 a:1]", map[string]int{"a": 1, "b": 2})
+		_ = rapid.Bool().Draw(t, "tick")
+	})
+
+	// Negative tests proving every assertion helper actually fails on invalid inputs.
+	mustFailRapid(t, "Equal_rejects_mismatch", func(t *rapid.T) {
+		Equal(t, "mismatch", 1, 2)
+	})
+	mustFailRapid(t, "SliceEqual_rejects_mismatch", func(t *rapid.T) {
+		SliceEqual(t, "mismatch", []int{1, 2}, []int{2, 1})
+	})
+	mustFailRapid(t, "EqualFunc_rejects_false", func(t *rapid.T) {
+		EqualFunc(t, "mismatch", []int{1}, []int{2}, slices.Equal[[]int])
+	})
+	mustFailRapid(t, "True_rejects_false", func(t *rapid.T) {
+		True(t, "false", false)
+	})
+	mustFailRapid(t, "False_rejects_true", func(t *rapid.T) {
+		False(t, "true", true)
+	})
+	mustFailRapid(t, "Panics_rejects_no_panic", func(t *rapid.T) {
+		Panics(t, "no panic", func() {})
+	})
+	mustFailRapid(t, "AssertSeqEarlyBreak_rejects_wrong_prefix", func(t *rapid.T) {
+		AssertSeqEarlyBreak(t, "wrong prefix", seq, []int{9, 8, 7}, 2)
+	})
+	mustFailRapid(t, "AssertSeq2EarlyBreak_rejects_wrong_prefix", func(t *rapid.T) {
+		AssertSeq2EarlyBreak(t, "wrong prefix", seq2, []string{"a", "x"}, []int{1, 2}, 2)
+	})
+	mustFailRapid(t, "AssertSeqContract_rejects_non_repeatable", func(t *rapid.T) {
+		calls := 0
+		bad := func(yield func(int) bool) {
+			calls++
+			if calls == 1 {
+				yield(1)
+				return
+			}
+			yield(2)
+		}
+		AssertSeqContract(t, "non-repeatable", bad, false)
+	})
+	mustFailRapid(t, "AssertSeq2Contract_rejects_duplicate_key", func(t *rapid.T) {
+		dup := func(yield func(string, int) bool) {
+			if !yield("a", 1) {
+				return
+			}
+			_ = yield("a", 2)
+		}
+		AssertSeq2Contract(t, "dup key", dup, false)
+	})
+	mustFailRapid(t, "AssertUnorderedCollectionString_rejects_bad_format", func(t *rapid.T) {
+		AssertUnorderedCollectionString(t, "bad", "[1 3]", []int{1, 2})
+	})
+	mustFailRapid(t, "AssertUnorderedMapString_rejects_bad_format", func(t *rapid.T) {
+		AssertUnorderedMapString(t, "bad", "map[a:2]", map[string]int{"a": 1})
+	})
+}
+
+type badHasAllSet struct {
+	m map[int]struct{}
+}
+
+func (s *badHasAllSet) Len() int           { return len(s.m) }
+func (s *badHasAllSet) Clear()             { clear(s.m) }
+func (s *badHasAllSet) All() iter.Seq[int] { return maps.Keys(s.m) }
+func (s *badHasAllSet) Add(v int)          { s.m[v] = struct{}{} }
+func (s *badHasAllSet) Delete(v int)       { delete(s.m, v) }
+func (s *badHasAllSet) Has(v int) bool     { _, ok := s.m[v]; return ok }
+func (s *badHasAllSet) AddAll(seq iter.Seq[int]) {
+	for v := range seq {
+		s.m[v] = struct{}{}
+	}
+}
+func (s *badHasAllSet) HasAll(o collections.Set[int]) bool { return len(s.m) >= o.Len() }
+func (s *badHasAllSet) DeleteAll(o collections.Set[int]) {
+	for v := range o.All() {
+		delete(s.m, v)
+	}
+}
+func (s *badHasAllSet) RetainAll(o collections.Set[int]) {
+	for v := range s.m {
+		if !o.Has(v) {
+			delete(s.m, v)
+		}
+	}
+}
+
+type badClearSet struct {
+	mapSet[int]
+}
+
+func (s *badClearSet) Clear() {}
+
+func TestSetSuite_CanaryMutants(t *testing.T) {
+	t.Parallel()
+
+	mustFail(t, "rejects_length_only_HasAll", func(ft *testing.T) {
+		Set(ft, SetSpec[int]{
+			New:  func() collections.Set[int] { return &badHasAllSet{m: make(map[int]struct{})} },
+			Elem: rapid.IntRange(0, 10),
+		})
+	})
+	mustFail(t, "rejects_noop_Clear", func(ft *testing.T) {
+		Set(ft, SetSpec[int]{
+			New:  func() collections.Set[int] { return &badClearSet{mapSet: mapSet[int]{m: make(map[int]struct{})}} },
+			Elem: rapid.IntRange(0, 10),
+		})
+	})
+}
+
+func TestWitness(t *testing.T) {
+	t.Parallel()
+
+	t.Run("passes_when_all_events_hit", func(t *testing.T) {
+		t.Parallel()
+		w := NewWitness(t, "a", "b")
+		w.Hit("a")
+		w.Hit("b")
+		w.Hit("a")
+		w.Verify()
+	})
+
+	mustFail(t, "fails_on_unhit_event", func(ft *testing.T) {
+		w := NewWitness(ft, "seen", "missed")
+		w.Hit("seen")
+		w.Verify()
+	})
+
+	mustFail(t, "fails_when_Verify_not_called", func(ft *testing.T) {
+		w := NewWitness(ft, "a")
+		w.Hit("a")
+	})
+
+	t.Run("panics_on_unregistered_event", func(t *testing.T) {
+		t.Parallel()
+		w := NewWitness(t, "known")
+		w.Hit("known")
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic on unregistered event")
+			}
+			w.Verify()
+		}()
+		w.Hit("typo")
 	})
 }

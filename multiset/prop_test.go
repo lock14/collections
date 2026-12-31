@@ -39,7 +39,9 @@ func TestMultiSet_Properties(t *testing.T) {
 				}
 				proptest.Equal(t, "All distinct count matches", len(seen), len(model))
 				for k, v := range model {
-					proptest.Equal(t, "All frequency matches", seen[k], v)
+					got, ok := seen[k]
+					proptest.True(t, "All key present", ok)
+					proptest.Equal(t, "All frequency matches", got, v)
 				}
 			},
 			"Add": func(t *rapid.T) {
@@ -141,9 +143,11 @@ func TestMultiSet_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "MultiSet/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		n := rapid.IntRange(1, 10).Draw(t, "n")
 		s := New[int]()
-		s.AddN(1, 2)
-		s.Add(2)
+		for i := range n {
+			s.AddN(i, i+1)
+		}
 		proptest.Panics(t, "panic during AddAll", func() {
 			s.AddAll(func(yield func(int) bool) {
 				for e := range s.All() {
@@ -186,19 +190,23 @@ func TestMultiSet_Complexity(t *testing.T) {
 		s.Add(n / 2)
 		s.Delete(n / 2)
 	})
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, cnt := 0, 0
 		for e := range s.All() {
 			sum += e
+			cnt++
 		}
 		sinkInt = sum
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "Counts_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Counts_FullScan", func() int {
+		sum, cnt := 0, 0
 		for e, c := range s.Counts() {
 			sum += e + c
+			cnt++
 		}
 		sinkInt = sum
+		return cnt
 	})
 	_, _ = sinkInt, sinkBool
 }

@@ -77,12 +77,19 @@ func TestTreeSet_Properties(t *testing.T) {
 	proptest.Check(t, "NonComparable/Slice_elements_ordered_by_slices_Compare", func(t *rapid.T) {
 		xss := rapid.SliceOfN(rapid.SliceOfN(rapid.IntRange(-5, 5), 0, 5), 0, 25).Draw(t, "xss")
 		s := NewFunc[[]int](slices.Compare[[]int], WithDegree(2))
+		var want [][]int
 		for _, xs := range xss {
 			s.Add(xs)
+			if !slices.ContainsFunc(want, func(w []int) bool { return slices.Compare(w, xs) == 0 }) {
+				want = append(want, xs)
+			}
 		}
+		slices.SortFunc(want, slices.Compare[[]int])
 		got := proptest.CollectSeq(s.All())
-		for i := 1; i < len(got); i++ {
-			proptest.True(t, "strictly ascending slices", slices.Compare(got[i-1], got[i]) < 0)
+		proptest.Equal(t, "Len", s.Len(), len(want))
+		proptest.Equal(t, "len(All)", len(got), len(want))
+		for i, w := range want {
+			proptest.Equal(t, "slice elem matches model", slices.Compare(got[i], w), 0)
 		}
 	})
 
@@ -94,9 +101,18 @@ func TestTreeSet_Properties(t *testing.T) {
 		s := New[float64](WithDegree(2))
 		s.AddAll(slices.Values(xs))
 
+		var want []float64
+		for _, x := range xs {
+			if !slices.ContainsFunc(want, func(w float64) bool { return cmp.Compare(w, x) == 0 }) {
+				want = append(want, x)
+			}
+		}
+		slices.SortFunc(want, cmp.Compare[float64])
 		got := proptest.CollectSeq(s.All())
-		for i := 1; i < len(got); i++ {
-			proptest.True(t, "strictly ascending under cmp.Compare", cmp.Compare(got[i-1], got[i]) < 0)
+		proptest.Equal(t, "Len", s.Len(), len(want))
+		proptest.Equal(t, "len(All)", len(got), len(want))
+		for i, w := range want {
+			proptest.Equal(t, "float elem matches model", cmp.Compare(got[i], w), 0)
 		}
 	})
 
@@ -222,9 +238,14 @@ func TestTreeSet_Properties(t *testing.T) {
 
 		opts := make([]Option, 1, 4)
 		opts[0] = WithDegree(4)
+		opts[:2][1] = WithDegree(16)
 		s := New[int](opts...)
-		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
 		proptest.Equal(t, "degree applied", s.degree, 4)
+		sSentinel := New[int](opts[:2][1])
+		proptest.Equal(t, "caller opts backing array preserved", sSentinel.degree, 16)
+
+		sDeg := New[int](WithDegree(badDeg), WithDegree(4))
+		proptest.Equal(t, "last WithDegree wins", sDeg.degree, 4)
 	})
 
 	tsGen := rapid.Custom(func(t *rapid.T) *TreeSet[int] {
@@ -234,7 +255,7 @@ func TestTreeSet_Properties(t *testing.T) {
 		}
 		return s
 	})
-	proptest.DistributiveLattice(t, "TreeSet", proptest.AlgebraSpec[*TreeSet[int]]{
+	proptest.DistributiveLattice(t, "TreeSet", proptest.AlgebraSpec[*TreeSet[int], []int]{
 		Gen:      tsGen,
 		Identity: func() *TreeSet[int] { return New[int]() },
 		Combine: func(a, b *TreeSet[int]) *TreeSet[int] {
@@ -243,9 +264,10 @@ func TestTreeSet_Properties(t *testing.T) {
 			out.AddAll(b.All())
 			return out
 		},
-		Equal: func(a, b *TreeSet[int]) bool {
-			return a.Len() == b.Len() && a.HasAll(b) && b.HasAll(a)
+		Observe: func(s *TreeSet[int]) []int {
+			return slices.Collect(s.All())
 		},
+		Equal: slices.Equal[[]int],
 	}, func(a, b *TreeSet[int]) *TreeSet[int] {
 		out := New[int]()
 		out.AddAll(a.All())
@@ -264,12 +286,12 @@ func TestTreeSet_Complexity(t *testing.T) {
 
 	*calls = 0
 	_ = s.Has(n - 2)
-	proptest.AssertMaxCalls(t, "Has_100k", *calls, 35)
+	proptest.AssertCallsInRange(t, "Has_100k", *calls, 1, 35)
 
 	*calls = 0
 	for range s.Between(40_000, 40_040) {
 	}
-	proptest.AssertMaxCalls(t, "Between_k20_of_100k", *calls, 80)
+	proptest.AssertCallsInRange(t, "Between_k20_of_100k", *calls, 1, 80)
 
 	cmp1, calls1 := proptest.CountingComparator(cmp.Compare[int])
 	cmp2, calls2 := proptest.CountingComparator(cmp.Compare[int])
@@ -290,16 +312,22 @@ func TestTreeSet_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(1024) })
+	if !sinkBool {
+		t.Fatal("expected Has(1024) hit")
+	}
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
 		f, _ := s.First()
 		l, _ := s.Last()
 		sink = f + l
 	})
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		cnt := 0
 		for v := range s.All() {
 			sink = v
+			cnt++
 			break
 		}
+		return cnt
 	})
 	_, _ = sink, sinkBool
 }

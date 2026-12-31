@@ -39,16 +39,36 @@ func TestSketch_Properties(t *testing.T) {
 		proptest.True(t, "Union idempotent", slices.Equal(aa.regs, a.regs))
 	})
 
+	wAcc := proptest.NewWitness(t, "linear_counting", "harmonic_mean")
 	proptest.Check(t, "Accuracy_Sanity", func(t *rapid.T) {
+		// Precision 12 (m=4096) with n in [100, 5000] covers linear counting.
 		n := rapid.IntRange(100, 5000).Draw(t, "n")
 		h := New(WithPrecision(12))
 		for i := range n {
 			h.AddString(fmt.Sprintf("item-%d", i))
 		}
+		if slices.Contains(h.regs, 0) {
+			wAcc.Hit("linear_counting")
+		}
 		est := float64(h.Count())
 		relErr := math.Abs(est-float64(n)) / float64(n)
-		proptest.True(t, "relative error < 15%", relErr < 0.15)
+		proptest.True(t, "linear counting relative error < 15%", relErr < 0.15)
+
+		// Precision 10 (m=1024, 2.5*m=2560) with nLarge in [4000, 8000]
+		// guarantees the harmonic-mean HLL estimator runs (stderr ~3.25%).
+		nLarge := rapid.IntRange(4000, 8000).Draw(t, "nLarge")
+		hl := New(WithPrecision(10))
+		for i := range nLarge {
+			hl.AddString(fmt.Sprintf("large-%d", i))
+		}
+		if !slices.Contains(hl.regs, 0) {
+			wAcc.Hit("harmonic_mean")
+		}
+		estLarge := float64(hl.Count())
+		relErrLarge := math.Abs(estLarge-float64(nLarge)) / float64(nLarge)
+		proptest.True(t, "harmonic mean relative error < 20%", relErrLarge < 0.20)
 	})
+	wAcc.Verify()
 
 	hllGen := rapid.Custom(func(t *rapid.T) *Sketch {
 		h := New(WithPrecision(8))
@@ -62,15 +82,23 @@ func TestSketch_Properties(t *testing.T) {
 		out.Union(b)
 		return out
 	}
+	type hllSnap struct {
+		p    uint8
+		regs []uint8
+	}
 	hllEq := func(a, b *Sketch) bool {
 		return a.Compatible(b) && slices.Equal(a.regs, b.regs)
 	}
-	proptest.JoinSemilattice(t, "HLL", proptest.AlgebraSpec[*Sketch]{
+	proptest.JoinSemilattice(t, "HLL", proptest.AlgebraSpec[*Sketch, hllSnap]{
 		Gen:      hllGen,
 		Identity: func() *Sketch { return New(WithPrecision(8)) },
 		Combine:  hllUnion,
-		Equal:    hllEq,
-		Clone:    (*Sketch).Clone,
+		Observe: func(h *Sketch) hllSnap {
+			return hllSnap{p: h.p, regs: slices.Clone(h.regs)}
+		},
+		Equal: func(a, b hllSnap) bool {
+			return a.p == b.p && slices.Equal(a.regs, b.regs)
+		},
 	})
 	proptest.MonoidHomomorphism(
 		t,
@@ -106,9 +134,12 @@ func TestSketch_Complexity(t *testing.T) {
 func TestSketch_EmpiricalComplexity(t *testing.T) {
 	proptest.SkipUnlessEmpirical(t)
 
-	h := New(WithPrecision(14))
 	key := []byte("metric-key")
-	proptest.AssertBigO(t, "Add", proptest.BigO1, proptest.StandardSizes, func(_ int) func(int) {
+	proptest.AssertBigO(t, "Add", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		h := New(WithPrecision(14))
+		for i := range n {
+			h.AddString(fmt.Sprintf("k-%d", i))
+		}
 		return func(iters int) {
 			for range iters {
 				h.Add(key)
@@ -117,14 +148,22 @@ func TestSketch_EmpiricalComplexity(t *testing.T) {
 	})
 }
 
-func FuzzFromBytes(f *testing.F) {
+func hllFuzzSeeds() [][]byte {
 	pop := New(WithPrecision(8))
 	pop.AddString("alpha")
 	pop.AddString("beta")
-	f.Add(New(WithPrecision(4)).ToBytes())
-	f.Add(pop.ToBytes())
-	f.Add([]byte{})
-	f.Add([]byte("HLL1\x01\x03"))
+	return [][]byte{
+		New(WithPrecision(4)).ToBytes(),
+		pop.ToBytes(),
+		{},
+		[]byte("HLL1\x01\x03"),
+	}
+}
+
+func FuzzFromBytes(f *testing.F) {
+	for _, s := range hllFuzzSeeds() {
+		f.Add(s)
+	}
 	f.Fuzz(func(t *testing.T, data []byte) {
 		dec, err := FromBytes(data)
 		if err != nil {
@@ -143,4 +182,22 @@ func FuzzFromBytes(f *testing.F) {
 			t.Fatal("self-Union not idempotent")
 		}
 	})
+}
+
+func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+	t.Parallel()
+	sawValid, sawInvalid := false, false
+	for _, data := range hllFuzzSeeds() {
+		dec, err := FromBytes(data)
+		if err != nil {
+			sawInvalid = true
+			continue
+		}
+		if dec.Count() > 0 {
+			sawValid = true
+		}
+	}
+	if !sawValid || !sawInvalid {
+		t.Fatalf("seed corpus missing branch: sawValid=%v sawInvalid=%v", sawValid, sawInvalid)
+	}
 }

@@ -41,9 +41,20 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		},
 	})
 
+	wModes := proptest.NewWitness(t, "access_order", "insertion_order", "bounded", "unbounded", "reused_node")
 	proptest.Check(t, "OrderAndEviction/Four_mode_stateful_model_and_node_reuse", func(t *rapid.T) {
 		access := rapid.Bool().Draw(t, "accessOrder")
 		bounded := rapid.Bool().Draw(t, "bounded")
+		if access {
+			wModes.Hit("access_order")
+		} else {
+			wModes.Hit("insertion_order")
+		}
+		if bounded {
+			wModes.Hit("bounded")
+		} else {
+			wModes.Hit("unbounded")
+		}
 		var opts []Option
 		if access {
 			opts = append(opts, WithAccessOrder())
@@ -71,6 +82,15 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"": func(t *rapid.T) {
 				assertLinkedHashMapInvariants(t, m)
 				proptest.Equal(t, "Len", m.Len(), len(order))
+				gotK, gotV := proptest.CollectSeq2(m.All())
+				wantK := make([]int, len(order))
+				wantV := make([]int, len(order))
+				for i, e := range order {
+					wantK[i] = e.k
+					wantV[i] = e.v
+				}
+				proptest.SliceEqual(t, "All keys", gotK, wantK)
+				proptest.SliceEqual(t, "All vals", gotV, wantV)
 			},
 			"Set": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
@@ -81,6 +101,7 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 				}
 				m.Set(k, v)
 				if evictedNode != nil {
+					wModes.Hit("reused_node")
 					proptest.True(t, "evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
 				}
 				if idx := findIdx(k); idx >= 0 {
@@ -141,6 +162,7 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			},
 		})
 	})
+	wModes.Verify()
 
 	proptest.Check(t, "ZeroValue/Safe_and_usable", func(t *rapid.T) {
 		var m LinkedHashMap[int, int]
@@ -155,32 +177,62 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 		proptest.Equal(t, "Get val", got, v)
 	})
 
+	wEv := proptest.NewWitness(t, "evicted", "no_evict")
 	proptest.Check(t, "Peek_and_SetEvict_LRU", func(t *rapid.T) {
 		limit := rapid.IntRange(1, 8).Draw(t, "limit")
 		m := NewLRU[int, int](limit, WithCapacity(limit))
+		type kv struct {
+			k int
+			v int
+		}
+		var order []kv
 		keys := rapid.SliceOfN(rapid.IntRange(0, 15), 1, 30).Draw(t, "keys")
 		for i, k := range keys {
-			existed := m.Has(k)
-			wasFull := m.Len() == limit
-			firstK, firstV, hasFirst := m.First()
+			idx := slices.IndexFunc(order, func(e kv) bool { return e.k == k })
+			wantEvicted := false
+			var wantEK, wantEV int
+			if idx >= 0 {
+				order = append(slices.Delete(order, idx, idx+1), kv{k: k, v: i})
+			} else {
+				if len(order) == limit {
+					wantEvicted = true
+					wantEK = order[0].k
+					wantEV = order[0].v
+					order = order[1:]
+				}
+				order = append(order, kv{k: k, v: i})
+			}
 			ek, ev, evicted := m.SetEvict(k, i)
 			assertLinkedHashMapInvariants(t, m)
-			if wasFull && !existed {
-				proptest.True(t, "evicted expected", evicted && hasFirst)
-				proptest.Equal(t, "evicted key", ek, firstK)
-				proptest.Equal(t, "evicted val", ev, firstV)
+			proptest.Equal(t, "evicted", evicted, wantEvicted)
+			if wantEvicted {
+				wEv.Hit("evicted")
+				proptest.Equal(t, "evicted key", ek, wantEK)
+				proptest.Equal(t, "evicted val", ev, wantEV)
 			} else {
-				proptest.False(t, "no eviction expected", evicted)
+				wEv.Hit("no_evict")
 			}
-			// Peek must not change First().
-			fBefore, _, _ := m.First()
-			got, ok := m.Peek(k)
-			proptest.True(t, "Peek ok", ok)
-			proptest.Equal(t, "Peek val", got, i)
-			fAfter, _, _ := m.First()
-			proptest.Equal(t, "Peek keeps order", fAfter, fBefore)
+			gotK, gotV := proptest.CollectSeq2(m.All())
+			wantK := make([]int, len(order))
+			wantV := make([]int, len(order))
+			for j, e := range order {
+				wantK[j] = e.k
+				wantV[j] = e.v
+			}
+			proptest.SliceEqual(t, "All keys", gotK, wantK)
+			proptest.SliceEqual(t, "All vals", gotV, wantV)
+			// Peek on LRU front entry must not promote it.
+			front := order[0]
+			got, ok := m.Peek(front.k)
+			proptest.True(t, "Peek front ok", ok)
+			proptest.Equal(t, "Peek front val", got, front.v)
+			fkAfter, fvAfter, okAfter := m.First()
+			proptest.True(t, "First ok after Peek", okAfter)
+			proptest.Equal(t, "Peek keeps front key", fkAfter, front.k)
+			proptest.Equal(t, "Peek keeps front val", fvAfter, front.v)
 		}
 	})
+	wEv.Verify()
 }
 
 func TestLinkedHashMap_Complexity(t *testing.T) {
@@ -191,8 +243,17 @@ func TestLinkedHashMap_Complexity(t *testing.T) {
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Get_AccessOrder", func() { sink, sinkBool = m.Get(500) })
+	if !sinkBool {
+		t.Fatal("expected Get(500) hit")
+	}
 	proptest.AssertZeroAllocs(t, "Peek", func() { sink, sinkBool = m.Peek(500) })
+	if !sinkBool {
+		t.Fatal("expected Peek(500) hit")
+	}
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = m.Has(500) })
+	if !sinkBool {
+		t.Fatal("expected Has(500) hit")
+	}
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
 		k, v, ok := m.First()
 		sink = k + v
@@ -201,17 +262,23 @@ func TestLinkedHashMap_Complexity(t *testing.T) {
 		sink = k + v
 		sinkBool = ok
 	})
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		n := 0
 		for k, v := range m.All() {
 			sink = k + v
+			n++
 			break
 		}
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() int {
+		n := 0
 		for k, v := range m.Backward() {
 			sink = k + v
+			n++
 			break
 		}
+		return n
 	})
 	_, _ = sink, sinkBool
 }

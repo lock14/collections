@@ -17,9 +17,18 @@ func TestSketch_ConstructorsAndPanics(t *testing.T) {
 		{name: "New valid", fn: func() { _ = New(0.01, 0.01) }},
 		{name: "NewWithParams valid", fn: func() { _ = NewWithParams(16, 4) }},
 		{name: "bad epsilon", fn: func() { _ = New(0, 0.01) }, wantPanic: true},
+		{name: "epsilon one", fn: func() { _ = New(1, 0.01) }, wantPanic: true},
+		{name: "epsilon nan", fn: func() { _ = New(math.NaN(), 0.01) }, wantPanic: true},
+		{name: "epsilon negative", fn: func() { _ = New(-0.1, 0.01) }, wantPanic: true},
+		{name: "delta zero", fn: func() { _ = New(0.01, 0) }, wantPanic: true},
 		{name: "bad delta", fn: func() { _ = New(0.01, 1) }, wantPanic: true},
+		{name: "delta nan", fn: func() { _ = New(0.01, math.NaN()) }, wantPanic: true},
+		{name: "delta negative", fn: func() { _ = New(0.01, -0.1) }, wantPanic: true},
 		{name: "overflow epsilon", fn: func() { _ = New(1e-20, 0.01) }, wantPanic: true},
 		{name: "zero width", fn: func() { _ = NewWithParams(0, 4) }, wantPanic: true},
+		{name: "negative width", fn: func() { _ = NewWithParams(-1, 4) }, wantPanic: true},
+		{name: "zero depth", fn: func() { _ = NewWithParams(16, 0) }, wantPanic: true},
+		{name: "negative depth", fn: func() { _ = NewWithParams(16, -1) }, wantPanic: true},
 		{name: "overflow table", fn: func() { _ = NewWithParams(math.MaxInt/2, 4) }, wantPanic: true},
 		{name: "zero add", fn: func() { var s Sketch; s.Add([]byte("a"), 1) }, wantPanic: true},
 		{name: "zero add string", fn: func() { var s Sketch; s.AddString("a", 1) }, wantPanic: true},
@@ -72,11 +81,11 @@ func TestSketch_ZeroValueAndCore(t *testing.T) {
 	s := NewWithParams(64, 4)
 	s.Add([]byte("foo"), 5)
 	s.AddString("foo", 7)
-	if got := s.EstimateString("foo"); got < 12 {
-		t.Fatalf("EstimateString(foo) = %d, want >= 12", got)
+	if got := s.EstimateString("foo"); got != 12 {
+		t.Fatalf("EstimateString(foo) = %d, want 12", got)
 	}
-	if got := s.Estimate([]byte("foo")); got < 12 {
-		t.Fatalf("Estimate(foo) = %d, want >= 12", got)
+	if got := s.Estimate([]byte("foo")); got != 12 {
+		t.Fatalf("Estimate(foo) = %d, want 12", got)
 	}
 	if s.Total() != 12 {
 		t.Fatalf("Total() = %d, want 12", s.Total())
@@ -84,12 +93,12 @@ func TestSketch_ZeroValueAndCore(t *testing.T) {
 	other := NewWithParams(64, 4)
 	other.AddString("foo", 3)
 	s.Union(other)
-	if s.Total() != 15 || s.EstimateString("foo") < 15 {
+	if s.Total() != 15 || s.EstimateString("foo") != 15 {
 		t.Fatal("Union failed")
 	}
 	c := s.Clone()
 	s.Clear()
-	if s.Total() != 0 || c.Total() != 15 {
+	if s.Total() != 0 || s.EstimateString("foo") != 0 || c.Total() != 15 || c.EstimateString("foo") != 15 {
 		t.Fatal("Clear failed or mutated clone")
 	}
 
@@ -130,6 +139,14 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 			},
 		},
 		{
+			name: "zero_depth",
+			mutate: func(b []byte) []byte {
+				c := slices.Clone(b)
+				binary.LittleEndian.PutUint32(c[12:16], 0)
+				return c
+			},
+		},
+		{
 			name: "overflow_cells",
 			mutate: func(b []byte) []byte {
 				c := slices.Clone(b)
@@ -164,5 +181,15 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 				t.Fatalf("expected error for %s", tc.name)
 			}
 		})
+	}
+
+	if NewWithParams(8, 2).Compatible(NewWithParams(8, 3)) {
+		t.Fatal("expected mismatched depth to be incompatible")
+	}
+	if NewWithParams(8, 2).Compatible(NewWithParams(16, 2)) {
+		t.Fatal("expected mismatched width to be incompatible")
+	}
+	if NewWithParams(8, 2).Compatible(nil) {
+		t.Fatal("expected nil sketch to be incompatible")
 	}
 }

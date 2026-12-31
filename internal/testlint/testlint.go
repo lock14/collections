@@ -1,0 +1,807 @@
+package testlint
+
+import (
+	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"io/fs"
+	"path/filepath"
+	"strings"
+)
+
+// Finding describes a single test-hygiene rule violation.
+type Finding struct {
+	File    string
+	Line    int
+	Rule    string
+	Message string
+}
+
+// String formats f as a compiler-style diagnostic line.
+func (f Finding) String() string {
+	return fmt.Sprintf("%s:%d: [%s] %s", f.File, f.Line, f.Rule, f.Message)
+}
+
+type ignoreEntry struct {
+	line   int
+	rule   string
+	reason string
+}
+
+// CheckDir scans all *_test.go files under root (skipping testdata and hidden
+// directories such as .git and .jj) and returns every test-hygiene violation.
+func CheckDir(root string) ([]Finding, error) {
+	fset := token.NewFileSet()
+	var findings []Finding
+
+	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		if d.IsDir() {
+			name := d.Name()
+			if path != root && (strings.HasPrefix(name, ".") || name == "testdata") {
+				return filepath.SkipDir
+			}
+			return nil
+		}
+		if !strings.HasSuffix(d.Name(), "_test.go") {
+			return nil
+		}
+		file, parseErr := parser.ParseFile(fset, path, nil, parser.ParseComments)
+		if parseErr != nil {
+			return parseErr
+		}
+		rel := path
+		if r, rErr := filepath.Rel(root, path); rErr == nil {
+			rel = filepath.ToSlash(r)
+		}
+		findings = append(findings, checkFile(fset, rel, file)...)
+		return nil
+	})
+	if err != nil {
+		return nil, err
+	}
+	return findings, nil
+}
+
+func checkFile(fset *token.FileSet, rel string, file *ast.File) []Finding {
+	var findings []Finding
+	ignores := parseIgnores(fset, file.Comments, rel, &findings)
+
+	isIgnored := func(line int, rule string) bool {
+		for _, ig := range ignores {
+			if ig.rule == rule && (ig.line == line || ig.line == line-1) {
+				return true
+			}
+		}
+		return false
+	}
+
+	addFinding := func(pos token.Pos, rule, msg string) {
+		line := fset.Position(pos).Line
+		if isIgnored(line, rule) {
+			return
+		}
+		findings = append(findings, Finding{
+			File:    rel,
+			Line:    line,
+			Rule:    rule,
+			Message: msg,
+		})
+	}
+
+	// Collect same-file helper bodies so transitive assertions and rapid draws
+	// are recognized without false positives.
+	helpers := make(map[string]*ast.BlockStmt)
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Recv != nil || fn.Body == nil {
+			continue
+		}
+		helpers[fn.Name.Name] = fn.Body
+	}
+
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if !ok || fn.Body == nil {
+			continue
+		}
+		name := fn.Name.Name
+
+		if strings.HasPrefix(name, "Example") {
+			if !exampleHasOutput(fset, fn, file.Comments) {
+				addFinding(fn.Pos(), "example-missing-output", fmt.Sprintf("%s is missing a // Output: or // Unordered output: comment", name))
+			}
+			continue
+		}
+
+		if strings.HasPrefix(name, "Test") && name != "TestMain" {
+			if !bodyHasAssertion(fn.Body, helpers, make(map[string]bool)) {
+				addFinding(fn.Pos(), "no-assertions", fmt.Sprintf("%s has no assertion, subtest, or failure call", name))
+			}
+			checkUnusedTableFields(fn, addFinding)
+		}
+
+		checkDiscardedRecover(fn.Body, addFinding)
+		checkConstantRapidCheck(fn.Body, helpers, addFinding)
+		checkUnusedBigOSize(fn.Body, addFinding)
+		checkFuzzEarlyReturnBeforeAssert(fn.Body, addFinding)
+		checkLoopOnlyOrderAssert(fn.Body, addFinding)
+		checkSliceLenAfterVariadic(fn.Body, addFinding)
+		checkUncheckedMapLookupInAssert(fn.Body, addFinding)
+		if strings.HasSuffix(rel, "prop_test.go") {
+			checkUnguardedOkIfInProp(fn.Body, addFinding)
+		}
+		if strings.HasPrefix(rel, "internal/workload/") && name != "assertMemoryReclaimed" {
+			checkRawPeakGuard(fn.Body, addFinding)
+		}
+	}
+
+	return findings
+}
+
+func parseIgnores(fset *token.FileSet, groups []*ast.CommentGroup, rel string, findings *[]Finding) []ignoreEntry {
+	var out []ignoreEntry
+	const prefix = "testlint:ignore"
+	for _, cg := range groups {
+		for _, c := range cg.List {
+			text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
+			text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "/*"), "*/"))
+			if !strings.HasPrefix(text, prefix) {
+				continue
+			}
+			line := fset.Position(c.Pos()).Line
+			rest := strings.TrimSpace(strings.TrimPrefix(text, prefix))
+			rule, reason, ok := strings.Cut(rest, ":")
+			rule = strings.TrimSpace(rule)
+			reason = strings.TrimSpace(reason)
+			if !ok || rule == "" || reason == "" {
+				*findings = append(*findings, Finding{
+					File:    rel,
+					Line:    line,
+					Rule:    "invalid-ignore",
+					Message: "testlint:ignore must specify '<rule>: <reason>'",
+				})
+				continue
+			}
+			out = append(out, ignoreEntry{line: line, rule: rule, reason: reason})
+		}
+	}
+	return out
+}
+
+func exampleHasOutput(fset *token.FileSet, fn *ast.FuncDecl, groups []*ast.CommentGroup) bool {
+	start := fset.Position(fn.Body.Lbrace).Offset
+	end := fset.Position(fn.Body.Rbrace).Offset
+	for _, cg := range groups {
+		for _, c := range cg.List {
+			off := fset.Position(c.Pos()).Offset
+			if off < start || off > end {
+				continue
+			}
+			txt := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
+			lower := strings.ToLower(txt)
+			if strings.HasPrefix(lower, "output:") || strings.HasPrefix(lower, "unordered output:") {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+func bodyHasAssertion(block *ast.BlockStmt, helpers map[string]*ast.BlockStmt, visited map[string]bool) bool {
+	found := false
+	ast.Inspect(block, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		switch fun := call.Fun.(type) {
+		case *ast.SelectorExpr:
+			sel := fun.Sel.Name
+			if isAssertionMethod(sel) {
+				found = true
+				return false
+			}
+			if pkg, ok := fun.X.(*ast.Ident); ok && pkg.Name == "proptest" {
+				found = true
+				return false
+			}
+		case *ast.Ident:
+			name := fun.Name
+			lower := strings.ToLower(name)
+			if name == "panic" ||
+				strings.HasPrefix(lower, "assert") ||
+				strings.HasPrefix(lower, "check") ||
+				strings.HasPrefix(lower, "verify") ||
+				strings.HasPrefix(lower, "must") ||
+				name == "measureRetention" {
+				found = true
+				return false
+			}
+			if body, ok := helpers[name]; ok && !visited[name] {
+				visited[name] = true
+				if bodyHasAssertion(body, helpers, visited) {
+					found = true
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func isAssertionMethod(name string) bool {
+	switch name {
+	case "Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow", "Run", "Check", "Skip", "Skipf", "SkipNow":
+		return true
+	}
+	return false
+}
+
+func checkDiscardedRecover(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		switch stmt := n.(type) {
+		case *ast.ExprStmt:
+			if isRecoverCall(stmt.X) {
+				addFinding(stmt.Pos(), "discarded-recover", "bare recover() discards the panic value; assert the expected panic")
+			}
+		case *ast.AssignStmt:
+			for i, rhs := range stmt.Rhs {
+				if !isRecoverCall(rhs) {
+					continue
+				}
+				if i < len(stmt.Lhs) {
+					if id, ok := stmt.Lhs[i].(*ast.Ident); ok && id.Name == "_" {
+						addFinding(stmt.Pos(), "discarded-recover", "_ = recover() swallows panics without verifying a panic occurred")
+					}
+				}
+			}
+		}
+		return true
+	})
+}
+
+func isRecoverCall(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	id, ok := call.Fun.(*ast.Ident)
+	return ok && id.Name == "recover" && len(call.Args) == 0
+}
+
+func checkConstantRapidCheck(block *ast.BlockStmt, helpers map[string]*ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok {
+			return true
+		}
+		var cb *ast.FuncLit
+		if pkg.Name == "proptest" && sel.Sel.Name == "Check" && len(call.Args) >= 3 {
+			cb, _ = call.Args[2].(*ast.FuncLit)
+		} else if pkg.Name == "rapid" && sel.Sel.Name == "Check" && len(call.Args) >= 2 {
+			cb, _ = call.Args[1].(*ast.FuncLit)
+		}
+		if cb == nil || cb.Body == nil {
+			return true
+		}
+		if !bodyUsesRapid(cb.Body, helpers, make(map[string]bool)) {
+			addFinding(call.Pos(), "constant-rapid-check", "rapid/proptest.Check callback never calls Draw or Repeat")
+		}
+		return true
+	})
+}
+
+func bodyUsesRapid(block *ast.BlockStmt, helpers map[string]*ast.BlockStmt, visited map[string]bool) bool {
+	found := false
+	ast.Inspect(block, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		switch fun := call.Fun.(type) {
+		case *ast.SelectorExpr:
+			if fun.Sel.Name == "Draw" || fun.Sel.Name == "Repeat" {
+				found = true
+				return false
+			}
+			// Generators passed to Draw inside helper functions are typically
+			// invoked via rapid.T methods.
+			if id, ok := fun.X.(*ast.Ident); ok && id.Name == "rapid" && fun.Sel.Name == "MakeCheck" {
+				found = true
+				return false
+			}
+		case *ast.Ident:
+			if body, ok := helpers[fun.Name]; ok && !visited[fun.Name] {
+				visited[fun.Name] = true
+				if bodyUsesRapid(body, helpers, visited) {
+					found = true
+					return false
+				}
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func checkUnusedBigOSize(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok || pkg.Name != "proptest" {
+			return true
+		}
+		var cb *ast.FuncLit
+		switch sel.Sel.Name {
+		case "AssertBigO":
+			if len(call.Args) >= 5 {
+				cb, _ = call.Args[4].(*ast.FuncLit)
+			}
+		case "AssertBigOBatch":
+			if len(call.Args) >= 6 {
+				cb, _ = call.Args[5].(*ast.FuncLit)
+			}
+		}
+		if cb == nil || cb.Body == nil || cb.Type.Params == nil || len(cb.Type.Params.List) == 0 {
+			return true
+		}
+		firstParam := cb.Type.Params.List[0]
+		if len(firstParam.Names) == 0 || firstParam.Names[0].Name == "_" {
+			addFinding(cb.Pos(), "unused-bigo-size", fmt.Sprintf("proptest.%s prepare callback ignores scale parameter n", sel.Sel.Name))
+			return true
+		}
+		paramName := firstParam.Names[0].Name
+		used := false
+		ast.Inspect(cb.Body, func(inner ast.Node) bool {
+			if used {
+				return false
+			}
+			if id, ok := inner.(*ast.Ident); ok && id.Name == paramName {
+				used = true
+				return false
+			}
+			return true
+		})
+		if !used {
+			addFinding(cb.Pos(), "unused-bigo-size", fmt.Sprintf("proptest.%s prepare callback never references scale parameter %q", sel.Sel.Name, paramName))
+		}
+		return true
+	})
+}
+
+func checkUnusedTableFields(fn *ast.FuncDecl, addFinding func(token.Pos, string, string)) {
+	// Collect all selector names referenced anywhere inside fn.Body.
+	selected := make(map[string]bool)
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		if sel, ok := n.(*ast.SelectorExpr); ok {
+			selected[sel.Sel.Name] = true
+		}
+		return true
+	})
+
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		comp, ok := n.(*ast.CompositeLit)
+		if !ok {
+			return true
+		}
+		arr, ok := comp.Type.(*ast.ArrayType)
+		if !ok || arr.Len != nil {
+			return true
+		}
+		st, ok := arr.Elt.(*ast.StructType)
+		if !ok || st.Fields == nil {
+			return true
+		}
+		for _, field := range st.Fields.List {
+			for _, name := range field.Names {
+				if name.Name == "_" {
+					continue
+				}
+				if !selected[name.Name] {
+					addFinding(name.Pos(), "unused-table-field", fmt.Sprintf("table struct field %q in %s is never read", name.Name, fn.Name.Name))
+				}
+			}
+		}
+		return true
+	})
+}
+
+func checkFuzzEarlyReturnBeforeAssert(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok || sel.Sel.Name != "Fuzz" || len(call.Args) < 1 {
+			return true
+		}
+		cb, ok := call.Args[0].(*ast.FuncLit)
+		if !ok || cb.Body == nil {
+			return true
+		}
+		stmts := cb.Body.List
+		for idx, st := range stmts {
+			var loopBody *ast.BlockStmt
+			switch s := st.(type) {
+			case *ast.ForStmt:
+				loopBody = s.Body
+			case *ast.RangeStmt:
+				loopBody = s.Body
+			}
+			if loopBody == nil || idx+1 >= len(stmts) {
+				continue
+			}
+			// Check if any statement after the loop contains an assertion.
+			hasPostAssert := false
+			for _, after := range stmts[idx+1:] {
+				if stmtHasAssert(after) {
+					hasPostAssert = true
+					break
+				}
+			}
+			if !hasPostAssert {
+				continue
+			}
+			ast.Inspect(loopBody, func(inner ast.Node) bool {
+				if _, isLit := inner.(*ast.FuncLit); isLit {
+					return false
+				}
+				if ret, isRet := inner.(*ast.ReturnStmt); isRet {
+					addFinding(ret.Pos(), "fuzz-early-return-before-assert", "return inside f.Fuzz loop skips post-loop assertions; use break or continue")
+				}
+				return true
+			})
+		}
+		return true
+	})
+}
+
+func stmtHasAssert(stmt ast.Stmt) bool {
+	found := false
+	ast.Inspect(stmt, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
+			if isAssertionMethod(sel.Sel.Name) {
+				found = true
+				return false
+			}
+			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "proptest" {
+				found = true
+				return false
+			}
+		}
+		return true
+	})
+	return found
+}
+
+func checkUnguardedOkIfInProp(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		ifStmt, ok := n.(*ast.IfStmt)
+		if !ok || ifStmt.Init == nil || ifStmt.Else != nil || ifStmt.Body == nil {
+			return true
+		}
+		cond, ok := ifStmt.Cond.(*ast.Ident)
+		if !ok || cond.Name != "ok" {
+			return true
+		}
+		assign, ok := ifStmt.Init.(*ast.AssignStmt)
+		if !ok || len(assign.Lhs) < 2 || len(assign.Rhs) != 1 {
+			return true
+		}
+		lastLHS, ok := assign.Lhs[len(assign.Lhs)-1].(*ast.Ident)
+		if !ok || lastLHS.Name != "ok" {
+			return true
+		}
+		if _, isCall := assign.Rhs[0].(*ast.CallExpr); !isCall {
+			return true
+		}
+		if blockHasAssert(ifStmt.Body) {
+			addFinding(ifStmt.Pos(), "unguarded-ok-if-in-prop", "if ..., ok := call(); ok { assert } without else can pass vacuously when ok is false")
+		}
+		return true
+	})
+}
+
+func blockHasAssert(block *ast.BlockStmt) bool {
+	for _, st := range block.List {
+		if stmtHasAssert(st) {
+			return true
+		}
+	}
+	return false
+}
+
+func checkLoopOnlyOrderAssert(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		b, ok := n.(*ast.BlockStmt)
+		if !ok {
+			return true
+		}
+		collected := make(map[string]bool)
+		lenChecked := make(map[string]bool)
+		for _, st := range b.List {
+			if assign, ok := st.(*ast.AssignStmt); ok && len(assign.Lhs) == 1 && len(assign.Rhs) == 1 {
+				if lhs, ok := assign.Lhs[0].(*ast.Ident); ok && isCollectCall(assign.Rhs[0]) {
+					collected[lhs.Name] = true
+				}
+			}
+			// Mark variables whose length (or container Len()) is checked before the loop.
+			if call, ok := st.(*ast.ExprStmt); ok && stmtHasAssert(call) {
+				ast.Inspect(st, func(inner ast.Node) bool {
+					if c, ok := inner.(*ast.CallExpr); ok {
+						if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" && len(c.Args) == 1 {
+							if arg, ok := c.Args[0].(*ast.Ident); ok {
+								lenChecked[arg.Name] = true
+							}
+						}
+						if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Len" {
+							for v := range collected {
+								lenChecked[v] = true
+							}
+						}
+					}
+					return true
+				})
+			}
+			if forStmt, ok := st.(*ast.ForStmt); ok {
+				if target := isPairwiseOrderLoop(forStmt); target != "" && collected[target] && !lenChecked[target] {
+					addFinding(forStmt.Pos(), "loop-only-order-assert", fmt.Sprintf("loop over %q starts at 1 without asserting len(%s) or Len() first", target, target))
+				}
+			}
+		}
+		return true
+	})
+}
+
+func isCollectCall(expr ast.Expr) bool {
+	call, ok := expr.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := call.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return false
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok {
+		return false
+	}
+	return (pkg.Name == "proptest" && sel.Sel.Name == "CollectSeq") ||
+		(pkg.Name == "slices" && sel.Sel.Name == "Collect")
+}
+
+func isPairwiseOrderLoop(f *ast.ForStmt) string {
+	init, ok := f.Init.(*ast.AssignStmt)
+	if !ok || len(init.Lhs) != 1 || len(init.Rhs) != 1 {
+		return ""
+	}
+	lit, ok := init.Rhs[0].(*ast.BasicLit)
+	if !ok || lit.Kind != token.INT || lit.Value != "1" {
+		return ""
+	}
+	cond, ok := f.Cond.(*ast.BinaryExpr)
+	if !ok || cond.Op != token.LSS {
+		return ""
+	}
+	lenCall, ok := cond.Y.(*ast.CallExpr)
+	if !ok || len(lenCall.Args) != 1 {
+		return ""
+	}
+	lenFn, ok := lenCall.Fun.(*ast.Ident)
+	if !ok || lenFn.Name != "len" {
+		return ""
+	}
+	arg, ok := lenCall.Args[0].(*ast.Ident)
+	if !ok {
+		return ""
+	}
+	return arg.Name
+}
+
+func checkSliceLenAfterVariadic(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		b, ok := n.(*ast.BlockStmt)
+		if !ok {
+			return true
+		}
+		passedVariadic := make(map[string]bool)
+		for _, st := range b.List {
+			// Clear tracking if slice variable is reassigned.
+			if assign, ok := st.(*ast.AssignStmt); ok {
+				for _, lhs := range assign.Lhs {
+					if id, ok := lhs.(*ast.Ident); ok {
+						delete(passedVariadic, id.Name)
+					}
+				}
+			}
+			// Check for len(s) assertion after passing s... to a call.
+			if stmtHasAssert(st) {
+				ast.Inspect(st, func(inner ast.Node) bool {
+					c, ok := inner.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" && len(c.Args) == 1 {
+						if arg, ok := c.Args[0].(*ast.Ident); ok && passedVariadic[arg.Name] {
+							addFinding(c.Pos(), "slice-len-after-variadic", fmt.Sprintf("asserting len(%s) after passing %s... is tautological because Go passes slice headers by value", arg.Name, arg.Name))
+						}
+					}
+					return true
+				})
+			}
+			// Record any slice identifier passed with ... in this statement
+			// (skipping built-in append, which returns the updated slice).
+			ast.Inspect(st, func(inner ast.Node) bool {
+				c, ok := inner.(*ast.CallExpr)
+				if !ok || !c.Ellipsis.IsValid() || len(c.Args) == 0 {
+					return true
+				}
+				if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "append" {
+					return true
+				}
+				if id, ok := c.Args[len(c.Args)-1].(*ast.Ident); ok {
+					passedVariadic[id.Name] = true
+				}
+				return true
+			})
+		}
+		return true
+	})
+}
+
+func checkUncheckedMapLookupInAssert(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	localMaps := make(map[string]bool)
+	ast.Inspect(block, func(n ast.Node) bool {
+		assign, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, rhs := range assign.Rhs {
+			if i >= len(assign.Lhs) {
+				continue
+			}
+			lhs, ok := assign.Lhs[i].(*ast.Ident)
+			if !ok {
+				continue
+			}
+			if isMapExpr(rhs) {
+				localMaps[lhs.Name] = true
+			}
+		}
+		return true
+	})
+	if len(localMaps) == 0 {
+		return
+	}
+
+	var walk func(n ast.Node, rangeVals map[string]bool)
+	walk = func(n ast.Node, rangeVals map[string]bool) {
+		if n == nil {
+			return
+		}
+		switch node := n.(type) {
+		case *ast.RangeStmt:
+			next := make(map[string]bool, len(rangeVals)+1)
+			for k, v := range rangeVals {
+				next[k] = v
+			}
+			if valID, ok := node.Value.(*ast.Ident); ok {
+				if xID, ok := node.X.(*ast.Ident); ok && localMaps[xID.Name] {
+					next[valID.Name] = true
+				}
+			}
+			walk(node.Body, next)
+		case *ast.CallExpr:
+			if sel, ok := node.Fun.(*ast.SelectorExpr); ok {
+				if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "proptest" &&
+					(sel.Sel.Name == "Equal" || sel.Sel.Name == "SliceEqual") && len(node.Args) == 4 {
+					argA, argB := node.Args[2], node.Args[3]
+					checkPair := func(lhs, rhs ast.Expr) {
+						if idx, ok := lhs.(*ast.IndexExpr); ok {
+							if mapID, ok := idx.X.(*ast.Ident); ok && localMaps[mapID.Name] {
+								if valID, ok := rhs.(*ast.Ident); ok && rangeVals[valID.Name] {
+									addFinding(idx.Pos(), "unchecked-map-lookup-in-assert", fmt.Sprintf("direct map lookup %s[...] compared to range value %q inside proptest.%s can match missing keys against zero values; use comma-ok", mapID.Name, valID.Name, sel.Sel.Name))
+								}
+							}
+						}
+					}
+					checkPair(argA, argB)
+					checkPair(argB, argA)
+				}
+			}
+			for _, arg := range node.Args {
+				walk(arg, rangeVals)
+			}
+		default:
+			ast.Inspect(n, func(child ast.Node) bool {
+				if child == n {
+					return true
+				}
+				switch child.(type) {
+				case *ast.RangeStmt, *ast.CallExpr:
+					walk(child, rangeVals)
+					return false
+				}
+				return true
+			})
+		}
+	}
+	walk(block, map[string]bool{})
+}
+
+func isMapExpr(expr ast.Expr) bool {
+	switch e := expr.(type) {
+	case *ast.CompositeLit:
+		_, ok := e.Type.(*ast.MapType)
+		return ok
+	case *ast.CallExpr:
+		if id, ok := e.Fun.(*ast.Ident); ok && id.Name == "make" && len(e.Args) >= 1 {
+			_, ok := e.Args[0].(*ast.MapType)
+			return ok
+		}
+	}
+	return false
+}
+
+func checkRawPeakGuard(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(block, func(n ast.Node) bool {
+		switch node := n.(type) {
+		case *ast.IfStmt:
+			ast.Inspect(node.Cond, func(inner ast.Node) bool {
+				if bin, ok := inner.(*ast.BinaryExpr); ok && bin.Op == token.GTR {
+					if id, ok := bin.X.(*ast.Ident); ok && id.Name == "peak" {
+						if lit, ok := bin.Y.(*ast.BasicLit); ok && lit.Value == "0" {
+							addFinding(bin.Pos(), "raw-peak-guard", "use assertMemoryReclaimed or measureRetention instead of guarding with peak > 0")
+						}
+					}
+				}
+				return true
+			})
+		case *ast.BinaryExpr:
+			if node.Op == token.QUO {
+				if c, ok := node.Y.(*ast.CallExpr); ok {
+					if fn, ok := c.Fun.(*ast.Ident); ok && fn.Name == "float64" && len(c.Args) == 1 {
+						if id, ok := c.Args[0].(*ast.Ident); ok && id.Name == "peak" {
+							addFinding(node.Pos(), "raw-peak-guard", "use assertMemoryReclaimed or measureRetention instead of dividing by float64(peak)")
+						}
+					}
+				}
+			}
+		}
+		return true
+	})
+}

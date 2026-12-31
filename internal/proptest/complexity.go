@@ -148,20 +148,35 @@ func AssertZeroAllocs(t *testing.T, name string, fn func()) {
 }
 
 // AssertZeroAllocsIter verifies zero heap allocations on range-over-func
-// iterators.
-func AssertZeroAllocsIter(t *testing.T, name string, fn func()) {
+// iterators and witnesses that fn yielded at least one element.
+func AssertZeroAllocsIter(t *testing.T, name string, fn func() int) {
 	t.Helper()
-	AssertZeroAllocs(t, name, fn)
+	t.Run(name, func(t *testing.T) {
+		t.Helper()
+		if yielded := fn(); yielded <= 0 {
+			t.Fatalf("%s: iterator yielded %d elements, want > 0", name, yielded)
+		}
+		allocs := testing.AllocsPerRun(20, func() {
+			_ = fn()
+		})
+		if allocs != 0 {
+			t.Fatalf("%s: got %.2f allocs/op, want 0", name, allocs)
+		}
+	})
 }
 
-// AssertMaxAllocs verifies that fn performs at most maxAllocs heap allocations
-// per invocation (such as O(log N) slice resizes across N appends).
+// AssertMaxAllocs verifies that fn performs at least one and at most maxAllocs
+// heap allocations per invocation (such as O(log N) slice resizes across N
+// appends). Passing maxAllocs == 0 behaves like a zero-alloc check.
 func AssertMaxAllocs(t *testing.T, name string, maxAllocs float64, fn func()) {
 	t.Helper()
 	t.Run(name, func(t *testing.T) {
 		t.Helper()
 		allocs := testing.AllocsPerRun(3, fn)
 		t.Logf("%s: %.1f allocs (ceiling %.1f)", name, allocs, maxAllocs)
+		if maxAllocs > 0 && allocs == 0 {
+			t.Fatalf("%s: got 0 allocs, want in (0, %.1f]; use AssertZeroAllocs or prevent stack-escape elimination", name, maxAllocs)
+		}
 		if allocs > maxAllocs {
 			t.Fatalf("%s: got %.1f allocs, want <= %.1f", name, allocs, maxAllocs)
 		}
@@ -175,6 +190,16 @@ func AssertMaxCalls(t *testing.T, name string, got, maxCalls int64) {
 	t.Logf("%s: %d ops (ceiling %d)", name, got, maxCalls)
 	if got > maxCalls {
 		t.Fatalf("%s: got %d ops, want <= %d", name, got, maxCalls)
+	}
+}
+
+// AssertCallsInRange verifies that a deterministic work counter falls within
+// [minCalls, maxCalls], witnessing that the operation actually performed work.
+func AssertCallsInRange(t *testing.T, name string, got, minCalls, maxCalls int64) {
+	t.Helper()
+	t.Logf("%s: %d ops (range [%d, %d])", name, got, minCalls, maxCalls)
+	if got < minCalls || got > maxCalls {
+		t.Fatalf("%s: got %d ops, want in [%d, %d]", name, got, minCalls, maxCalls)
 	}
 }
 

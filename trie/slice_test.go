@@ -676,6 +676,9 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	if m.inBulk || m.selfIter {
 		t.Fatalf("flags leaked after SliceMap PutAll: inBulk=%v selfIter=%v", m.inBulk, m.selfIter)
 	}
+	if v, ok := m.Get([]byte("x")); !ok || v != 1 {
+		t.Fatalf("Get(x) after self-iter SetAll = (%d, %v), want (1, true)", v, ok)
+	}
 
 	// Exercise SliceMap radix promotion to edgeMap (>8 children), iteration,
 	// Remove, RemovePrefix, and re-compression on both edges and edgeMap.
@@ -813,19 +816,27 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 	if s.Len() != 4 || !s.Has([]byte("a!")) || !s.Has([]byte("b!")) {
 		t.Fatalf("transformed self-AddAll failed: %s", s.String())
 	}
+	var gotPanic any
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { gotPanic = recover() }()
 		for range s.All() {
 			panic("boom")
 		}
 	}()
+	if gotPanic != "boom" {
+		t.Fatalf("All panic = %v, want boom", gotPanic)
+	}
 	if s.m.inBulk || s.m.selfIter {
 		t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
+	gotPanic = nil
 	func() {
-		defer func() { _ = recover() }()
+		defer func() { gotPanic = recover() }()
 		s.AddAll(func(yield func([]byte) bool) {
 			for k := range s.All() {
+				if !s.m.inBulk || !s.m.selfIter {
+					t.Errorf("expected inBulk && selfIter during self-iter AddAll")
+				}
 				if !yield(k) {
 					return
 				}
@@ -833,6 +844,9 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 			}
 		})
 	}()
+	if gotPanic != "boom" {
+		t.Fatalf("AddAll panic = %v, want boom", gotPanic)
+	}
 	if s.m.inBulk || s.m.selfIter {
 		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}

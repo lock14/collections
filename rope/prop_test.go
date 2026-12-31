@@ -151,15 +151,12 @@ func TestRope_Properties(t *testing.T) {
 		out.Insert(out.Len(), b.String())
 		return out
 	}
-	ropeEq := func(a, b *Rope) bool {
-		return a.String() == b.String()
-	}
-	proptest.Monoid(t, "RopeConcat", proptest.AlgebraSpec[*Rope]{
+	proptest.Monoid(t, "RopeConcat", proptest.AlgebraSpec[*Rope, string]{
 		Gen:      ropeGen,
 		Identity: func() *Rope { return New("") },
 		Combine:  ropeConcat,
-		Equal:    ropeEq,
-		Clone:    (*Rope).Clone,
+		Observe:  (*Rope).String,
+		Equal:    func(a, b string) bool { return a == b },
 		CheckInternal: func(t *rapid.T, r *Rope) {
 			checkAVL(t, r.root)
 		},
@@ -198,12 +195,14 @@ func TestRope_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "LineStart", func() { sinkI = r.LineStart(1000) })
 	proptest.AssertZeroAllocs(t, "OffsetToLineCol", func() { sinkI, _ = r.OffsetToLineCol(10000) })
 	proptest.AssertZeroAllocs(t, "LineColToOffset", func() { sinkI = r.LineColToOffset(1000, 5) })
-	proptest.AssertZeroAllocsIter(t, "Chunks", func() {
-		total := 0
+	proptest.AssertZeroAllocsIter(t, "Chunks", func() int {
+		total, cnt := 0, 0
 		for c := range r.Chunks() {
 			total += len(c)
+			cnt++
 		}
 		sinkI = total
+		return cnt
 	})
 	_, _ = sinkB, sinkI
 }
@@ -263,98 +262,138 @@ func checkAVLTest(t testing.TB, n *node) {
 	}
 }
 
-func FuzzRopeEdits(f *testing.F) {
-	f.Add([]byte{0, 0, 5, 'a', '\n', 'b', 'c', 1, 0, 2, 2, 1, 3, 'x'})
-	f.Add([]byte{3, 0, 10, 'z', '\n', 0, 1, 4, 'k', '\n', 'm', 'n'})
-	f.Fuzz(func(t *testing.T, script []byte) {
-		if len(script) > 256 {
-			script = script[:256]
+func ropeFuzzSeeds() [][]byte {
+	return [][]byte{
+		{0, 0, 5, 'a', '\n', 'b', 'c', 1, 0, 2, 2, 1, 3, 0, 1},
+		{3, 0, 0, 0, 0, 4, 4, 0, 0, 3, 'k', '\n', 'm'},
+	}
+}
+
+func runRopeFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) int {
+	t.Helper()
+	if len(script) > 256 {
+		script = script[:256]
+	}
+	r := New("")
+	model := ""
+	ops := 0
+	for i := 0; i < len(script) && ops < 64; ops++ {
+		op := script[i] % 5
+		i++
+		if opsSeen != nil {
+			opsSeen[op] = true
 		}
-		r := New("")
-		model := ""
-		ops := 0
-		for i := 0; i < len(script) && ops < 64; ops++ {
-			op := script[i] % 5
+		switch op {
+		case 0: // insert small
+			if i+2 > len(script) {
+				break
+			}
+			off := int(script[i]) % (len(model) + 1)
+			n := int(script[i+1]) % 24
+			i += 2
+			var sb strings.Builder
+			for j := range n {
+				b := script[(i+j)%len(script)]
+				if b%5 == 0 {
+					sb.WriteByte('\n')
+				} else {
+					sb.WriteByte('a' + (b % 26))
+				}
+			}
+			s := sb.String()
+			r.Insert(off, s)
+			model = model[:off] + s + model[off:]
+		case 1: // insert repeated multi-leaf chunk
+			if i+1 > len(script) {
+				break
+			}
+			off := int(script[i]) % (len(model) + 1)
 			i++
-			switch op {
-			case 0: // insert small
-				if i+2 > len(script) {
-					return
-				}
-				off := int(script[i]) % (len(model) + 1)
-				n := int(script[i+1]) % 24
+			if len(model) > 4096 {
+				continue
+			}
+			chunk := strings.Repeat("xy\nz", 48)
+			r.Insert(off, chunk)
+			model = model[:off] + chunk + model[off:]
+		case 2: // delete
+			if i+2 > len(script) {
+				break
+			}
+			if len(model) == 0 {
 				i += 2
-				var sb strings.Builder
-				for j := range n {
-					b := script[(i+j)%len(script)]
-					if b%5 == 0 {
-						sb.WriteByte('\n')
-					} else {
-						sb.WriteByte('a' + (b % 26))
-					}
-				}
-				s := sb.String()
-				r.Insert(off, s)
-				model = model[:off] + s + model[off:]
-			case 1: // insert repeated multi-leaf chunk
-				if i+1 > len(script) {
-					return
-				}
-				off := int(script[i]) % (len(model) + 1)
-				i++
-				if len(model) > 4096 {
-					continue
-				}
-				chunk := strings.Repeat("xy\nz", 48)
-				r.Insert(off, chunk)
-				model = model[:off] + chunk + model[off:]
-			case 2: // delete
-				if i+2 > len(script) || len(model) == 0 {
-					return
-				}
-				a := int(script[i]) % (len(model) + 1)
-				b := a + int(script[i+1])%(len(model)-a+1)
-				i += 2
-				r.Delete(a, b)
-				model = model[:a] + model[b:]
-			case 3: // replace
-				if i+2 > len(script) {
-					return
-				}
-				a := int(script[i]) % (len(model) + 1)
-				b := a + int(script[i+1])%(len(model)-a+1)
-				i += 2
-				rep := "R\n"
-				r.Replace(a, b, rep)
-				model = model[:a] + rep + model[b:]
-			case 4: // clear
-				r.Clear()
-				model = ""
+				continue
 			}
-			checkAVLTest(t, r.root)
-			if r.Len() != len(model) || r.String() != model {
-				t.Fatalf("rope mismatch: len=%d model=%d", r.Len(), len(model))
+			a := int(script[i]) % (len(model) + 1)
+			b := a + int(script[i+1])%(len(model)-a+1)
+			i += 2
+			r.Delete(a, b)
+			model = model[:a] + model[b:]
+		case 3: // replace
+			if i+2 > len(script) {
+				break
 			}
+			a := int(script[i]) % (len(model) + 1)
+			b := a + int(script[i+1])%(len(model)-a+1)
+			i += 2
+			rep := "R\n"
+			r.Replace(a, b, rep)
+			model = model[:a] + rep + model[b:]
+		case 4: // clear
+			r.Clear()
+			model = ""
 		}
-		lines := strings.Split(model, "\n")
-		if r.LineCount() != len(lines) {
-			t.Fatalf("LineCount=%d want %d", r.LineCount(), len(lines))
+		checkAVLTest(t, r.root)
+		if r.Len() != len(model) || r.String() != model {
+			t.Fatalf("rope mismatch: len=%d model=%d", r.Len(), len(model))
 		}
-		if len(model) > 0 {
-			mid := len(model) / 2
-			if r.ByteAt(mid) != model[mid] {
-				t.Fatal("ByteAt mismatch")
-			}
-			if r.Slice(0, mid) != model[:mid] {
-				t.Fatal("Slice mismatch")
-			}
-			line, col := r.OffsetToLineCol(mid)
-			if r.LineColToOffset(line, col) != mid {
-				t.Fatal("OffsetToLineCol roundtrip mismatch")
-			}
-			if r.Line(line) != lines[line] {
-				t.Fatal("Line mismatch")
-			}
+	}
+	lines := strings.Split(model, "\n")
+	if r.LineCount() != len(lines) {
+		t.Fatalf("LineCount=%d want %d", r.LineCount(), len(lines))
+	}
+	if len(model) > 0 {
+		mid := len(model) / 2
+		if r.ByteAt(mid) != model[mid] {
+			t.Fatal("ByteAt mismatch")
 		}
+		if r.Slice(0, mid) != model[:mid] {
+			t.Fatal("Slice mismatch")
+		}
+		line, col := r.OffsetToLineCol(mid)
+		if r.LineColToOffset(line, col) != mid {
+			t.Fatal("OffsetToLineCol roundtrip mismatch")
+		}
+		if r.Line(line) != lines[line] {
+			t.Fatal("Line mismatch")
+		}
+	}
+	return len(model)
+}
+
+func FuzzRopeEdits(f *testing.F) {
+	for _, s := range ropeFuzzSeeds() {
+		f.Add(s)
+	}
+	f.Fuzz(func(t *testing.T, script []byte) {
+		_ = runRopeFuzzScript(t, script, nil)
 	})
+}
+
+func TestFuzzRopeEdits_SeedsCoverAllOpcodes(t *testing.T) {
+	t.Parallel()
+	var seen [5]bool
+	sawNonEmpty := false
+	for _, s := range ropeFuzzSeeds() {
+		if n := runRopeFuzzScript(t, s, &seen); n > 0 {
+			sawNonEmpty = true
+		}
+	}
+	for op, ok := range seen {
+		if !ok {
+			t.Fatalf("FuzzRopeEdits seed corpus missed opcode %d", op)
+		}
+	}
+	if !sawNonEmpty {
+		t.Fatal("FuzzRopeEdits seed corpus never reached post-loop non-empty assertions")
+	}
 }

@@ -1,6 +1,7 @@
 package hll
 
 import (
+	"fmt"
 	"math"
 	"slices"
 	"testing"
@@ -80,16 +81,18 @@ func TestSketch_ZeroValueAndCore(t *testing.T) {
 
 	a := New(WithPrecision(10))
 	b := New(WithPrecision(10))
-	a.AddString("one")
-	b.AddString("two")
+	for i := range 50 {
+		a.AddString(fmt.Sprintf("a-%d", i))
+		b.AddString(fmt.Sprintf("b-%d", i))
+	}
 	c := a.Clone()
 	a.Union(b)
-	if a.Count() < c.Count() {
-		t.Fatalf("Union decreased count: %d < %d", a.Count(), c.Count())
+	if a.Count() <= c.Count() || a.Count() < 70 || a.Count() > 130 {
+		t.Fatalf("Union count = %d (before=%d), want in [70, 130] and > before", a.Count(), c.Count())
 	}
 	a.Clear()
-	if a.Count() != 0 || c.Count() == 0 {
-		t.Fatal("Clear failed or mutated clone")
+	if a.Count() != 0 || c.Count() < 35 {
+		t.Fatalf("Clear failed or mutated clone: a=%d c=%d", a.Count(), c.Count())
 	}
 }
 

@@ -237,29 +237,32 @@ func TestHeap_Complexity(t *testing.T) {
 
 	*calls = 0
 	h.Push(-1)
-	proptest.AssertMaxCalls(t, "Push_WorstCaseSiftUp", *calls, logN+1)
+	proptest.AssertCallsInRange(t, "Push_WorstCaseSiftUp", *calls, 1, logN+1)
 
 	*calls = 0
 	_, _ = h.Pop()
-	proptest.AssertMaxCalls(t, "Pop_WorstCaseSiftDown", *calls, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 2*logN+2)
 
 	*calls = 0
 	var sink int
 	var sinkOK bool
 	proptest.AssertZeroAllocs(t, "Peek", func() { sink, sinkOK = h.Peek() })
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, cnt := 0, 0
 		for v := range h.All() {
 			sum += v
+			cnt++
 		}
 		sink = sum
+		return cnt
 	})
 	proptest.AssertMaxCalls(t, "Peek_and_All_ZeroComparisons", *calls, 0)
 	_, _ = sink, sinkOK
 
 	*calls = 0
-	h.Push(h.elements[len(h.elements)/2])
-	proptest.AssertMaxCalls(t, "Push_EqualPriority", *calls, 1)
+	parentIdx := (len(h.elements) - 1) / 2
+	h.Push(h.elements[parentIdx])
+	proptest.AssertCallsInRange(t, "Push_EqualPriority", *calls, 1, 1)
 
 	cmpFloyd, callsFloyd := proptest.CountingComparator(cmp.Compare[int])
 	hf := NewFunc(cmpFloyd)
@@ -268,7 +271,7 @@ func TestHeap_Complexity(t *testing.T) {
 		desc[i] = len(desc) - i
 	}
 	hf.AddAll(slices.Values(desc))
-	proptest.AssertMaxCalls(t, "AddAll_Floyd_10k_Desc", *callsFloyd, 20_000)
+	proptest.AssertCallsInRange(t, "AddAll_Floyd_10k_Desc", *callsFloyd, 1, 20_000)
 
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_100k", 40, func() {
 		g := New[int]()

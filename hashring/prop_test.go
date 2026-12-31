@@ -42,25 +42,33 @@ func TestRing_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "MinimalDisruption_OnAddNode", func(t *rapid.T) {
-		r := New(WithReplicas(64))
-		r.Add("n1")
-		r.Add("n2")
-		r.Add("n3")
+		baseNodes := rapid.IntRange(3, 8).Draw(t, "baseNodes")
+		replicas := rapid.IntRange(32, 128).Draw(t, "replicas")
+		prefix := rapid.StringMatching(`[a-z]{1,4}`).Draw(t, "prefix")
+		r := New(WithReplicas(replicas))
+		for i := range baseNodes {
+			r.Add(fmt.Sprintf("%s-n%d", prefix, i))
+		}
 		const keys = 500
 		before := make([]string, keys)
 		for i := range keys {
-			before[i], _ = r.Get(fmt.Sprintf("k-%d", i))
+			node, ok := r.Get(fmt.Sprintf("%s-k-%d", prefix, i))
+			proptest.True(t, "before Get ok", ok)
+			before[i] = node
 		}
-		r.Add("n4")
+		newNode := fmt.Sprintf("%s-new", prefix)
+		r.Add(newNode)
 		moved := 0
 		for i := range keys {
-			after, _ := r.Get(fmt.Sprintf("k-%d", i))
+			after, ok := r.Get(fmt.Sprintf("%s-k-%d", prefix, i))
+			proptest.True(t, "after Get ok", ok)
 			if after != before[i] {
+				proptest.Equal(t, "moved key must move to newNode", after, newNode)
 				moved++
 			}
 		}
-		// Expect roughly 1/4 of keys to move; allow wide sanity band.
-		proptest.True(t, "minimal movement", moved > 0 && moved < keys/2)
+		// Consistent hashing moves only keys assigned to newNode.
+		proptest.True(t, "some keys moved to new node", moved > 0 && moved < keys)
 	})
 }
 

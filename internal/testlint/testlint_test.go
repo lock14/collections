@@ -1,0 +1,328 @@
+package testlint
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+func TestRepoTestHygiene(t *testing.T) {
+	t.Parallel()
+
+	findings, err := CheckDir("../..")
+	if err != nil {
+		t.Fatalf("CheckDir failed: %v", err)
+	}
+	for _, f := range findings {
+		t.Error(f.String())
+	}
+}
+
+func TestCheckDir_Rules(t *testing.T) {
+	t.Parallel()
+
+	cases := []struct {
+		name     string
+		filename string
+		src      string
+		wantRule string
+	}{
+		{
+			name: "clean_file",
+			src: `package p
+import (
+	"fmt"
+	"testing"
+	"github.com/lock14/collections/internal/proptest"
+	"pgregory.net/rapid"
+)
+func TestGood(t *testing.T) {
+	cases := []struct{ name string; in, want int }{{name: "one", in: 1, want: 1}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.in != tc.want {
+				t.Fatalf("got %d want %d", tc.in, tc.want)
+			}
+		})
+	}
+	proptest.Check(t, "prop", func(t *rapid.T) {
+		x := rapid.Int().Draw(t, "x")
+		proptest.Equal(t, "id", x, x)
+	})
+	proptest.AssertBigO(t, "op", proptest.BigO1, proptest.StandardSizes, func(n int) func(int) {
+		return func(iters int) { _ = n + iters }
+	})
+}
+func ExampleGood() {
+	fmt.Println("ok")
+	// Output: ok
+}
+`,
+			wantRule: "",
+		},
+		{
+			name: "no_assertions",
+			src: `package p
+import "testing"
+func TestSilent(t *testing.T) {
+	t.Logf("just logging")
+}
+`,
+			wantRule: "no-assertions",
+		},
+		{
+			name: "discarded_recover_assign",
+			src: `package p
+import "testing"
+func TestSwallow(t *testing.T) {
+	defer func() { _ = recover() }()
+	t.Log("done")
+	t.Fatal("fail")
+}
+`,
+			wantRule: "discarded-recover",
+		},
+		{
+			name: "discarded_recover_bare",
+			src: `package p
+import "testing"
+func TestBareRecover(t *testing.T) {
+	defer func() { recover() }()
+	t.Fatal("fail")
+}
+`,
+			wantRule: "discarded-recover",
+		},
+		{
+			name: "constant_rapid_check",
+			src: `package p
+import (
+	"testing"
+	"github.com/lock14/collections/internal/proptest"
+	"pgregory.net/rapid"
+)
+func TestConstProp(t *testing.T) {
+	proptest.Check(t, "const", func(t *rapid.T) {
+		proptest.Equal(t, "x", 1, 1)
+	})
+}
+`,
+			wantRule: "constant-rapid-check",
+		},
+		{
+			name: "unused_bigo_size",
+			src: `package p
+import (
+	"testing"
+	"github.com/lock14/collections/internal/proptest"
+)
+func TestBadBigO(t *testing.T) {
+	proptest.AssertBigO(t, "op", proptest.BigO1, proptest.StandardSizes, func(_ int) func(int) {
+		return func(iters int) { _ = iters }
+	})
+}
+`,
+			wantRule: "unused-bigo-size",
+		},
+		{
+			name: "example_missing_output",
+			src: `package p
+import "fmt"
+func ExampleNoOut() {
+	fmt.Println("hi")
+}
+`,
+			wantRule: "example-missing-output",
+		},
+		{
+			name: "unused_table_field",
+			src: `package p
+import "testing"
+func TestUnusedField(t *testing.T) {
+	cases := []struct {
+		name string
+		want int
+	}{{name: "a", want: 42}}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			if tc.name == "" {
+				t.Fatal("empty")
+			}
+		})
+	}
+}
+`,
+			wantRule: "unused-table-field",
+		},
+		{
+			name: "ignore_with_reason_suppresses",
+			src: `package p
+import "testing"
+// testlint:ignore no-assertions: intentional smoke stub
+func TestIgnored(t *testing.T) {
+	t.Log("ok")
+}
+`,
+			wantRule: "",
+		},
+		{
+			name: "ignore_without_reason_fails",
+			src: `package p
+import "testing"
+// testlint:ignore no-assertions
+func TestBadIgnore(t *testing.T) {
+	t.Log("ok")
+}
+`,
+			wantRule: "invalid-ignore",
+		},
+		{
+			name: "fuzz_early_return_before_assert",
+			src: `package p
+import "testing"
+func FuzzBad(f *testing.F) {
+	f.Fuzz(func(t *testing.T, data []byte) {
+		for _, b := range data {
+			if b == 0 {
+				return
+			}
+		}
+		if len(data) < 0 {
+			t.Fatal("unreachable")
+		}
+	})
+}
+`,
+			wantRule: "fuzz-early-return-before-assert",
+		},
+		{
+			name:     "unguarded_ok_if_in_prop",
+			filename: "prop_test.go",
+			src: `package p
+import (
+	"testing"
+	"github.com/lock14/collections/internal/proptest"
+	"pgregory.net/rapid"
+)
+func probe() (int, bool) { return 1, false }
+func TestBadOk(t *testing.T) {
+	proptest.Check(t, "x", func(t *rapid.T) {
+		_ = rapid.Int().Draw(t, "n")
+		if v, ok := probe(); ok {
+			proptest.Equal(t, "v", v, 1)
+		}
+	})
+}
+`,
+			wantRule: "unguarded-ok-if-in-prop",
+		},
+		{
+			name: "loop_only_order_assert",
+			src: `package p
+import (
+	"slices"
+	"testing"
+)
+func TestLoopOnly(t *testing.T) {
+	got := slices.Collect(slices.Values([]int{1, 2}))
+	for i := 1; i < len(got); i++ {
+		if got[i-1] >= got[i] {
+			t.Fatal("unsorted")
+		}
+	}
+}
+`,
+			wantRule: "loop-only-order-assert",
+		},
+		{
+			name: "slice_len_after_variadic",
+			src: `package p
+import "testing"
+func consume(opts ...int) {}
+func TestVariadicLen(t *testing.T) {
+	opts := []int{1}
+	consume(opts...)
+	if len(opts) != 1 {
+		t.Fatal("changed")
+	}
+}
+`,
+			wantRule: "slice-len-after-variadic",
+		},
+		{
+			name: "unchecked_map_lookup_in_assert",
+			src: `package p
+import (
+	"testing"
+	"github.com/lock14/collections/internal/proptest"
+	"pgregory.net/rapid"
+)
+func TestUncheckedMap(t *testing.T) {
+	seen1 := map[int]int{1: 0}
+	seen2 := make(map[int]int)
+	proptest.Check(t, "x", func(t *rapid.T) {
+		_ = rapid.Int().Draw(t, "n")
+		for k, v := range seen1 {
+			proptest.Equal(t, "val", seen2[k], v)
+		}
+	})
+}
+`,
+			wantRule: "unchecked-map-lookup-in-assert",
+		},
+		{
+			name:     "raw_peak_guard_in_workload",
+			filename: "internal/workload/mem_test.go",
+			src: `package workload_test
+import "testing"
+func TestPeak(t *testing.T) {
+	var peak, retained uint64
+	if peak > 0 && retained > peak {
+		t.Fatal("leaked")
+	}
+}
+`,
+			wantRule: "raw-peak-guard",
+		},
+	}
+
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			fname := tc.filename
+			if fname == "" {
+				fname = "sample_test.go"
+			}
+			full := filepath.Join(dir, fname)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatalf("MkdirAll: %v", err)
+			}
+			if err := os.WriteFile(full, []byte(tc.src), 0o600); err != nil {
+				t.Fatalf("WriteFile: %v", err)
+			}
+			findings, err := CheckDir(dir)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			if tc.wantRule == "" {
+				if len(findings) != 0 {
+					t.Fatalf("expected 0 findings, got %v", findings)
+				}
+				return
+			}
+			for _, f := range findings {
+				if f.Rule == tc.wantRule {
+					return
+				}
+			}
+			var rules []string
+			for _, f := range findings {
+				rules = append(rules, f.Rule)
+			}
+			t.Fatalf("expected rule %q, got [%s]", tc.wantRule, strings.Join(rules, ", "))
+		})
+	}
+}

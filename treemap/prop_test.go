@@ -221,20 +221,33 @@ func TestTreeMap_Properties(t *testing.T) {
 
 	proptest.Check(t, "NonComparable/Slice_keys_and_slice_values", func(t *rapid.T) {
 		m := NewFunc[[]int, []int](slices.Compare[[]int], WithDegree(2))
+		type kv struct {
+			k []int
+			v []int
+		}
+		var model []kv
 		n := rapid.IntRange(0, 25).Draw(t, "n")
 		for i := range n {
 			k := rapid.SliceOfN(rapid.IntRange(0, 4), 0, 5).Draw(t, "k")
-			m.Set(k, []int{i, len(k)})
-		}
-		gotK, gotV := proptest.CollectSeq2(m.All())
-		proptest.Equal(t, "len(gotK)==Len", len(gotK), m.Len())
-		for i := range gotK {
-			if i > 0 {
-				proptest.True(t, "slice keys strictly sorted", slices.Compare(gotK[i-1], gotK[i]) < 0)
+			v := []int{i, len(k)}
+			m.Set(k, v)
+			idx := slices.IndexFunc(model, func(e kv) bool { return slices.Compare(e.k, k) == 0 })
+			if idx >= 0 {
+				model[idx].v = v
+			} else {
+				model = append(model, kv{k: k, v: v})
 			}
-			lookedUp, ok := m.Get(gotK[i])
+		}
+		slices.SortFunc(model, func(a, b kv) int { return slices.Compare(a.k, b.k) })
+		gotK, gotV := proptest.CollectSeq2(m.All())
+		proptest.Equal(t, "Len", m.Len(), len(model))
+		proptest.Equal(t, "len(gotK)", len(gotK), len(model))
+		for i, want := range model {
+			proptest.Equal(t, "slice key matches model", slices.Compare(gotK[i], want.k), 0)
+			proptest.SliceEqual(t, "slice val matches model", gotV[i], want.v)
+			lookedUp, ok := m.Get(want.k)
 			proptest.True(t, "Get slice key ok", ok)
-			proptest.SliceEqual(t, "Get slice val", lookedUp, gotV[i])
+			proptest.SliceEqual(t, "Get slice val", lookedUp, want.v)
 		}
 	})
 
@@ -276,13 +289,27 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
 		m := New[float64, int](WithDegree(2))
+		type kv struct {
+			k float64
+			v int
+		}
+		var model []kv
 		for i, x := range xs {
 			m.Set(x, i)
+			idx := slices.IndexFunc(model, func(e kv) bool { return cmp.Compare(e.k, x) == 0 })
+			if idx >= 0 {
+				model[idx].v = i
+			} else {
+				model = append(model, kv{k: x, v: i})
+			}
 		}
-		keys := proptest.CollectSeq(m.Keys())
-		proptest.True(t, "keys sorted by cmp.Compare", slices.IsSortedFunc(keys, cmp.Compare[float64]))
-		for i := 1; i < len(keys); i++ {
-			proptest.True(t, "keys strictly increasing", cmp.Compare(keys[i-1], keys[i]) < 0)
+		slices.SortFunc(model, func(a, b kv) int { return cmp.Compare(a.k, b.k) })
+		gotK, gotV := proptest.CollectSeq2(m.All())
+		proptest.Equal(t, "Len", m.Len(), len(model))
+		proptest.Equal(t, "len(gotK)", len(gotK), len(model))
+		for i, want := range model {
+			proptest.Equal(t, "key matches model", cmp.Compare(gotK[i], want.k), 0)
+			proptest.Equal(t, "val matches model", gotV[i], want.v)
 		}
 	})
 
@@ -297,9 +324,11 @@ func TestTreeMap_Properties(t *testing.T) {
 
 		opts := make([]Option, 1, 4)
 		opts[0] = WithDegree(4)
+		opts[:2][1] = WithDegree(16)
 		m := New[int, int](opts...)
-		proptest.Equal(t, "caller opts len unchanged", len(opts), 1)
 		proptest.Equal(t, "degree applied", m.degree, 4)
+		mSentinel := New[int, int](opts[:2][1])
+		proptest.Equal(t, "caller opts backing array preserved", mSentinel.degree, 16)
 
 		mDeg := New[int, int](WithDegree(badDeg), WithDegree(4))
 		proptest.Equal(t, "last WithDegree wins", mDeg.degree, 4)
@@ -316,20 +345,20 @@ func TestTreeMap_Complexity(t *testing.T) {
 
 	*callsDef = 0
 	_, _ = m.Get(n - 2)
-	proptest.AssertMaxCalls(t, "Get_DefaultDegree_100k", *callsDef, 35)
+	proptest.AssertCallsInRange(t, "Get_DefaultDegree_100k", *callsDef, 1, 35)
 
 	*callsDef = 0
 	_, _, _ = m.Floor(n - 1)
-	proptest.AssertMaxCalls(t, "Floor_DefaultDegree_100k", *callsDef, 35)
+	proptest.AssertCallsInRange(t, "Floor_DefaultDegree_100k", *callsDef, 1, 35)
 
 	*callsDef = 0
 	_, _, _ = m.Higher(n - 1)
-	proptest.AssertMaxCalls(t, "Higher_DefaultDegree_100k", *callsDef, 35)
+	proptest.AssertCallsInRange(t, "Higher_DefaultDegree_100k", *callsDef, 1, 35)
 
 	*callsDef = 0
 	m.Set(n-1, 42)
 	m.Delete(n - 1)
-	proptest.AssertMaxCalls(t, "Set_and_Delete_DefaultDegree_100k", *callsDef, 80)
+	proptest.AssertCallsInRange(t, "Set_and_Delete_DefaultDegree_100k", *callsDef, 1, 80)
 
 	*callsDef = 0
 	count := 0
@@ -339,7 +368,7 @@ func TestTreeMap_Complexity(t *testing.T) {
 	if count != 20 {
 		t.Fatalf("Between count = %d, want 20", count)
 	}
-	proptest.AssertMaxCalls(t, "Between_k20_of_100k_DefaultDegree", *callsDef, 80)
+	proptest.AssertCallsInRange(t, "Between_k20_of_100k_DefaultDegree", *callsDef, 1, 80)
 
 	cmpDeg2, callsDeg2 := proptest.CountingComparator(cmp.Compare[int])
 	m2 := NewFunc[int, int](cmpDeg2, WithDegree(2))
@@ -348,28 +377,34 @@ func TestTreeMap_Complexity(t *testing.T) {
 	}
 	*callsDeg2 = 0
 	_, _ = m2.Get(n - 2)
-	proptest.AssertMaxCalls(t, "Get_Degree2_100k", *callsDeg2, 85)
+	proptest.AssertCallsInRange(t, "Get_Degree2_100k", *callsDeg2, 1, 85)
 
 	*callsDeg2 = 0
 	for range m2.Between(50_000, 50_040) {
 	}
-	proptest.AssertMaxCalls(t, "Between_k20_of_100k_Degree2", *callsDeg2, 180)
+	proptest.AssertCallsInRange(t, "Between_k20_of_100k_Degree2", *callsDeg2, 1, 180)
 
 	*callsDef = 0
 	var sink int
 	var sinkOK bool
 	proptest.AssertZeroAllocs(t, "Get", func() { sink, sinkOK = m.Get(1024) })
+	if !sinkOK {
+		t.Fatal("expected Get(1024) hit")
+	}
 	proptest.AssertZeroAllocs(t, "First_and_Last", func() {
 		k1, _, _ := m.First()
 		k2, _, _ := m.Last()
 		sink = k1 + k2
 	})
 	*callsDef = 0
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		cnt := 0
 		for k := range m.Keys() {
 			sink = k
+			cnt++
 			break
 		}
+		return cnt
 	})
 	proptest.AssertMaxCalls(t, "Keys_ZeroComparisons", *callsDef, 0)
 	_, _ = sink, sinkOK

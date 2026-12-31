@@ -107,28 +107,43 @@ func TestPriorityMap_Properties(t *testing.T) {
 		maxP := NewMax[int, int]()
 		revP := NewFunc[int](comparator.Reverse(comparator.NaturalOrder[int]()))
 
+		wantAsc := make([]int, n)
 		for i := range n {
 			pr := rapid.IntRange(-50, 50).Draw(t, "pr")
+			wantAsc[i] = pr
 			minP.Set(i, pr)
 			natP.Set(i, pr)
 			maxP.Set(i, pr)
 			revP.Set(i, pr)
 		}
+		slices.Sort(wantAsc)
+		wantDesc := slices.Clone(wantAsc)
+		slices.Reverse(wantDesc)
 		assertPriorityMapInvariants(t, minP)
 		assertPriorityMapInvariants(t, natP)
 		assertPriorityMapInvariants(t, maxP)
 		assertPriorityMapInvariants(t, revP)
+		proptest.Equal(t, "minP Len", minP.Len(), n)
+		proptest.Equal(t, "maxP Len", maxP.Len(), n)
 
-		for minP.Len() > 0 {
-			_, pr1, _ := minP.Pop()
-			_, pr2, _ := natP.Pop()
+		for i, want := range wantAsc {
+			_, pr1, ok1 := minP.Pop()
+			_, pr2, ok2 := natP.Pop()
+			proptest.True(t, "minP/natP Pop ok", ok1 && ok2)
+			proptest.Equal(t, "New priority sorted ascending", pr1, want)
 			proptest.Equal(t, "New == NewFunc priority", pr1, pr2)
+			_ = i
 		}
-		for maxP.Len() > 0 {
-			_, pr1, _ := maxP.Pop()
-			_, pr2, _ := revP.Pop()
+		proptest.Equal(t, "natP empty", natP.Len(), 0)
+		for i, want := range wantDesc {
+			_, pr1, ok1 := maxP.Pop()
+			_, pr2, ok2 := revP.Pop()
+			proptest.True(t, "maxP/revP Pop ok", ok1 && ok2)
+			proptest.Equal(t, "NewMax priority sorted descending", pr1, want)
 			proptest.Equal(t, "NewMax == Reverse priority", pr1, pr2)
+			_ = i
 		}
+		proptest.Equal(t, "revP empty", revP.Len(), 0)
 	})
 
 	proptest.Check(t, "PriorityMap/Stateful_pointer_GC_zeroing_and_Clear_capacity_retention", func(t *rapid.T) {
@@ -205,9 +220,11 @@ func TestPriorityMap_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "PriorityMap/MidIterationPanic_resets_bulk_flags", func(t *rapid.T) {
+		n := rapid.IntRange(1, 10).Draw(t, "n")
 		p := New[int, int]()
-		p.Set(1, 10)
-		p.Set(2, 20)
+		for i := range n {
+			p.Set(i, i*10)
+		}
 		proptest.Panics(t, "panic during SetAll", func() {
 			p.SetAll(func(yield func(int, int) bool) {
 				for k, pr := range p.All() {
@@ -222,10 +239,11 @@ func TestPriorityMap_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "PriorityMap/Values_contract_and_self_SetAll", func(t *rapid.T) {
+		n := rapid.IntRange(1, 10).Draw(t, "n")
 		p := New[int, int]()
-		p.Set(1, 10)
-		p.Set(2, 20)
-		p.Set(3, 30)
+		for i := range n {
+			p.Set(i, (i+1)*10)
+		}
 		count := 0
 		for range p.Values() {
 			count++
@@ -240,7 +258,7 @@ func TestPriorityMap_Properties(t *testing.T) {
 			}
 		})
 		assertPriorityMapInvariants(t, p)
-		proptest.Equal(t, "Len after Values SetAll", p.Len(), 6)
+		proptest.Equal(t, "Len after Values SetAll", p.Len(), n*2)
 	})
 }
 
@@ -255,50 +273,65 @@ func TestPriorityMap_Complexity(t *testing.T) {
 
 	*calls = 0
 	p.Set(-1, -10)
-	proptest.AssertMaxCalls(t, "Set_Insert_WorstCaseSiftUp", *calls, logN+1)
+	proptest.AssertCallsInRange(t, "Set_Insert_WorstCaseSiftUp", *calls, 1, logN+1)
 
 	*calls = 0
 	p.Set(-1, n*10)
-	proptest.AssertMaxCalls(t, "Set_Update_WorstCaseSiftDown", *calls, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Set_Update_WorstCaseSiftDown", *calls, 1, 2*logN+2)
 
 	*calls = 0
 	_, _, _ = p.Pop()
-	proptest.AssertMaxCalls(t, "Pop_WorstCaseSiftDown", *calls, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 2*logN+2)
 
 	*calls = 0
 	p.Delete(n / 2)
-	proptest.AssertMaxCalls(t, "Delete_MidKey", *calls, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Delete_MidKey", *calls, 1, 2*logN+2)
 
 	var sinkK, sinkP int
 	var sinkOK bool
 	proptest.AssertZeroAllocs(t, "Get", func() { sinkP, sinkOK = p.Get(n / 4) })
+	if !sinkOK {
+		t.Fatal("expected Get hit")
+	}
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkOK = p.Has(n / 4) })
+	if !sinkOK {
+		t.Fatal("expected Has hit")
+	}
 	proptest.AssertZeroAllocs(t, "Peek", func() { sinkK, sinkP, sinkOK = p.Peek() })
+	if !sinkOK {
+		t.Fatal("expected Peek hit")
+	}
 	i := 0
 	proptest.AssertZeroAllocs(t, "Set_Update", func() {
 		p.Set(i%1000, (i*17)%1000)
 		i++
 	})
-	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "All_FullScan", func() int {
+		sum, cnt := 0, 0
 		for k, pr := range p.All() {
 			sum += k + pr
+			cnt++
 		}
 		sinkK = sum
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Keys_FullScan", func() int {
+		sum, cnt := 0, 0
 		for k := range p.Keys() {
 			sum += k
+			cnt++
 		}
 		sinkK = sum
+		return cnt
 	})
-	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() {
-		sum := 0
+	proptest.AssertZeroAllocsIter(t, "Values_FullScan", func() int {
+		sum, cnt := 0, 0
 		for pr := range p.Values() {
 			sum += pr
+			cnt++
 		}
 		sinkP = sum
+		return cnt
 	})
 	proptest.AssertMaxAllocs(t, "GeometricGrowth_10k", 120, func() {
 		g := New[int, int]()

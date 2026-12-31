@@ -177,7 +177,7 @@ func TestComparator_Complexity(t *testing.T) {
 	if got := rev(10, 20); got <= 0 {
 		t.Fatalf("rev(10, 20) = %d, want > 0", got)
 	}
-	proptest.AssertMaxCalls(t, "Reverse_SingleUnderlyingCall", *calls, 1)
+	proptest.AssertCallsInRange(t, "Reverse_SingleUnderlyingCall", *calls, 1, 1)
 
 	var sink int
 	proptest.AssertZeroAllocs(t, "NaturalOrder", func() { sink = nat(1, 2) })

@@ -161,9 +161,29 @@ Packages with binary decoders or complex invariants (`bloom`, `hll`, `countmin`,
 
 Use these practices when deepening test confidence without overfitting:
 
-- **Mutation testing**: Run `gremlins` (`go run github.com/go-gremlins/gremlins/cmd/gremlins@latest unleash ./<pkg>`)
-  selectively on algorithmic cores to expose assertion blind spots hidden behind 100% statement coverage. Ignore benign
-  equivalent threshold mutants and avoid overfitting tests to internal layout.
+- **Test hygiene gate**: Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all
+  `*_test.go` files rejecting assertion-free `Test*` functions, discarded `recover()`, constant `rapid.Check` and
+  `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, `Example*` functions without `// Output:`, unread
+  table-driven struct fields, `fuzz-early-return-before-assert`, `unguarded-ok-if-in-prop`, `loop-only-order-assert`,
+  `slice-len-after-variadic`, `unchecked-map-lookup-in-assert`, and `raw-peak-guard` in `internal/workload`.
+- **Witnesses, snapshot algebra, and canary tests**: In `internal/proptest`, `Witness` enforces that required regimes
+  and branches actually execute across `rapid` trials; `AlgebraSpec` takes an independent `Observe` snapshot function
+  rather than reusing the SUT's `Clone` or equality methods; `AssertCallsInRange` and `AssertZeroAllocsIter` (returning
+  yielded count `> 0`) enforce non-zero work lower bounds; and canary mutant stubs prove all shared suites and
+  complexity helpers fail on broken behavior. All `Fuzz*` targets also assert seed-corpus reachability.
+- **Mutation testing**: Calibrated per-package efficacy and mutant-coverage floors live in `.gremlins.yaml` (derived
+  from measured baselines with a 3 to 5 point ratchet buffer). Automated PR diff checks run via
+  `.github/workflows/mutation.yml` (`--diff origin/<base> --threshold-min-mutants 5` so tiny diffs are reported without
+  false-failing on a single equivalent mutant) and nightly full-package checks run in
+  `.github/workflows/property-stress.yml`. Locally, run `gremlins` on algorithmic cores to expose assertion blind spots
+  hidden behind 100% statement coverage:
+
+  ```bash
+  go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2 unleash \
+    --schemata --test-memory-limit 512M --timeout-max 15s ./<pkg>
+  ```
+
+  Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
 - **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification
   pass on the resulting fixes, stopping as soon as Critical and High findings reach zero. Reserve the next full audit
   for major new surface area or a pre-release check.

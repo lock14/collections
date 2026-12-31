@@ -116,8 +116,17 @@ func TestRope_EditLinesAndBounds(t *testing.T) {
 	lr = rebalance(lr)
 	rl := makeBranch(newLeaf("a"), makeBranch(makeBranch(newLeaf("b"), newLeaf("c")), newLeaf("d")))
 	rl = rebalance(rl)
-	if lr.byteLen != 4 || rl.byteLen != 4 || skew.byteLen != 1603 {
-		t.Fatal("unexpected rebalance lengths")
+	checkAVLTest(t, lr)
+	checkAVLTest(t, rl)
+	checkAVLTest(t, skew)
+	if got := (&Rope{root: lr}).String(); got != "abcd" {
+		t.Fatalf("lr String() = %q, want abcd", got)
+	}
+	if got := (&Rope{root: rl}).String(); got != "abcd" {
+		t.Fatalf("rl String() = %q, want abcd", got)
+	}
+	if got := (&Rope{root: skew}).String(); got != "eq"+strings.Repeat("s", 1600)+"w" {
+		t.Fatalf("skew String() mismatch: len=%d", len(got))
 	}
 	// Multi-chunk Slice across left and right subtrees.
 	if s := tall.Slice(100, 600); len(s) != 500 {

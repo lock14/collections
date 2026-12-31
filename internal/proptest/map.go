@@ -169,9 +169,19 @@ func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 		}
 	})
 
+	wMap := NewWitness(t, "set_overwrite", "delete_existing", "get_hit", "get_miss")
 	Check(t, "Map/Stateful_model_and_String_format", func(t *rapid.T) {
 		m := spec.New()
 		model := make(map[K]V)
+
+		drawExistingKey := func(t *rapid.T) (K, bool) {
+			if len(model) == 0 {
+				var zero K
+				return zero, false
+			}
+			keys := slices.Collect(maps.Keys(model))
+			return rapid.SampledFrom(keys).Draw(t, "existingK"), true
+		}
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
@@ -181,8 +191,16 @@ func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 				}
 			},
 			"Set": func(t *rapid.T) {
-				k := spec.Key.Draw(t, "k")
+				var k K
+				if len(model) > 0 && rapid.IntRange(0, 9).Draw(t, "reuse") < 4 {
+					k, _ = drawExistingKey(t)
+				} else {
+					k = spec.Key.Draw(t, "k")
+				}
 				v := spec.Value.Draw(t, "v")
+				if _, existed := model[k]; existed {
+					wMap.Hit("set_overwrite")
+				}
 				m.Set(k, v)
 				model[k] = v
 			},
@@ -204,15 +222,33 @@ func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 				})
 			},
 			"Get": func(t *rapid.T) {
-				k := spec.Key.Draw(t, "k")
+				var k K
+				if len(model) > 0 && rapid.IntRange(0, 9).Draw(t, "reuse") < 4 {
+					k, _ = drawExistingKey(t)
+				} else {
+					k = spec.Key.Draw(t, "k")
+				}
 				got, ok := m.Get(k)
 				want, wantOK := model[k]
+				if wantOK {
+					wMap.Hit("get_hit")
+				} else {
+					wMap.Hit("get_miss")
+				}
 				Equal(t, "Get ok", ok, wantOK)
 				Equal(t, "Get val", got, want)
 				Equal(t, "Has", m.Has(k), wantOK)
 			},
 			"Delete": func(t *rapid.T) {
-				k := spec.Key.Draw(t, "k")
+				var k K
+				if len(model) > 0 && rapid.IntRange(0, 9).Draw(t, "reuse") < 4 {
+					k, _ = drawExistingKey(t)
+				} else {
+					k = spec.Key.Draw(t, "k")
+				}
+				if _, existed := model[k]; existed {
+					wMap.Hit("delete_existing")
+				}
 				m.Delete(k)
 				delete(model, k)
 			},
@@ -222,6 +258,7 @@ func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 			},
 		})
 	})
+	wMap.Verify()
 }
 
 // SequencedMap verifies the collections.SequencedMap contract
@@ -508,6 +545,7 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 		SliceEqual(t, "Between empty", bk, nil)
 	})
 
+	wProx := NewWitness(t, "nonempty", "member_hit", "absent_miss")
 	Check(t, "SortedMap/Proximity_duality_and_Higher_Lower_stepping", func(t *rapid.T) {
 		m := spec.New()
 		n := rapid.IntRange(0, 25).Draw(t, "n")
@@ -521,7 +559,16 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 		sorted := sortedEntries(model, spec.Compare)
 
 		q := queryGen.Draw(t, "q")
+		if _, inModel := model[q]; !inModel {
+			wProx.Hit("absent_miss")
+		}
 		assertSortedMapProximity(t, m, sorted, q, spec.Compare)
+		if len(sorted) > 0 {
+			wProx.Hit("nonempty")
+			member := sorted[len(sorted)/2].key
+			wProx.Hit("member_hit")
+			assertSortedMapProximity(t, m, sorted, member, spec.Compare)
+		}
 
 		fromK, fromV := CollectSeq2(m.From(q))
 		ck, cv, okC := m.Ceiling(q)
@@ -570,6 +617,7 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 		SliceEqual(t, "Lower stepping keys", stepBK, revK)
 		SliceEqual(t, "Lower stepping vals", stepBV, revV)
 	})
+	wProx.Verify()
 
 	Check(t, "SortedMap/Range_partition_degenerate_Between_and_9_iterators", func(t *rapid.T) {
 		m := spec.New()

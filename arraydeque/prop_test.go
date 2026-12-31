@@ -188,17 +188,23 @@ func TestArrayDeque_Complexity(t *testing.T) {
 		d.PushBack(42)
 		sink, sinkBool = d.PopFront()
 	})
-	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "All_EarlyBreak", func() int {
+		n := 0
 		for v := range d.All() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
-	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() {
+	proptest.AssertZeroAllocsIter(t, "Backward_EarlyBreak", func() int {
+		n := 0
 		for v := range d.Backward() {
 			sink = v
+			n++
 			break
 		}
+		return n
 	})
 	_, _ = sink, sinkBool
 

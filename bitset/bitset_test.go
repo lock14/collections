@@ -92,8 +92,18 @@ func TestBitSet_Operations(t *testing.T) {
 				s.FlipRange(10, 10)
 				s.FlipRange(10, 20)
 				s.FlipRange(50, 200)
-				if s.Len() == 0 {
-					t.Fatal("expected non-empty after FlipRange")
+				// [0,128)\{0,64,127} flipped on [10,20) and [50,200):
+				// - [1,10): 9 bits set (1..9)
+				// - [10,20): cleared
+				// - [20,50): 30 bits set (20..49)
+				// - [50,128): only 64 and 127 set (2 bits)
+				// - [128,200): all 72 bits set
+				const wantLen = 9 + 30 + 2 + 72
+				if s.Len() != wantLen {
+					t.Fatalf("Len after FlipRange = %d, want %d", s.Len(), wantLen)
+				}
+				if s.Has(10) || s.Has(19) || !s.Has(20) || s.Has(50) || !s.Has(64) || !s.Has(127) || !s.Has(128) || !s.Has(199) || s.Has(200) {
+					t.Fatalf("FlipRange bit pattern mismatch")
 				}
 				raw := s.ToBytes()
 				decoded := FromBytes(raw)
@@ -136,7 +146,9 @@ func TestBitSet_Operations(t *testing.T) {
 				s.Add(10)
 				s.Add(70)
 				s.ClearBit(70)
-				s.ClearBit(10)
+				if s.Len() != 1 || !s.Has(10) || s.Has(70) {
+					t.Fatalf("ClearBit failed: %s", s.String())
+				}
 				s.Clear()
 				if s.Len() != 0 || s.String() != "[]" {
 					t.Fatalf("Clear failed")
