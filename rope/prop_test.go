@@ -133,6 +133,11 @@ func TestRope_Properties(t *testing.T) {
 			checkBTree(t, r.root)
 			proptest.Equal(t, "Len", r.Len(), len(model))
 			proptest.Equal(t, "String", r.String(), model)
+			var sb strings.Builder
+			written, err := r.WriteTo(&sb)
+			proptest.True(t, "WriteTo err nil", err == nil)
+			proptest.Equal(t, "WriteTo bytes", written, int64(len(model)))
+			proptest.Equal(t, "WriteTo content", sb.String(), model)
 			proptest.Equal(t, "Chunks concat", strings.Join(slices.Collect(r.Chunks()), ""), model)
 
 			lines := strings.Split(model, "\n")

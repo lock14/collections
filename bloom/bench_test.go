@@ -182,27 +182,51 @@ func BenchmarkBytesFilter_AddString(b *testing.B) {
 	}
 }
 
-func BenchmarkBytesFilter_ToBytes(b *testing.B) {
+func BenchmarkBytesFilter_MarshalBinary(b *testing.B) {
 	f := bloom.NewBytes(10000, 0.01)
 	for i := range 1000 {
 		f.AddString(fmt.Sprintf("item-%d", i))
 	}
 	b.ReportAllocs()
 	for b.Loop() {
-		sinkInt = len(f.ToBytes())
+		raw, err := f.MarshalBinary()
+		if err != nil {
+			b.Fatal(err)
+		}
+		sinkInt = len(raw)
 	}
 }
 
-func BenchmarkBytesFilter_FromBytes(b *testing.B) {
+func BenchmarkBytesFilter_AppendBinary(b *testing.B) {
 	f := bloom.NewBytes(10000, 0.01)
 	for i := range 1000 {
 		f.AddString(fmt.Sprintf("item-%d", i))
 	}
-	raw := f.ToBytes()
+	buf := make([]byte, 0, 2048)
 	b.ReportAllocs()
 	for b.Loop() {
-		decoded, err := bloom.FromBytes(raw)
+		var err error
+		buf, err = f.AppendBinary(buf[:0])
 		if err != nil {
+			b.Fatal(err)
+		}
+		sinkInt = len(buf)
+	}
+}
+
+func BenchmarkBytesFilter_UnmarshalBinary(b *testing.B) {
+	f := bloom.NewBytes(10000, 0.01)
+	for i := range 1000 {
+		f.AddString(fmt.Sprintf("item-%d", i))
+	}
+	raw, err := f.MarshalBinary()
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var decoded bloom.BytesFilter
+		if err := decoded.UnmarshalBinary(raw); err != nil {
 			b.Fatal(err)
 		}
 		sinkInt = decoded.BitLen()

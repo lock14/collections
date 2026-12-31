@@ -71,8 +71,13 @@ func TestLinkedHashSet_Operations(t *testing.T) {
 					t.Fatal("expected PopLast false")
 				}
 				s.Delete(1)
-				s.DeleteAll(&s)
-				s.RetainAll(&s)
+				s.DeleteAll(s.All())
+				s.Intersect(&s)
+				s.Union(nil)
+				s.Difference(nil)
+				if !s.Equal(nil) {
+					t.Fatal("expected zero Equal(nil)")
+				}
 				s.Add(1)
 				s.AddFirst(0)
 				s.AddLast(2)
@@ -87,18 +92,35 @@ func TestLinkedHashSet_Operations(t *testing.T) {
 				s := New[int]()
 				s.AddAll(slices.Values([]int{1, 2, 3}))
 				s.AddAll(s.All())
-				if !s.HasAll(s) || s.Len() != 3 {
+				if !s.HasAll(s.All()) || s.Len() != 3 {
 					t.Fatalf("unexpected state: %s", s.String())
 				}
 				other := New[int]()
 				other.Add(2)
 				other.Add(4)
-				if s.HasAll(other) {
+				if s.HasAll(other.All()) {
 					t.Fatal("expected HasAll false")
 				}
-				s.RetainAll(other)
+				s.Intersect(other)
 				if s.Len() != 1 || !s.Has(2) {
-					t.Fatalf("RetainAll failed: %s", s.String())
+					t.Fatalf("Intersect failed: %s", s.String())
+				}
+				s.Union(other)
+				if s.Len() != 2 || !s.Equal(other) {
+					t.Fatalf("Union/Equal failed: %s", s.String())
+				}
+				s.Difference(other)
+				if s.Len() != 0 {
+					t.Fatalf("Difference failed: %s", s.String())
+				}
+				s.AddAll(slices.Values([]int{5, 6, 7, 8}))
+				s.DeleteFunc(func(v int) bool { return v%2 == 0 })
+				if s.Len() != 2 || !s.Has(5) || !s.Has(7) {
+					t.Fatalf("DeleteFunc failed: %s", s.String())
+				}
+				s.RetainFunc(func(v int) bool { return v == 7 })
+				if s.Len() != 1 || !s.Has(7) {
+					t.Fatalf("RetainFunc failed: %s", s.String())
 				}
 				s.AddAll(slices.Values([]int{5, 6}))
 				c := 0
@@ -113,8 +135,8 @@ func TestLinkedHashSet_Operations(t *testing.T) {
 				if c != 2 {
 					t.Fatalf("early break count = %d, want 2", c)
 				}
-				s.RetainAll(s)
-				s.DeleteAll(s)
+				s.Intersect(s)
+				s.DeleteAll(s.All())
 				if s.Len() != 0 || s.String() != "[]" {
 					t.Fatalf("DeleteAll(self) failed")
 				}

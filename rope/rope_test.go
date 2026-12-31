@@ -1,6 +1,7 @@
 package rope
 
 import (
+	"errors"
 	"slices"
 	"strings"
 	"testing"
@@ -407,7 +408,6 @@ func TestRope_LongSingleLineAndCrossLeafQueries(t *testing.T) {
 		t.Fatalf("trailing newline Lines() = %v", slices.Collect(tr.Lines()))
 	}
 }
-
 func TestRope_BranchCoverage(t *testing.T) {
 	t.Parallel()
 
@@ -606,4 +606,48 @@ func TestRope_BranchCoverage(t *testing.T) {
 	}
 	// Trigger branch.clearTail on height>=2.
 	h2.branch.clearTail(h2.branch.count - 1)
+}
+
+type errWriter struct {
+	failAfter int
+	written   int
+	err       error
+}
+
+func (w *errWriter) Write(p []byte) (int, error) {
+	if w.written+len(p) > w.failAfter {
+		take := max(0, w.failAfter-w.written)
+		w.written += take
+		return take, w.err
+	}
+	w.written += len(p)
+	return len(p), nil
+}
+
+func TestRope_WriteTo(t *testing.T) {
+	t.Parallel()
+
+	// Empty rope.
+	var empty Rope
+	var sb strings.Builder
+	n, err := empty.WriteTo(&sb)
+	if err != nil || n != 0 || sb.Len() != 0 {
+		t.Fatalf("empty WriteTo = (%d, %v, %q)", n, err, sb.String())
+	}
+
+	// Multi-leaf rope.
+	want := strings.Repeat("alpha beta gamma\n", 1000)
+	r := New(want)
+	n, err = r.WriteTo(&sb)
+	if err != nil || n != int64(len(want)) || sb.String() != want {
+		t.Fatalf("multi-leaf WriteTo = (%d, %v), want %d", n, err, len(want))
+	}
+
+	// Mid-stream write error stops immediately and returns partial bytes.
+	sentinel := errors.New("disk full")
+	ew := &errWriter{failAfter: 1000, err: sentinel}
+	n, err = r.WriteTo(ew)
+	if !errors.Is(err, sentinel) || n != 1000 {
+		t.Fatalf("failing WriteTo = (%d, %v), want (1000, %v)", n, err, sentinel)
+	}
 }

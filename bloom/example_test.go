@@ -178,10 +178,13 @@ func ExampleNewBytes() {
 	producer := bloom.NewBytes(1000, 0.01)
 	producer.AddString("object/sha256:aaa")
 	producer.Add([]byte("object/sha256:bbb"))
-	wire := producer.ToBytes()
-
-	consumer, err := bloom.FromBytes(wire)
+	wire, err := producer.MarshalBinary()
 	if err != nil {
+		panic(err)
+	}
+
+	var consumer bloom.BytesFilter
+	if err := consumer.UnmarshalBinary(wire); err != nil {
 		panic(err)
 	}
 	fmt.Println(consumer.Has([]byte("object/sha256:aaa")), consumer.HasString("object/sha256:ccc"))
@@ -196,21 +199,33 @@ func ExampleNewBytesWithParams() {
 	// 256 4
 }
 
-func ExampleFromBytes() {
+func ExampleBytesFilter_UnmarshalBinary() {
 	src := bloom.NewBytesWithParams(128, 3)
 	src.AddString("alpha")
-	dst, err := bloom.FromBytes(src.ToBytes())
+	raw, _ := src.MarshalBinary()
+	var dst bloom.BytesFilter
+	err := dst.UnmarshalBinary(raw)
 	fmt.Println(err == nil, dst.HasString("alpha"))
 	// Output:
 	// true true
 }
 
-func ExampleBytesFilter_ToBytes() {
+func ExampleBytesFilter_MarshalBinary() {
 	f := bloom.NewBytesWithParams(64, 3)
 	f.AddString("key")
-	fmt.Println(len(f.ToBytes()))
+	raw, _ := f.MarshalBinary()
+	fmt.Println(len(raw))
 	// Output:
 	// 32
+}
+
+func ExampleBytesFilter_AppendBinary() {
+	f := bloom.NewBytesWithParams(64, 3)
+	f.AddString("key")
+	out, _ := f.AppendBinary([]byte("hdr:"))
+	fmt.Println(string(out[:4]), len(out))
+	// Output:
+	// hdr: 36
 }
 
 func ExampleBytesFilter_Add() {

@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -33,10 +32,10 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.SequencedMap(t, proptest.SequencedMapSpec[int, int]{
-		New:   func() collections.SequencedMap[int, int] { return New[int, int]() },
+		New:   func() proptest.SequencedMapContract[int, int] { return New[int, int]() },
 		Key:   rapid.IntRange(-40, 40),
 		Value: rapid.IntRange(-100, 100),
-		CheckInternal: func(t *rapid.T, m collections.SequencedMap[int, int]) {
+		CheckInternal: func(t *rapid.T, m proptest.SequencedMapContract[int, int]) {
 			assertLinkedHashMapInvariants(t, m.(*LinkedHashMap[int, int]))
 		},
 	})

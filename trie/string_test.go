@@ -14,11 +14,11 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[string, int])
+		check func(*testing.T, *StringMap[int])
 	}{
 		{
 			name: "empty_state_and_missing_lookups",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m *StringMap[int]) {
 				if m.Len() != 0 {
 					t.Errorf("expected empty map, got size %d", m.Len())
 				}
@@ -39,7 +39,7 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "put_overwrite_empty_key_and_remove_pruning",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m *StringMap[int]) {
 				m.Set("", 99)
 				m.Set("a", 1)
 				m.Set("ab", 2)
@@ -92,8 +92,8 @@ func TestStringMap_BasicAndRemove(t *testing.T) {
 		},
 		{
 			name: "string_representation",
-			check: func(t *testing.T, m Map[string, int]) {
-				sm := m.(*StringMap[int])
+			check: func(t *testing.T, m *StringMap[int]) {
+				sm := m
 				if got := sm.String(); got != "map[]" {
 					t.Errorf("expected map[], got %s", got)
 				}
@@ -122,11 +122,11 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Map[string, int])
+		check func(*testing.T, *StringMap[int])
 	}{
 		{
 			name: "has_prefix_longest_shortest_and_prefixes_of",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m *StringMap[int]) {
 				if m.HasPrefix("") || m.HasPrefix("a") {
 					t.Errorf("expected HasPrefix false on empty map")
 				}
@@ -184,7 +184,7 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 		},
 		{
 			name: "remove_prefix_all_branches",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m *StringMap[int]) {
 				// Empty map branches (depth == 0 and depth < len-1 with nil
 				// children).
 				m.DeletePrefix("x")
@@ -225,7 +225,7 @@ func TestStringMap_PrefixOperationsAndIterators(t *testing.T) {
 		},
 		{
 			name: "iterators_empty_missing_full_and_early_exits",
-			check: func(t *testing.T, m Map[string, int]) {
+			check: func(t *testing.T, m *StringMap[int]) {
 				// Empty map iterators return nil slices.
 				if slices.Collect(m.Keys()) != nil || slices.Collect(m.Values()) != nil {
 					t.Errorf("expected empty iterators on empty map")
@@ -351,11 +351,11 @@ func TestStringSet_Operations(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
 		name  string
-		check func(*testing.T, Set[string])
+		check func(*testing.T, *StringSet)
 	}{
 		{
 			name: "add_delete_has_and_clear",
-			check: func(t *testing.T, s Set[string]) {
+			check: func(t *testing.T, s *StringSet) {
 				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
@@ -377,54 +377,81 @@ func TestStringSet_Operations(t *testing.T) {
 		},
 		{
 			name: "bulk_operations_and_self_aliasing",
-			check: func(t *testing.T, s Set[string]) {
+			check: func(t *testing.T, s *StringSet) {
 				other := NewSet()
 				other.Add("a")
 				// Exercise empty receiver fast paths.
-				s.DeleteAll(other)
-				s.RetainAll(other)
+				s.DeleteAll(other.All())
+				s.Intersect(other)
+				s.Union(nil)
+				s.Difference(nil)
+				if !s.Equal(nil) {
+					t.Errorf("expected empty Equal(nil)")
+				}
 				if s.Len() != 0 {
 					t.Errorf("expected empty set")
 				}
 
 				s.AddAll(slices.Values([]string{"a", "b", "c"}))
-				if !s.HasAll(s) || !s.HasAll(other) {
-					t.Errorf("ContainsAll failed")
+				if !s.HasAll(s.All()) || !s.HasAll(other.All()) {
+					t.Errorf("HasAll failed")
 				}
 				other.Add("z")
-				if s.HasAll(other) {
-					t.Errorf("ContainsAll non-subset should be false")
+				if s.HasAll(other.All()) {
+					t.Errorf("HasAll non-subset should be false")
 				}
 
-				s.RetainAll(s)
+				s.Intersect(s)
 				if s.Len() != 3 {
-					t.Errorf("RetainAll(self) changed size to %d", s.Len())
+					t.Errorf("Intersect(self) changed size to %d", s.Len())
 				}
 
 				keep := NewSet()
 				keep.AddAll(slices.Values([]string{"b", "c", "x"}))
-				s.RetainAll(keep)
+				s.Intersect(keep)
 				if !slices.Equal(slices.Collect(s.All()), []string{"b", "c"}) {
-					t.Errorf("RetainAll failed: %v", slices.Collect(s.All()))
+					t.Errorf("Intersect failed: %v", slices.Collect(s.All()))
 				}
 
-				rem := NewSet()
-				rem.Add("b")
-				s.DeleteAll(rem)
+				big := NewSet()
+				big.AddAll(slices.Values([]string{"c", "d", "e", "f"}))
+				s.Intersect(big)
 				if !slices.Equal(slices.Collect(s.All()), []string{"c"}) {
-					t.Errorf("RemoveAll failed")
+					t.Errorf("Intersect(big) failed: %v", slices.Collect(s.All()))
 				}
 
-				s.DeleteAll(s)
+				s.Union(keep)
+				if !slices.Equal(slices.Collect(s.All()), []string{"b", "c", "x"}) {
+					t.Errorf("Union failed: %v", slices.Collect(s.All()))
+				}
+				if !s.Equal(keep) {
+					t.Errorf("Equal failed")
+				}
+				s.Difference(keep)
 				if s.Len() != 0 {
-					t.Errorf("RemoveAll(self) should empty set")
+					t.Errorf("Difference failed")
+				}
+
+				s.AddAll(slices.Values([]string{"a", "b", "c"}))
+				s.DeleteFunc(func(v string) bool { return v == "b" })
+				if !slices.Equal(slices.Collect(s.All()), []string{"a", "c"}) {
+					t.Errorf("DeleteFunc failed: %v", slices.Collect(s.All()))
+				}
+				s.RetainFunc(func(v string) bool { return v == "c" })
+				if !slices.Equal(slices.Collect(s.All()), []string{"c"}) {
+					t.Errorf("RetainFunc failed: %v", slices.Collect(s.All()))
+				}
+
+				s.DeleteAll(s.All())
+				if s.Len() != 0 {
+					t.Errorf("DeleteAll(self) should empty set")
 				}
 			},
 		},
 		{
 			name: "prefix_operations_iterators_and_string",
-			check: func(t *testing.T, s Set[string]) {
-				ss := s.(*StringSet)
+			check: func(t *testing.T, s *StringSet) {
+				ss := s
 				if got := ss.String(); got != "[]" {
 					t.Errorf("expected [], got %s", got)
 				}
@@ -501,16 +528,15 @@ func TestStringTrie_InterfaceCompliance(t *testing.T) {
 	m.Set("a", 1)
 	m.Set("ad", 3)
 
-	var ifaceMap Map[string, int] = m
-	if got := ifaceMap.String(); got != "map[a:1 ad:3]" {
-		t.Fatalf("ifaceMap.String() = %q, want %q", got, "map[a:1 ad:3]")
+	strMap := *m
+	if got := strMap.String(); got != "map[a:1 ad:3]" {
+		t.Fatalf("strMap.String() = %q, want %q", got, "map[a:1 ad:3]")
 	}
 
 	s := NewSet()
 	s.AddAll(slices.Values([]string{"go", "rust"}))
-	var ifaceSet Set[string] = s
-	if got := ifaceSet.String(); got != "[go rust]" {
-		t.Fatalf("ifaceSet.String() = %q, want %q", got, "[go rust]")
+	if got := s.String(); got != "[go rust]" {
+		t.Fatalf("s.String() = %q, want %q", got, "[go rust]")
 	}
 }
 

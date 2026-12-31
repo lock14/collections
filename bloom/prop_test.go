@@ -185,9 +185,11 @@ func TestFilter_Properties(t *testing.T) {
 			b.Add([]byte(y))
 		}
 
-		raw := a.ToBytes()
-		decoded, err := FromBytes(raw)
-		proptest.True(t, "FromBytes ok", err == nil)
+		raw, err := a.MarshalBinary()
+		proptest.True(t, "MarshalBinary ok", err == nil)
+		var decoded BytesFilter
+		err = decoded.UnmarshalBinary(raw)
+		proptest.True(t, "UnmarshalBinary ok", err == nil)
 		proptest.True(t, "Compatible", decoded.Compatible(a))
 		proptest.Equal(t, "SetBits roundtrip", decoded.SetBits(), a.SetBits())
 		proptest.True(t, "words roundtrip", slices.Equal(decoded.words, a.words))
@@ -284,10 +286,13 @@ func TestFilter_Properties(t *testing.T) {
 	})
 	proptest.Check(t, "BytesFilter/Clone_independence", func(t *rapid.T) {
 		orig := bytesGen.Draw(t, "orig")
-		before := orig.ToBytes()
+		before, err := orig.MarshalBinary()
+		proptest.True(t, "MarshalBinary ok", err == nil)
 		cloned := orig.Clone()
 		cloned.AddString("mutated-only-in-clone")
-		proptest.True(t, "orig unchanged after mutating clone", slices.Equal(orig.ToBytes(), before))
+		after, err := orig.MarshalBinary()
+		proptest.True(t, "MarshalBinary ok", err == nil)
+		proptest.True(t, "orig unchanged after mutating clone", slices.Equal(after, before))
 	})
 	proptest.MonoidHomomorphism(
 		t,
@@ -298,11 +303,15 @@ func TestFilter_Properties(t *testing.T) {
 		func() *BytesFilter { return NewBytesWithParams(128, 3) },
 		bytesUnion,
 		func(f *BytesFilter) *BytesFilter {
-			dec, err := FromBytes(f.ToBytes())
+			raw, err := f.MarshalBinary()
 			if err != nil {
 				panic(err)
 			}
-			return dec
+			var dec BytesFilter
+			if err := dec.UnmarshalBinary(raw); err != nil {
+				panic(err)
+			}
+			return &dec
 		},
 		bytesEq,
 	)
@@ -367,44 +376,53 @@ func bloomFuzzSeeds() [][]byte {
 	pop := NewBytes(128, 0.01)
 	pop.AddString("alpha")
 	pop.Add([]byte("beta"))
+	emptyRaw, err := empty.MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
+	popRaw, err := pop.MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
 	return [][]byte{
-		empty.ToBytes(),
-		pop.ToBytes(),
+		emptyRaw,
+		popRaw,
 		{},
 		[]byte("BLMF"),
 	}
 }
 
-func FuzzFromBytes(f *testing.F) {
+func FuzzUnmarshalBinary(f *testing.F) {
 	for _, s := range bloomFuzzSeeds() {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec BytesFilter
+		if err := dec.UnmarshalBinary(data); err != nil {
 			return
 		}
 		if dec.BitLen() <= 0 || dec.HashCount() <= 0 || dec.SetBits() > dec.BitLen() {
 			t.Fatalf("invalid decoded dimensions: bits=%d hashes=%d set=%d",
 				dec.BitLen(), dec.HashCount(), dec.SetBits())
 		}
-		if !dec.Compatible(dec) {
+		if !dec.Compatible(&dec) {
 			t.Fatal("decoded filter not self-compatible")
 		}
-		if !slices.Equal(dec.ToBytes(), data) {
-			t.Fatal("ToBytes roundtrip mismatch")
+		round, err := dec.MarshalBinary()
+		if err != nil || !slices.Equal(round, data) {
+			t.Fatalf("MarshalBinary roundtrip mismatch: err=%v", err)
 		}
 		_ = dec.Has([]byte("probe"))
 		_ = dec.HasString("probe")
 	})
 }
 
-func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+func TestFuzzUnmarshalBinary_SeedReachability(t *testing.T) {
 	t.Parallel()
 	sawValid, sawInvalid := false, false
 	for _, data := range bloomFuzzSeeds() {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec BytesFilter
+		if err := dec.UnmarshalBinary(data); err != nil {
 			sawInvalid = true
 			continue
 		}

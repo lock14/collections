@@ -26,8 +26,9 @@
 // compatible filters for [Filter.Union] using [Filter.Clone].
 //
 // For deterministic, cross-process serializable filters over []byte and string
-// keys, use [BytesFilter] ([NewBytes], [NewBytesWithParams], [FromBytes], and
-// [BytesFilter.ToBytes]).
+// keys, use [BytesFilter] ([NewBytes], [NewBytesWithParams],
+// [BytesFilter.MarshalBinary], [BytesFilter.UnmarshalBinary], and
+// [BytesFilter.AppendBinary]).
 //
 // Zero-value reads (Has, BitLen, HashCount, SetBits, EstimatedCount,
 // EstimatedFalsePositiveRate, Compatible, Clone, Clear, String) behave safely

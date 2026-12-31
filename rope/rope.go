@@ -2,10 +2,10 @@
 // line-offset indexing of large strings.
 //
 // [Rope] stores immutable byte-string chunks inside a B+ tree augmented with
-// inline child byte lengths and newline counts. It implements [fmt.Stringer].
-// Choose rope when applying many non-contiguous insertions, deletions, or
-// replacements to large text buffers, or when querying byte offsets and
-// line/column coordinates without rescanning the document.
+// inline child byte lengths and newline counts. It implements [fmt.Stringer]
+// and [io.WriterTo]. Choose rope when applying many non-contiguous insertions,
+// deletions, or replacements to large text buffers, or when querying byte
+// offsets and line/column coordinates without rescanning the document.
 //
 // # Complexity
 //
@@ -18,7 +18,7 @@
 //   - Insert, Replace: O(log n + k)
 //   - Delete: O(log n)
 //   - Slice, Line: O(log n + k) (0 allocs/op when contained in one chunk)
-//   - Chunks, Lines, String: O(n)
+//   - Chunks, Lines, String, WriteTo: O(n)
 //   - Clone: O(nodes) sharing immutable leaf strings
 //
 // # Construction and behavior
@@ -38,6 +38,7 @@ package rope
 
 import (
 	"fmt"
+	"io"
 	"iter"
 	"strings"
 )
@@ -52,7 +53,10 @@ const (
 	maxTreeHeight = 16
 )
 
-var _ fmt.Stringer = (*Rope)(nil)
+var (
+	_ fmt.Stringer = (*Rope)(nil)
+	_ io.WriterTo  = (*Rope)(nil)
+)
 
 type leaf struct {
 	chunks   [maxLeafChunks]string
@@ -342,6 +346,24 @@ func (r *Rope) String() string {
 		return true
 	})
 	return sb.String()
+}
+
+// WriteTo writes the full contents of the rope to w by streaming immutable
+// chunks directly. It stops on the first write error and returns the total
+// bytes written so far.
+func (r *Rope) WriteTo(w io.Writer) (int64, error) {
+	var total int64
+	var writeErr error
+	yieldChunks(r.root, func(chunk string) bool {
+		n, err := io.WriteString(w, chunk)
+		total += int64(n)
+		if err != nil {
+			writeErr = err
+			return false
+		}
+		return true
+	})
+	return total, writeErr
 }
 
 func (t tree) empty() bool {

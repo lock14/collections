@@ -8,7 +8,6 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
 
@@ -20,7 +19,7 @@ type mapEntry[K, V any] struct {
 // MapSpec configures the Map property suite.
 type MapSpec[K, V comparable] struct {
 	// New creates an empty map under test.
-	New func() collections.Map[K, V]
+	New func() MapContract[K, V]
 	// Key generates keys for the map.
 	Key *rapid.Generator[K]
 	// Value generates values for the map.
@@ -29,25 +28,25 @@ type MapSpec[K, V comparable] struct {
 	// deterministic order.
 	OrderedIter bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, m collections.Map[K, V])
+	CheckInternal func(t *rapid.T, m MapContract[K, V])
 }
 
 // SequencedMapSpec configures the SequencedMap property suite.
 type SequencedMapSpec[K, V comparable] struct {
 	// New creates an empty unbounded insertion-order sequenced map under test.
-	New func() collections.SequencedMap[K, V]
+	New func() SequencedMapContract[K, V]
 	// Key generates keys for the map.
 	Key *rapid.Generator[K]
 	// Value generates values for the map.
 	Value *rapid.Generator[V]
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, m collections.SequencedMap[K, V])
+	CheckInternal func(t *rapid.T, m SequencedMapContract[K, V])
 }
 
 // SortedMapSpec configures the SortedMap property suite.
 type SortedMapSpec[K, V comparable] struct {
 	// New creates an empty sorted map under test.
-	New func() collections.SortedMap[K, V]
+	New func() SortedMapContract[K, V]
 	// Key generates keys for the map.
 	Key *rapid.Generator[K]
 	// Query optionally generates proximity and range query keys; defaults to
@@ -58,10 +57,10 @@ type SortedMapSpec[K, V comparable] struct {
 	// Compare defines the map's strict total key ordering.
 	Compare func(a, b K) int
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, m collections.SortedMap[K, V])
+	CheckInternal func(t *rapid.T, m SortedMapContract[K, V])
 }
 
-// Map verifies the collections.Map contract against Go's built-in map.
+// Map verifies the MapContract against Go's built-in map.
 func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 	t.Helper()
 
@@ -261,19 +260,19 @@ func Map[K, V comparable](t *testing.T, spec MapSpec[K, V]) {
 	wMap.Verify()
 }
 
-// SequencedMap verifies the collections.SequencedMap contract
+// SequencedMap verifies the SequencedMapContract
 // (insertion-order, unbounded) in addition to Map.
 func SequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K, V]) {
 	t.Helper()
 
 	Map(t, MapSpec[K, V]{
-		New:         func() collections.Map[K, V] { return spec.New() },
+		New:         func() MapContract[K, V] { return spec.New() },
 		Key:         spec.Key,
 		Value:       spec.Value,
 		OrderedIter: true,
-		CheckInternal: func(t *rapid.T, m collections.Map[K, V]) {
+		CheckInternal: func(t *rapid.T, m MapContract[K, V]) {
 			if spec.CheckInternal != nil {
-				spec.CheckInternal(t, m.(collections.SequencedMap[K, V]))
+				spec.CheckInternal(t, m.(SequencedMapContract[K, V]))
 			}
 		},
 	})
@@ -495,7 +494,7 @@ func SequencedMap[K, V comparable](t *testing.T, spec SequencedMapSpec[K, V]) {
 	})
 }
 
-// SortedMap verifies the collections.SortedMap contract (sorted keys,
+// SortedMap verifies the SortedMapContract (sorted keys,
 // proximity lookups, range-proximity duality, Higher and Lower stepping,
 // 9-iterator contracts, and stateful equivalence) in addition to Map.
 func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
@@ -507,13 +506,13 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 	}
 
 	Map(t, MapSpec[K, V]{
-		New:         func() collections.Map[K, V] { return spec.New() },
+		New:         func() MapContract[K, V] { return spec.New() },
 		Key:         spec.Key,
 		Value:       spec.Value,
 		OrderedIter: true,
-		CheckInternal: func(t *rapid.T, m collections.Map[K, V]) {
+		CheckInternal: func(t *rapid.T, m MapContract[K, V]) {
 			if spec.CheckInternal != nil {
-				spec.CheckInternal(t, m.(collections.SortedMap[K, V]))
+				spec.CheckInternal(t, m.(SortedMapContract[K, V]))
 			}
 		},
 	})
@@ -792,7 +791,7 @@ func SortedMap[K, V comparable](t *testing.T, spec SortedMapSpec[K, V]) {
 
 func assertSortedMapProximity[K, V comparable](
 	t *rapid.T,
-	m collections.SortedMap[K, V],
+	m SortedMapContract[K, V],
 	sorted []mapEntry[K, V],
 	q K,
 	cmpFn func(K, K) int,
@@ -859,7 +858,7 @@ func assertSortedMapProximity[K, V comparable](
 	}
 }
 
-func assertMapMatchesModel[K, V comparable](t *rapid.T, m collections.Map[K, V], model map[K]V) {
+func assertMapMatchesModel[K, V comparable](t *rapid.T, m MapContract[K, V], model map[K]V) {
 	t.Helper()
 	Equal(t, "Len", m.Len(), len(model))
 
@@ -903,7 +902,7 @@ func assertMapMatchesModel[K, V comparable](t *rapid.T, m collections.Map[K, V],
 }
 
 type orderedMapView[K, V any] interface {
-	collections.Map[K, V]
+	MapContract[K, V]
 	First() (K, V, bool)
 	Last() (K, V, bool)
 	Backward() iter.Seq2[K, V]

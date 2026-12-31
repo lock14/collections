@@ -123,7 +123,7 @@ func BenchmarkLinkedHashSet_First(b *testing.B) {
 	}
 }
 
-func BenchmarkLinkedHashSet_RetainAll(b *testing.B) {
+func BenchmarkLinkedHashSet_Intersect(b *testing.B) {
 	const size = 1000
 	other := linkedhashset.New[int](linkedhashset.WithCapacity(size / 2))
 	for i := 0; i < size; i += 2 {
@@ -137,7 +137,7 @@ func BenchmarkLinkedHashSet_RetainAll(b *testing.B) {
 			s.Add(i)
 		}
 		b.StartTimer()
-		s.RetainAll(other)
+		s.Intersect(other)
 		sinkInt = s.Len()
 	}
 }

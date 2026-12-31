@@ -1,8 +1,8 @@
 // Package linkedhashset provides a generic hash-backed set preserving insertion
 // or access order.
 //
-// [LinkedHashSet] implements [collections.SequencedSet] and [fmt.Stringer] on
-// top of [linkedhashmap.LinkedHashMap]. Choose linkedhashset for deterministic
+// [LinkedHashSet] implements [fmt.Stringer] on top of
+// [linkedhashmap.LinkedHashMap]. Choose linkedhashset for deterministic
 // encounter-order iteration, explicit front and back placement, or bounded
 // least recently used eviction. For unordered sets with lower overhead, use
 // package hashset; for sorted order, use package treeset.
@@ -12,9 +12,11 @@
 //   - Add, AddEvict, AddFirst, AddLast, Delete, Has, PopFirst, PopLast:
 //     average O(1)
 //   - First, Last, Len, Clear: O(1)
-//   - All, Backward: O(n)
+//   - All, Backward, DeleteFunc, RetainFunc: O(n)
 //   - AddAll, HasAll, DeleteAll: average O(m) for input size m
-//   - RetainAll: O(n) for Set arguments
+//   - Union: average O(m) for *LinkedHashSet
+//   - Intersect, Difference, Equal: average O(min(n, m)) or O(n) for
+//     *LinkedHashSet
 //
 // # Construction and behavior
 //
@@ -39,14 +41,10 @@ import (
 	"math"
 	"strings"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/linkedhashmap"
 )
 
-var (
-	_ collections.SequencedSet[int] = (*LinkedHashSet[int])(nil)
-	_ fmt.Stringer                  = (*LinkedHashSet[int])(nil)
-)
+var _ fmt.Stringer = (*LinkedHashSet[int])(nil)
 
 type config struct {
 	accessOrder bool
@@ -212,26 +210,76 @@ func (s *LinkedHashSet[T]) Delete(item T) {
 	s.m.Delete(item)
 }
 
-// DeleteAll removes every element of other from this set.
-func (s *LinkedHashSet[T]) DeleteAll(other collections.Set[T]) {
+// DeleteAll removes every element yielded by sequence from this set.
+func (s *LinkedHashSet[T]) DeleteAll(sequence iter.Seq[T]) {
 	if s.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
-		s.Clear()
-		return
+	prevBulk, prevSelf := s.inBulk, s.selfIter
+	s.inBulk = true
+	s.selfIter = false
+	defer s.restoreBulk(prevBulk, prevSelf)
+
+	var buf []T
+	buffered := false
+	for t := range sequence {
+		if buffered || s.selfIter {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Delete(t)
 	}
-	for t := range other.All() {
+	for _, t := range buf {
 		s.Delete(t)
 	}
 }
 
-// RetainAll retains only elements in this set that are also in other.
-func (s *LinkedHashSet[T]) RetainAll(other collections.Set[T]) {
-	if s.Len() == 0 {
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *LinkedHashSet[T]) DeleteFunc(del func(T) bool) {
+	if del == nil {
+		panic("linkedhashset: predicate cannot be nil")
+	}
+	for k := range s.m.Keys() {
+		if del(k) {
+			s.Delete(k)
+		}
+	}
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *LinkedHashSet[T]) RetainFunc(keep func(T) bool) {
+	if keep == nil {
+		panic("linkedhashset: predicate cannot be nil")
+	}
+	for k := range s.m.Keys() {
+		if !keep(k) {
+			s.Delete(k)
+		}
+	}
+}
+
+// Union adds every element present in other to s. A nil other set is treated
+// as empty.
+func (s *LinkedHashSet[T]) Union(other *LinkedHashSet[T]) {
+	if other == nil || other == s || other.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
+	for k := range other.m.Keys() {
+		s.Add(k)
+	}
+}
+
+// Intersect retains only elements in s that are also present in other. A nil
+// other set clears s.
+func (s *LinkedHashSet[T]) Intersect(other *LinkedHashSet[T]) {
+	if s.Len() == 0 || other == s {
+		return
+	}
+	if other == nil || other.Len() == 0 {
+		s.Clear()
 		return
 	}
 	for k := range s.m.Keys() {
@@ -239,6 +287,49 @@ func (s *LinkedHashSet[T]) RetainAll(other collections.Set[T]) {
 			s.Delete(k)
 		}
 	}
+}
+
+// Difference removes every element present in other from s. A nil other set is
+// treated as empty.
+func (s *LinkedHashSet[T]) Difference(other *LinkedHashSet[T]) {
+	if s.Len() == 0 || other == nil || other.Len() == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	if s.Len() <= other.Len() {
+		for k := range s.m.Keys() {
+			if other.Has(k) {
+				s.Delete(k)
+			}
+		}
+		return
+	}
+	for k := range other.m.Keys() {
+		s.Delete(k)
+	}
+}
+
+// Equal reports whether s and other contain the exact same elements regardless
+// of encounter order. A nil other set is treated as empty.
+func (s *LinkedHashSet[T]) Equal(other *LinkedHashSet[T]) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return s.Len() == 0
+	}
+	if s.Len() != other.Len() {
+		return false
+	}
+	for k := range s.m.Keys() {
+		if !other.Has(k) {
+			return false
+		}
+	}
+	return true
 }
 
 // Clear removes all elements from the set.
@@ -265,12 +356,9 @@ func (s *LinkedHashSet[T]) Has(item T) bool {
 	return s.m.Has(item)
 }
 
-// HasAll reports whether all elements in other are in the set.
-func (s *LinkedHashSet[T]) HasAll(other collections.Set[T]) bool {
-	if otherSet, ok := other.(*LinkedHashSet[T]); ok && otherSet == s {
-		return true
-	}
-	for item := range other.All() {
+// HasAll reports whether every element yielded by sequence is in the set.
+func (s *LinkedHashSet[T]) HasAll(sequence iter.Seq[T]) bool {
+	for item := range sequence {
 		if !s.Has(item) {
 			return false
 		}

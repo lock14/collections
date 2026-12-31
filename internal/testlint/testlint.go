@@ -29,11 +29,15 @@ type ignoreEntry struct {
 	reason string
 }
 
-// CheckDir scans all *_test.go files under root (skipping testdata and hidden
-// directories such as .git and .jj) and returns every test-hygiene violation.
+// CheckDir scans all Go files under root (skipping testdata and hidden
+// directories such as .git and .jj) and returns every test-hygiene violation,
+// including missing Example* coverage for exported constructors, functions, and
+// methods in non-internal packages.
 func CheckDir(root string) ([]Finding, error) {
 	fset := token.NewFileSet()
 	var findings []Finding
+
+	pkgs := make(map[string]*pkgExampleInfo)
 
 	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
@@ -46,7 +50,7 @@ func CheckDir(root string) ([]Finding, error) {
 			}
 			return nil
 		}
-		if !strings.HasSuffix(d.Name(), "_test.go") {
+		if !strings.HasSuffix(d.Name(), ".go") {
 			return nil
 		}
 		file, parseErr := parser.ParseFile(fset, path, nil, parser.ParseComments)
@@ -57,13 +61,133 @@ func CheckDir(root string) ([]Finding, error) {
 		if r, rErr := filepath.Rel(root, path); rErr == nil {
 			rel = filepath.ToSlash(r)
 		}
-		findings = append(findings, checkFile(fset, rel, file)...)
+		if strings.HasSuffix(d.Name(), "_test.go") {
+			findings = append(findings, checkFile(fset, rel, file)...)
+		}
+		pkgDir := filepath.ToSlash(filepath.Dir(rel))
+		if pkgDir == "internal" || strings.HasPrefix(pkgDir, "internal/") {
+			return nil
+		}
+		info := pkgs[pkgDir]
+		if info == nil {
+			info = &pkgExampleInfo{examples: make(map[string]bool)}
+			pkgs[pkgDir] = info
+		}
+		if strings.HasSuffix(d.Name(), "_test.go") {
+			for _, decl := range file.Decls {
+				fn, ok := decl.(*ast.FuncDecl)
+				if ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Example") {
+					info.examples[fn.Name.Name] = true
+				}
+			}
+			return nil
+		}
+		var ignoreFindings []Finding
+		ignores := parseIgnores(fset, file.Comments, rel, &ignoreFindings)
+		findings = append(findings, ignoreFindings...)
+		for _, ig := range ignores {
+			if ig.rule == "example-coverage" {
+				info.ignores = append(info.ignores, ig)
+			}
+		}
+		for _, decl := range file.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || !fn.Name.IsExported() {
+				continue
+			}
+			var symName string
+			if fn.Recv == nil || len(fn.Recv.List) == 0 {
+				symName = fn.Name.Name
+			} else {
+				recvName := receiverTypeName(fn.Recv.List[0].Type)
+				if recvName == "" || !ast.IsExported(recvName) {
+					continue
+				}
+				symName = recvName + "_" + fn.Name.Name
+			}
+			info.syms = append(info.syms, exportedSym{
+				file: rel,
+				line: fset.Position(fn.Pos()).Line,
+				name: symName,
+			})
+		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
-	return findings, nil
+
+	return append(findings, checkExampleCoverage(pkgs)...), nil
+}
+
+type exportedSym struct {
+	file string
+	line int
+	name string
+}
+
+type pkgExampleInfo struct {
+	syms     []exportedSym
+	ignores  []ignoreEntry
+	examples map[string]bool
+}
+
+func checkExampleCoverage(pkgs map[string]*pkgExampleInfo) []Finding {
+	var findings []Finding
+	for _, info := range pkgs {
+		for _, sym := range info.syms {
+			if symIgnored(info.ignores, sym.line) {
+				continue
+			}
+			exact := "Example" + sym.name
+			prefix := exact + "_"
+			if !hasExample(info.examples, exact, prefix) {
+				findings = append(findings, Finding{
+					File:    sym.file,
+					Line:    sym.line,
+					Rule:    "example-coverage",
+					Message: fmt.Sprintf("exported symbol %s is missing an %s or %s* example", sym.name, exact, prefix),
+				})
+			}
+		}
+	}
+	return findings
+}
+
+func symIgnored(ignores []ignoreEntry, line int) bool {
+	for _, ig := range ignores {
+		if ig.line == line || ig.line == line-1 {
+			return true
+		}
+	}
+	return false
+}
+
+func hasExample(examples map[string]bool, exact, prefix string) bool {
+	if examples[exact] {
+		return true
+	}
+	for ex := range examples {
+		if strings.HasPrefix(ex, prefix) {
+			return true
+		}
+	}
+	return false
+}
+
+func receiverTypeName(expr ast.Expr) string {
+	switch e := expr.(type) {
+	case *ast.StarExpr:
+		return receiverTypeName(e.X)
+	case *ast.IndexExpr:
+		return receiverTypeName(e.X)
+	case *ast.IndexListExpr:
+		return receiverTypeName(e.X)
+	case *ast.Ident:
+		return e.Name
+	default:
+		return ""
+	}
 }
 
 func checkFile(fset *token.FileSet, rel string, file *ast.File) []Finding {

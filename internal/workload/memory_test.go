@@ -627,10 +627,13 @@ func TestBloom_BytesFilterMemoryAndRoundTrip(t *testing.T) {
 	for _, u := range urls {
 		f.AddString(u)
 	}
-	raw := f.ToBytes()
-	decoded, err := bloom.FromBytes(raw)
+	raw, err := f.MarshalBinary()
 	if err != nil {
-		t.Fatalf("FromBytes failed: %v", err)
+		t.Fatalf("MarshalBinary failed: %v", err)
+	}
+	var decoded bloom.BytesFilter
+	if err := decoded.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary failed: %v", err)
 	}
 	for _, u := range urls {
 		if !decoded.HasString(u) {

@@ -6,9 +6,7 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/bitset"
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -17,8 +15,8 @@ func TestTreeSet_Properties(t *testing.T) {
 	t.Parallel()
 
 	t.Run("DefaultDegree", func(t *testing.T) {
-		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
-			New:     func() collections.SortedSet[int] { return New[int]() },
+		proptest.SortedSet(t, proptest.SortedSetSpec[*TreeSet[int], int]{
+			New:     func() *TreeSet[int] { return New[int]() },
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Compare: cmp.Compare[int],
@@ -26,8 +24,8 @@ func TestTreeSet_Properties(t *testing.T) {
 	})
 
 	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
-		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
-			New:     func() collections.SortedSet[int] { return New[int](WithDegree(2)) },
+		proptest.SortedSet(t, proptest.SortedSetSpec[*TreeSet[int], int]{
+			New:     func() *TreeSet[int] { return New[int](WithDegree(2)) },
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Compare: cmp.Compare[int],
@@ -35,9 +33,9 @@ func TestTreeSet_Properties(t *testing.T) {
 	})
 
 	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
-		proptest.SortedSet(t, proptest.SortedSetSpec[int]{
-			New: func() collections.SortedSet[int] {
+		rev := func(a, b int) int { return cmp.Compare(b, a) }
+		proptest.SortedSet(t, proptest.SortedSetSpec[*TreeSet[int], int]{
+			New: func() *TreeSet[int] {
 				return NewFunc[int](rev, WithDegree(3))
 			},
 			Elem:    rapid.IntRange(-40, 40),
@@ -271,7 +269,7 @@ func TestTreeSet_Properties(t *testing.T) {
 	}, func(a, b *TreeSet[int]) *TreeSet[int] {
 		out := New[int]()
 		out.AddAll(a.All())
-		out.RetainAll(b)
+		out.Intersect(b)
 		return out
 	})
 }

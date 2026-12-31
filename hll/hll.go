@@ -3,9 +3,10 @@
 //
 // [Sketch] estimates the number of distinct elements in fixed memory using
 // 2^p single-byte registers and deterministic fixed-seed MurmurHash3-x64-128
-// hashing. It implements [fmt.Stringer], supports lossless [Sketch.Union]
-// merges across independent sketches of matching precision, and encodes to a
-// compact portable binary format via [Sketch.ToBytes] and [FromBytes].
+// hashing. It implements [fmt.Stringer], [encoding.BinaryMarshaler],
+// [encoding.BinaryUnmarshaler], and [encoding.BinaryAppender], supports
+// lossless [Sketch.Union] merges across independent sketches of matching
+// precision, and encodes to a compact portable binary format.
 //
 // # Complexity
 //
@@ -13,19 +14,21 @@
 //
 //   - Add, AddString, AddHash, Precision: O(1), 0 allocs/op
 //   - AddAll: O(k) for k input elements
-//   - Count, Clear, Union, Clone, ToBytes: O(m)
+//   - Count, Clear, Union, Clone, MarshalBinary, AppendBinary,
+//     UnmarshalBinary: O(m)
 //
 // # Construction and behavior
 //
 // Construct a sketch with [New] and optional [WithPrecision] (between
 // [MinPrecision] and [MaxPrecision], default [DefaultPrecision]), or decode a
-// serialized sketch with [FromBytes].
+// serialized sketch with [Sketch.UnmarshalBinary].
 //
-// Zero-value reads (Count, Precision, Compatible, Clone, Clear, ToBytes,
-// String) behave safely as an empty sketch. Calling Add, AddString, AddHash,
-// or non-empty AddAll on a zero-value [Sketch] panics. [New] panics if an
-// option is nil or precision is outside [MinPrecision, MaxPrecision].
-// [Sketch.Union] panics if the sketches are incompatible.
+// Zero-value reads (Count, Precision, Compatible, Clone, Clear, String) behave
+// safely as an empty sketch. Calling MarshalBinary or AppendBinary on a
+// zero-value [Sketch] returns an error. Calling Add, AddString, AddHash, or
+// non-empty AddAll on a zero-value [Sketch] panics. [New] panics if an option
+// is nil or precision is outside [MinPrecision, MaxPrecision]. [Sketch.Union]
+// panics if the sketches are incompatible.
 //
 // # Concurrency
 //
@@ -33,6 +36,7 @@
 package hll
 
 import (
+	"encoding"
 	"errors"
 	"fmt"
 	"iter"
@@ -56,7 +60,12 @@ const (
 	wireHeaderSize = 8
 )
 
-var _ fmt.Stringer = (*Sketch)(nil)
+var (
+	_ fmt.Stringer               = (*Sketch)(nil)
+	_ encoding.BinaryMarshaler   = (*Sketch)(nil)
+	_ encoding.BinaryUnmarshaler = (*Sketch)(nil)
+	_ encoding.BinaryAppender    = (*Sketch)(nil)
+)
 
 type config struct {
 	precision int
@@ -74,8 +83,8 @@ func WithPrecision(precision int) Option {
 }
 
 // Sketch is a HyperLogLog cardinality estimator. Zero-value reads behave
-// safely as an empty sketch; construct with New or FromBytes before adding
-// elements.
+// safely as an empty sketch; construct with New or UnmarshalBinary before
+// adding elements.
 type Sketch struct {
 	p    uint8
 	regs []uint8
@@ -100,62 +109,67 @@ func New(opts ...Option) *Sketch {
 	}
 }
 
-// FromBytes decodes a Sketch previously encoded by ToBytes. It validates the
-// magic bytes, version, precision, reserved header bytes, payload length, and
-// register bounds.
-func FromBytes(data []byte) (*Sketch, error) {
+// UnmarshalBinary decodes a Sketch previously encoded by MarshalBinary or
+// AppendBinary into h. It validates the magic bytes, version, precision,
+// reserved header bytes, payload length, and register bounds. If decoding
+// fails, h is left unchanged.
+func (h *Sketch) UnmarshalBinary(data []byte) error {
 	if len(data) < wireHeaderSize {
-		return nil, errors.New("hll: truncated header")
+		return errors.New("hll: truncated header")
 	}
 	if string(data[0:4]) != wireMagic {
-		return nil, errors.New("hll: invalid magic bytes")
+		return errors.New("hll: invalid magic bytes")
 	}
 	if data[4] != wireVersion {
-		return nil, fmt.Errorf("hll: unsupported version %d", data[4])
+		return fmt.Errorf("hll: unsupported version %d", data[4])
 	}
 	p := int(data[5])
 	if p < MinPrecision || p > MaxPrecision {
-		return nil, fmt.Errorf("hll: invalid precision %d", p)
+		return fmt.Errorf("hll: invalid precision %d", p)
 	}
 	if data[6] != 0 || data[7] != 0 {
-		return nil, errors.New("hll: non-zero reserved header bytes")
+		return errors.New("hll: non-zero reserved header bytes")
 	}
 	m := 1 << uint(p)
 	if len(data) != wireHeaderSize+m {
-		return nil, fmt.Errorf("hll: invalid payload length %d, want %d", len(data), wireHeaderSize+m)
+		return fmt.Errorf("hll: invalid payload length %d, want %d", len(data), wireHeaderSize+m)
 	}
 	maxRank := uint8(64 - p + 1)
 	regs := make([]uint8, m)
 	copy(regs, data[wireHeaderSize:])
 	for _, r := range regs {
 		if r > maxRank {
-			return nil, fmt.Errorf("hll: register value %d exceeds max %d", r, maxRank)
+			return fmt.Errorf("hll: register value %d exceeds max %d", r, maxRank)
 		}
 	}
-	return &Sketch{
-		p:    uint8(p),
-		regs: regs,
-	}, nil
+	h.p = uint8(p)
+	h.regs = regs
+	return nil
 }
 
-// ToBytes encodes the sketch into a portable byte slice. It returns nil if the
-// sketch is uninitialized.
-func (h *Sketch) ToBytes() []byte {
+// AppendBinary appends the portable binary encoding of h to b and returns the
+// extended buffer. It returns an error if h is uninitialized.
+func (h *Sketch) AppendBinary(b []byte) ([]byte, error) {
 	if len(h.regs) == 0 {
-		return nil
+		return nil, errors.New("hll: cannot marshal uninitialized sketch")
 	}
-	out := make([]byte, wireHeaderSize+len(h.regs))
-	copy(out[0:4], wireMagic)
-	out[4] = wireVersion
-	out[5] = h.p
-	copy(out[wireHeaderSize:], h.regs)
-	return out
+	b = slices.Grow(b, wireHeaderSize+len(h.regs))
+	b = append(b, wireMagic...)
+	b = append(b, wireVersion, h.p, 0, 0)
+	b = append(b, h.regs...)
+	return b, nil
+}
+
+// MarshalBinary encodes the sketch into a portable byte slice. It returns an
+// error if h is uninitialized.
+func (h *Sketch) MarshalBinary() ([]byte, error) {
+	return h.AppendBinary(nil)
 }
 
 // Add inserts item into the sketch. It panics if the sketch is uninitialized.
 func (h *Sketch) Add(item []byte) {
 	if len(h.regs) == 0 {
-		panic("hll: sketch is uninitialized; construct with New or FromBytes")
+		panic("hll: sketch is uninitialized; construct with New or UnmarshalBinary")
 	}
 	h.addHash(dethash.Sum64(item))
 }
@@ -164,7 +178,7 @@ func (h *Sketch) Add(item []byte) {
 // sketch is uninitialized.
 func (h *Sketch) AddString(item string) {
 	if len(h.regs) == 0 {
-		panic("hll: sketch is uninitialized; construct with New or FromBytes")
+		panic("hll: sketch is uninitialized; construct with New or UnmarshalBinary")
 	}
 	h.addHash(dethash.Sum64String(item))
 }
@@ -173,7 +187,7 @@ func (h *Sketch) AddString(item string) {
 // sketch is uninitialized.
 func (h *Sketch) AddHash(hash uint64) {
 	if len(h.regs) == 0 {
-		panic("hll: sketch is uninitialized; construct with New or FromBytes")
+		panic("hll: sketch is uninitialized; construct with New or UnmarshalBinary")
 	}
 	h.addHash(hash)
 }

@@ -6,8 +6,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -102,12 +100,12 @@ func TestTreeMap_Properties(t *testing.T) {
 
 	t.Run("DefaultDegree", func(t *testing.T) {
 		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
-			New:     func() collections.SortedMap[int, int] { return New[int, int]() },
+			New:     func() proptest.SortedMapContract[int, int] { return New[int, int]() },
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: cmp.Compare[int],
-			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m proptest.SortedMapContract[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
@@ -115,30 +113,30 @@ func TestTreeMap_Properties(t *testing.T) {
 
 	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
 		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
-			New: func() collections.SortedMap[int, int] {
+			New: func() proptest.SortedMapContract[int, int] {
 				return New[int, int](WithDegree(2))
 			},
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: cmp.Compare[int],
-			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m proptest.SortedMapContract[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
 	})
 
 	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
-		rev := comparator.Reverse(comparator.NaturalOrder[int]())
+		rev := func(a, b int) int { return cmp.Compare(b, a) }
 		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
-			New: func() collections.SortedMap[int, int] {
+			New: func() proptest.SortedMapContract[int, int] {
 				return NewFunc[int, int](rev, WithDegree(3))
 			},
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: rev,
-			CheckInternal: func(t *rapid.T, m collections.SortedMap[int, int]) {
+			CheckInternal: func(t *rapid.T, m proptest.SortedMapContract[int, int]) {
 				checkBTreeInvariants(t, m.(*TreeMap[int, int]))
 			},
 		})
