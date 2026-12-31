@@ -51,7 +51,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
   `collections.Map[K, P]` with key reprioritization and deletion.
 - [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular
   buffer.
-- [rope](https://pkg.go.dev/github.com/lock14/collections/rope): AVL-balanced text rope with line and column indexing.
+- [rope](https://pkg.go.dev/github.com/lock14/collections/rope): B-tree text rope with line and column indexing.
 - [treemap](https://pkg.go.dev/github.com/lock14/collections/treemap): B-tree `collections.SortedMap[K, V]` with range
   and proximity queries.
 - [treeset](https://pkg.go.dev/github.com/lock14/collections/treeset): B-tree `collections.SortedSet[T]` with range and

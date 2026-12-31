@@ -742,6 +742,73 @@ func BenchmarkWorkload_Rope_MultiEdit(b *testing.B) {
 	}
 }
 
+func BenchmarkWorkload_Rope_LargeDocumentEditor(b *testing.B) {
+	const traceLen = 65536
+	doc := strings.Repeat("package main\nfunc handler(id int) int { return id * 2 }\n", 18000)
+	base := forceGC()
+	r := rope.New(doc)
+	after := forceGC()
+	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
+	gcScan := measureGCScan(r, 3)
+
+	lines := r.LineCount() - 1
+	trace := buildZipfTrace(lines, traceLen, 179)
+	patch := "// edited"
+	multiNew := "func updated(id int) int {\n\t// comment line one\n\t// comment line two\n\treturn id + 1\n}\nfunc helper() int { return 0 }\n"
+	const multiLen = 120
+	if len(multiNew) < multiLen {
+		multiNew += strings.Repeat(" ", multiLen-len(multiNew))
+	} else {
+		multiNew = multiNew[:multiLen]
+	}
+
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		line := trace[i&(traceLen-1)]
+		mod := i % 10
+		switch {
+		case mod < 2:
+			off := r.LineStart(line)
+			benchSinkInt = off
+		case mod < 4:
+			off := r.LineColToOffset(line, 4)
+			l, c := r.OffsetToLineCol(off)
+			benchSinkInt = l + c
+		case mod < 5:
+			off := r.LineStart(line)
+			l, c := r.OffsetToLineCol(off + 10)
+			benchSinkInt = l + c
+		case mod < 6:
+			off := r.LineStart(line)
+			benchSinkString = r.Slice(off, off+24)
+		case mod < 7:
+			benchSinkString = r.Line(line)
+		case mod < 8:
+			off := r.LineStart(line)
+			r.Insert(off, patch)
+			r.Delete(off, off+len(patch))
+			benchSinkInt = r.Len()
+		case mod < 9:
+			off := r.LineStart(line)
+			r.Replace(off, off+len(patch), "/* edit */")
+			r.Replace(off, off+len("/* edit */"), patch)
+			benchSinkInt = r.Len()
+		default:
+			off := r.LineStart(line)
+			if off+multiLen <= r.Len() {
+				orig := r.Slice(off, off+multiLen)
+				r.Replace(off, off+multiLen, multiNew)
+				r.Replace(off, off+len(multiNew), orig)
+				benchSinkInt = r.Len()
+			}
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(float64(liveBytes)/(float64(len(doc))/1024.0), "live-B/KiB")
+	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+	runtime.KeepAlive(r)
+}
+
 func BenchmarkWorkload_HLL_DistinctUsers(b *testing.B) {
 	const (
 		vocab    = 10000

@@ -680,6 +680,58 @@ func TestRope_LargeDeleteFromSingleBigString(t *testing.T) {
 	}, 15.0)
 }
 
+func TestRope_LargeDocMemoryAndGCScan(t *testing.T) {
+	doc := strings.Repeat("package main\nfunc handler(id int) int { return id * 2 }\n", 18000)
+	base := forceGC()
+	r := rope.New(doc)
+	after := forceGC()
+	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
+	liveObjs := heapDelta(after.HeapObjects, base.HeapObjects)
+	gcScan := measureGCScan(r, 5)
+	runtime.KeepAlive(doc)
+
+	overhead := float64(liveBytes) / float64(len(doc))
+	objsPerKiB := float64(liveObjs) / (float64(len(doc)) / 1024.0)
+	t.Logf("live_MiB=%.2f overhead_ratio=%.2f objs_per_kib=%.2f gc_ms_per_cycle=%.3f",
+		float64(liveBytes)/(1024*1024),
+		overhead,
+		objsPerKiB,
+		float64(gcScan.Microseconds())/1000.0,
+	)
+	if liveBytes == 0 {
+		t.Fatal("expected non-zero live heap allocation")
+	}
+	if overhead >= 1.35 {
+		t.Errorf("Rope overhead ratio %.2f exceeds 1.35 threshold", overhead)
+	}
+}
+
+func TestRope_ManySmallInstances(t *testing.T) {
+	const instanceCount = 5000
+	sample := "0123456789abcdef0123456789abcdef" // 32 bytes
+
+	base := forceGC()
+	ropes := make([]*rope.Rope, instanceCount)
+	for i := range ropes {
+		ropes[i] = rope.New(sample)
+	}
+	after := forceGC()
+	liveBytes := heapDelta(after.HeapAlloc, base.HeapAlloc)
+	runtime.KeepAlive(ropes)
+
+	bytesPerRope := float64(liveBytes) / float64(instanceCount)
+	t.Logf("total_MiB=%.2f bytes_per_rope=%.1f",
+		float64(liveBytes)/(1024*1024),
+		bytesPerRope,
+	)
+	if liveBytes == 0 {
+		t.Fatal("expected non-zero live heap allocation")
+	}
+	if bytesPerRope >= 512 {
+		t.Errorf("small Rope uses %.1f B/rope (exceeds 512 B/rope threshold)", bytesPerRope)
+	}
+}
+
 func TestHLL_And_CountMin_Accuracy(t *testing.T) {
 	const distinct = 10000
 	h := hll.New(hll.WithPrecision(14))

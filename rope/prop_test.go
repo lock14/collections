@@ -9,39 +9,83 @@ import (
 	"pgregory.net/rapid"
 )
 
-func checkAVL(t *rapid.T, n *node) {
-	if n == nil {
+func checkBTree(t *rapid.T, rt tree) {
+	proptest.True(t, "root leaf/branch exclusive", rt.leaf == nil || rt.branch == nil)
+	if rt.empty() {
 		return
 	}
-	if n.leaf != "" {
-		proptest.True(t, "no internal children on leaf", n.left == nil && n.right == nil)
-		proptest.Equal(t, "leaf byteLen", n.byteLen, len(n.leaf))
-		proptest.Equal(t, "leaf newlines", n.newlines, strings.Count(n.leaf, "\n"))
-		proptest.Equal(t, "leaf height", n.height, 1)
+	checkBTreeNode(t, rt, true, rt.height())
+}
+
+func checkBTreeNode(t *rapid.T, rt tree, isRoot bool, wantHeight int) {
+	proptest.True(t, "node leaf/branch exclusive", rt.leaf == nil || rt.branch == nil)
+	proptest.Equal(t, "node height", rt.height(), wantHeight)
+	if rt.leaf != nil {
+		lf := rt.leaf
+		minC := minLeafChunks
+		if isRoot {
+			minC = 1
+		}
+		proptest.True(t, "leaf count bounds", lf.count >= minC && lf.count <= maxLeafChunks)
+		sumLen, sumNL := 0, 0
+		for i := range lf.count {
+			c := lf.chunks[i]
+			proptest.True(t, "chunk length bounds", len(c) > 0 && len(c) <= maxLeafBytes)
+			proptest.Equal(t, "chunk newline count", lf.nl[i], strings.Count(c, "\n"))
+			sumLen += len(c)
+			sumNL += lf.nl[i]
+		}
+		for i := lf.count; i < maxLeafChunks; i++ {
+			proptest.True(t, "leaf tail cleared", lf.chunks[i] == "" && lf.nl[i] == 0)
+		}
+		proptest.Equal(t, "leaf byteLen", lf.byteLen, sumLen)
+		proptest.Equal(t, "leaf newlines", lf.newlines, sumNL)
 		return
 	}
-	proptest.True(t, "branch has children", n.left != nil && n.right != nil)
-	checkAVL(t, n.left)
-	checkAVL(t, n.right)
-	proptest.Equal(t, "branch byteLen", n.byteLen, n.left.byteLen+n.right.byteLen)
-	proptest.Equal(t, "branch newlines", n.newlines, n.left.newlines+n.right.newlines)
-	bal := n.left.height - n.right.height
-	proptest.True(t, "AVL balance", bal >= -1 && bal <= 1)
-	wantH := max(n.left.height, n.right.height) + 1
-	proptest.Equal(t, "branch height", n.height, wantH)
+	b := rt.branch
+	proptest.True(t, "branch height >= 1", b.height >= 1)
+	minC := minChildren
+	if isRoot {
+		minC = 2
+	}
+	proptest.True(t, "branch count bounds", b.count >= minC && b.count <= maxChildren)
+	sumLen, sumNL := 0, 0
+	for i := range b.count {
+		if b.height == 1 {
+			proptest.True(t, "height-1 leaf present", b.leaves[i] != nil)
+			proptest.True(t, "height-1 children unused", b.children[i] == nil)
+			checkBTreeNode(t, tree{leaf: b.leaves[i]}, false, 0)
+			proptest.Equal(t, "childLen", b.childLen[i], b.leaves[i].byteLen)
+			proptest.Equal(t, "childNL", b.childNL[i], b.leaves[i].newlines)
+		} else {
+			proptest.True(t, "branch child present", b.children[i] != nil)
+			proptest.True(t, "branch leaves unused", b.leaves[i] == nil)
+			checkBTreeNode(t, tree{branch: b.children[i]}, false, b.height-1)
+			proptest.Equal(t, "childLen", b.childLen[i], b.children[i].byteLen)
+			proptest.Equal(t, "childNL", b.childNL[i], b.children[i].newlines)
+		}
+		sumLen += b.childLen[i]
+		sumNL += b.childNL[i]
+	}
+	for i := b.count; i < maxChildren; i++ {
+		proptest.True(t, "branch tail cleared",
+			b.children[i] == nil && b.leaves[i] == nil && b.childLen[i] == 0 && b.childNL[i] == 0)
+	}
+	proptest.Equal(t, "branch byteLen", b.byteLen, sumLen)
+	proptest.Equal(t, "branch newlines", b.newlines, sumNL)
 }
 
 func TestRope_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.Check(t, "Stateful_model_equivalence_and_AVL_invariants", func(t *rapid.T) {
+	proptest.Check(t, "Stateful_model_equivalence_and_BTree_invariants", func(t *rapid.T) {
 		r := New("")
 		model := ""
 		textGen := rapid.StringMatching(`[a-z\n]{0,40}`)
 
 		t.Repeat(map[string]func(*rapid.T){
 			"": func(t *rapid.T) {
-				checkAVL(t, r.root)
+				checkBTree(t, r.root)
 				proptest.Equal(t, "Len", r.Len(), len(model))
 				proptest.Equal(t, "String", r.String(), model)
 				wantLines := strings.Split(model, "\n")
@@ -80,12 +124,13 @@ func TestRope_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "MultiLeaf_model_equivalence_and_index_operations", func(t *rapid.T) {
-		seed := strings.Repeat("alpha\nbeta\ngamma\n", 120) // > 2 KiB, multi-leaf
+		seed := strings.Repeat("alpha\nbeta\ngamma\n", 1000) // ~17 KiB, multi-leaf branch tree
 		r := New(seed)
+		proptest.True(t, "seed builds multi-level tree", r.root.height() >= 1)
 		model := seed
 
 		checkIndex := func(t *rapid.T) {
-			checkAVL(t, r.root)
+			checkBTree(t, r.root)
 			proptest.Equal(t, "Len", r.Len(), len(model))
 			proptest.Equal(t, "String", r.String(), model)
 			proptest.Equal(t, "Chunks concat", strings.Join(slices.Collect(r.Chunks()), ""), model)
@@ -124,7 +169,7 @@ func TestRope_Properties(t *testing.T) {
 			switch op {
 			case 0:
 				off := rapid.IntRange(0, len(model)).Draw(t, "insOff")
-				chunk := strings.Repeat(rapid.StringMatching(`[a-z\n]{1,12}`).Draw(t, "chunk"), 40)
+				chunk := strings.Repeat(rapid.StringMatching(`[a-z\n]{1,16}`).Draw(t, "chunk"), 120)
 				r.Insert(off, chunk)
 				model = model[:off] + chunk + model[off:]
 			case 1:
@@ -135,7 +180,10 @@ func TestRope_Properties(t *testing.T) {
 			case 2:
 				a := rapid.IntRange(0, len(model)).Draw(t, "repA")
 				b := rapid.IntRange(a, len(model)).Draw(t, "repB")
-				chunk := rapid.StringMatching(`[0-9\n]{0,300}`).Draw(t, "repChunk")
+				chunk := rapid.StringMatching(`[0-9\n]{0,600}`).Draw(t, "repChunk")
+				if rapid.Bool().Draw(t, "doubleChunk") {
+					chunk += chunk
+				}
 				r.Replace(a, b, chunk)
 				model = model[:a] + chunk + model[b:]
 			}
@@ -158,7 +206,7 @@ func TestRope_Properties(t *testing.T) {
 		Observe:  (*Rope).String,
 		Equal:    func(a, b string) bool { return a == b },
 		CheckInternal: func(t *rapid.T, r *Rope) {
-			checkAVL(t, r.root)
+			checkBTree(t, r.root)
 		},
 	})
 	proptest.MonoidHomomorphism(
@@ -232,33 +280,96 @@ func TestRope_EmpiricalComplexity(t *testing.T) {
 	_, _ = sinkB, sinkI
 }
 
-func checkAVLTest(t testing.TB, n *node) {
+func checkBTreeTest(t testing.TB, rt tree) {
 	t.Helper()
-	if n == nil {
+	if rt.leaf != nil && rt.branch != nil {
+		t.Fatal("tree has both leaf and branch")
+	}
+	if rt.empty() {
 		return
 	}
-	if n.leaf != "" {
-		if n.left != nil || n.right != nil {
-			t.Fatal("leaf node has children")
+	checkBTreeNodeTest(t, rt, true, rt.height())
+}
+
+func checkBTreeNodeTest(t testing.TB, rt tree, isRoot bool, wantHeight int) {
+	t.Helper()
+	if rt.leaf != nil && rt.branch != nil {
+		t.Fatal("node has both leaf and branch")
+	}
+	if rt.height() != wantHeight {
+		t.Fatalf("node height = %d, want %d", rt.height(), wantHeight)
+	}
+	if rt.leaf != nil {
+		lf := rt.leaf
+		minC := minLeafChunks
+		if isRoot {
+			minC = 1
 		}
-		if n.byteLen != len(n.leaf) || n.newlines != strings.Count(n.leaf, "\n") || n.height != 1 {
-			t.Fatal("invalid leaf metadata")
+		if lf.count < minC || lf.count > maxLeafChunks {
+			t.Fatalf("leaf count %d out of [%d, %d]", lf.count, minC, maxLeafChunks)
+		}
+		sumLen, sumNL := 0, 0
+		for i := range lf.count {
+			c := lf.chunks[i]
+			if len(c) == 0 || len(c) > maxLeafBytes {
+				t.Fatalf("chunk %d length %d out of (0, %d]", i, len(c), maxLeafBytes)
+			}
+			if lf.nl[i] != strings.Count(c, "\n") {
+				t.Fatalf("chunk %d newline mismatch", i)
+			}
+			sumLen += len(c)
+			sumNL += lf.nl[i]
+		}
+		for i := lf.count; i < maxLeafChunks; i++ {
+			if lf.chunks[i] != "" || lf.nl[i] != 0 {
+				t.Fatalf("leaf tail slot %d not cleared", i)
+			}
+		}
+		if lf.byteLen != sumLen || lf.newlines != sumNL {
+			t.Fatalf("leaf metadata mismatch: len=%d/%d nl=%d/%d", lf.byteLen, sumLen, lf.newlines, sumNL)
 		}
 		return
 	}
-	if n.left == nil || n.right == nil {
-		t.Fatal("branch node missing child")
+	b := rt.branch
+	if b.height < 1 {
+		t.Fatalf("branch height %d < 1", b.height)
 	}
-	checkAVLTest(t, n.left)
-	checkAVLTest(t, n.right)
-	bal := n.left.height - n.right.height
-	if bal < -1 || bal > 1 {
-		t.Fatalf("AVL balance out of range: %d", bal)
+	minC := minChildren
+	if isRoot {
+		minC = 2
 	}
-	if n.byteLen != n.left.byteLen+n.right.byteLen ||
-		n.newlines != n.left.newlines+n.right.newlines ||
-		n.height != max(n.left.height, n.right.height)+1 {
-		t.Fatal("invalid branch metadata")
+	if b.count < minC || b.count > maxChildren {
+		t.Fatalf("branch count %d out of [%d, %d]", b.count, minC, maxChildren)
+	}
+	sumLen, sumNL := 0, 0
+	for i := range b.count {
+		if b.height == 1 {
+			if b.leaves[i] == nil || b.children[i] != nil {
+				t.Fatalf("height-1 branch slot %d invalid", i)
+			}
+			checkBTreeNodeTest(t, tree{leaf: b.leaves[i]}, false, 0)
+			if b.childLen[i] != b.leaves[i].byteLen || b.childNL[i] != b.leaves[i].newlines {
+				t.Fatalf("height-1 branch metadata mismatch at %d", i)
+			}
+		} else {
+			if b.children[i] == nil || b.leaves[i] != nil {
+				t.Fatalf("branch slot %d invalid", i)
+			}
+			checkBTreeNodeTest(t, tree{branch: b.children[i]}, false, b.height-1)
+			if b.childLen[i] != b.children[i].byteLen || b.childNL[i] != b.children[i].newlines {
+				t.Fatalf("branch metadata mismatch at %d", i)
+			}
+		}
+		sumLen += b.childLen[i]
+		sumNL += b.childNL[i]
+	}
+	for i := b.count; i < maxChildren; i++ {
+		if b.children[i] != nil || b.leaves[i] != nil || b.childLen[i] != 0 || b.childNL[i] != 0 {
+			t.Fatalf("branch tail slot %d not cleared", i)
+		}
+	}
+	if b.byteLen != sumLen || b.newlines != sumNL {
+		t.Fatalf("branch summary mismatch: len=%d/%d nl=%d/%d", b.byteLen, sumLen, b.newlines, sumNL)
 	}
 }
 
@@ -303,16 +414,16 @@ func runRopeFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) int {
 			s := sb.String()
 			r.Insert(off, s)
 			model = model[:off] + s + model[off:]
-		case 1: // insert repeated multi-leaf chunk
+		case 1: // insert repeated multi-leaf chunk (~1.5 KiB)
 			if i+1 > len(script) {
 				break
 			}
 			off := int(script[i]) % (len(model) + 1)
 			i++
-			if len(model) > 4096 {
+			if len(model) > 32768 {
 				continue
 			}
-			chunk := strings.Repeat("xy\nz", 48)
+			chunk := strings.Repeat("xy\nz", 384)
 			r.Insert(off, chunk)
 			model = model[:off] + chunk + model[off:]
 		case 2: // delete
@@ -342,7 +453,7 @@ func runRopeFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) int {
 			r.Clear()
 			model = ""
 		}
-		checkAVLTest(t, r.root)
+		checkBTreeTest(t, r.root)
 		if r.Len() != len(model) || r.String() != model {
 			t.Fatalf("rope mismatch: len=%d model=%d", r.Len(), len(model))
 		}
