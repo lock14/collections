@@ -1,8 +1,8 @@
 // Package heap provides a generic binary heap priority queue.
 //
-// [Heap] implements [collections.Queue] and [fmt.Stringer] over a contiguous
-// slice. Choose heap when repeatedly extracting the minimum or maximum element
-// according to natural ordering or a custom [comparator.Comparator]. For full
+// [Heap] implements [fmt.Stringer] over a contiguous slice. Choose heap when
+// repeatedly extracting the minimum or maximum element according to natural
+// ordering or a custom comparison function matching [cmp.Compare]. For full
 // sorted iteration, range queries, or membership lookups, use package treeset.
 //
 // # Complexity
@@ -35,15 +35,9 @@ import (
 	"fmt"
 	"iter"
 	"strings"
-
-	"github.com/lock14/collections"
-	"github.com/lock14/collections/comparator"
 )
 
-var (
-	_ collections.Queue[int] = (*Heap[int])(nil)
-	_ fmt.Stringer           = (*Heap[int])(nil)
-)
+var _ fmt.Stringer = (*Heap[int])(nil)
 
 const (
 	// DefaultCapacity is the default initial capacity for a Heap.
@@ -70,7 +64,7 @@ func WithCapacity(capacity int) Option {
 // empty heap; construct with New, NewMax, or NewFunc before pushing elements.
 type Heap[T any] struct {
 	elements   []T
-	comparator comparator.Comparator[T]
+	comparator func(a, b T) int
 	inBulk     bool
 	selfIter   bool
 }
@@ -78,18 +72,18 @@ type Heap[T any] struct {
 // New creates a min-heap for cmp.Ordered types using natural ordering. It
 // panics if capacity is negative or an option is nil.
 func New[T cmp.Ordered](opts ...Option) *Heap[T] {
-	return NewFunc(comparator.NaturalOrder[T](), opts...)
+	return NewFunc(cmp.Compare[T], opts...)
 }
 
 // NewMax creates a max-heap for cmp.Ordered types using reversed natural
 // ordering. It panics if capacity is negative or an option is nil.
 func NewMax[T cmp.Ordered](opts ...Option) *Heap[T] {
-	return NewFunc(comparator.Reverse(comparator.NaturalOrder[T]()), opts...)
+	return NewFunc(func(a, b T) int { return cmp.Compare(b, a) }, opts...)
 }
 
 // NewFunc creates a heap ordered by cmpFunc. It panics if cmpFunc is nil, if
 // capacity is negative, or if an option is nil.
-func NewFunc[T any](cmpFunc comparator.Comparator[T], opts ...Option) *Heap[T] {
+func NewFunc[T any](cmpFunc func(a, b T) int, opts ...Option) *Heap[T] {
 	if cmpFunc == nil {
 		panic("heap: comparator cannot be nil")
 	}

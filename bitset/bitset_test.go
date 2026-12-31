@@ -71,8 +71,11 @@ func TestBitSet_Operations(t *testing.T) {
 				}
 				s.Delete(-1)
 				s.ClearBit(10)
-				if b := s.ToBytes(); len(b) != 0 {
-					t.Fatalf("ToBytes() = %v, want empty", b)
+				if b, err := s.MarshalBinary(); err != nil || len(b) != 0 {
+					t.Fatalf("MarshalBinary() = (%v, %v), want empty", b, err)
+				}
+				if b, err := s.AppendBinary([]byte("hdr:")); err != nil || string(b) != "hdr:" {
+					t.Fatalf("AppendBinary() = (%q, %v), want hdr:", b, err)
 				}
 				s.Add(5)
 				if s.Len() != 1 || s.BitLen() != 6 || s.String() != "[5]" {
@@ -105,48 +108,72 @@ func TestBitSet_Operations(t *testing.T) {
 				if s.Has(10) || s.Has(19) || !s.Has(20) || s.Has(50) || !s.Has(64) || !s.Has(127) || !s.Has(128) || !s.Has(199) || s.Has(200) {
 					t.Fatalf("FlipRange bit pattern mismatch")
 				}
-				raw := s.ToBytes()
-				decoded := FromBytes(raw)
-				if decoded.Len() != s.Len() || !decoded.HasAll(s) {
-					t.Fatalf("FromBytes roundtrip mismatch")
+				raw, err := s.MarshalBinary()
+				if err != nil {
+					t.Fatalf("MarshalBinary failed: %v", err)
 				}
-				// DeleteAll/RetainAll/HasAll with *BitSet and foreign Set.
+				var decoded BitSet
+				if err := decoded.UnmarshalBinary(raw); err != nil {
+					t.Fatalf("UnmarshalBinary failed: %v", err)
+				}
+				if decoded.Len() != s.Len() || !decoded.Equal(s) {
+					t.Fatalf("UnmarshalBinary roundtrip mismatch")
+				}
+				// Re-unmarshal into already-populated BitSet (smaller & empty).
+				if err := decoded.UnmarshalBinary([]byte{0b00000101}); err != nil || decoded.Len() != 2 || !decoded.Has(0) || !decoded.Has(2) {
+					t.Fatalf("UnmarshalBinary overwrite failed: err=%v s=%s", err, decoded.String())
+				}
+				if err := decoded.UnmarshalBinary(nil); err != nil || decoded.Len() != 0 {
+					t.Fatalf("UnmarshalBinary(nil) failed: err=%v len=%d", err, decoded.Len())
+				}
+				// DeleteAll/HasAll with iter.Seq and Intersect/Difference/Equal with *BitSet.
 				other := New(WithCapacity(256))
 				other.Add(1)
 				other.Add(200)
-				if s.HasAll(other) {
+				if s.HasAll(other.All()) {
 					t.Fatal("expected HasAll false")
 				}
 				other.Delete(200)
-				if !s.HasAll(other) {
+				if !s.HasAll(other.All()) {
 					t.Fatal("expected HasAll true")
 				}
 				hs := hashset.New[int]()
 				hs.Add(1)
 				hs.Add(999)
-				if s.HasAll(hs) {
+				if s.HasAll(hs.All()) {
 					t.Fatal("expected HasAll(hs) false")
 				}
-				s.RetainAll(s)
-				s.RetainAll(other)
+				s.Intersect(s)
+				s.Intersect(other)
 				if s.Len() != 1 || !s.Has(1) {
-					t.Fatalf("RetainAll(other) = %s", s.String())
+					t.Fatalf("Intersect(other) = %s", s.String())
 				}
 				s.Add(200)
-				s.RetainAll(New(WithCapacity(64)))
+				s.Intersect(New(WithCapacity(64)))
 				if s.Len() != 0 {
-					t.Fatalf("RetainAll(smaller) = %s", s.String())
+					t.Fatalf("Intersect(smaller) = %s", s.String())
 				}
 				s.AddAll(slices.Values([]int{1, 2, 3}))
 				hs2 := hashset.New[int]()
 				hs2.Add(2)
-				s.DeleteAll(hs2)
-				s.RetainAll(hs2)
-				s.DeleteAll(New(WithCapacity(64)))
+				s.DeleteAll(hs2.All())
+				if s.Len() != 2 || s.Has(2) {
+					t.Fatalf("DeleteAll(hs2) = %s", s.String())
+				}
+				s.DeleteFunc(func(v int) bool { return v == 3 })
+				if s.Len() != 1 || !s.Has(1) {
+					t.Fatalf("DeleteFunc = %s", s.String())
+				}
+				s.AddAll(slices.Values([]int{4, 5}))
+				s.RetainFunc(func(v int) bool { return v >= 4 })
+				if s.Len() != 2 || !s.Has(4) || !s.Has(5) {
+					t.Fatalf("RetainFunc = %s", s.String())
+				}
+				s.Difference(New(WithCapacity(64)))
 				s.Add(10)
 				s.Add(70)
 				s.ClearBit(70)
-				if s.Len() != 1 || !s.Has(10) || s.Has(70) {
+				if s.Len() != 3 || !s.Has(10) || s.Has(70) {
 					t.Fatalf("ClearBit failed: %s", s.String())
 				}
 				s.Clear()
@@ -292,14 +319,19 @@ func TestBitSet_Operations(t *testing.T) {
 					t.Fatal("expected Intersects(nil) false")
 				}
 				var typedNil *BitSet
-				if !a.HasAll(typedNil) {
-					t.Fatal("expected HasAll(typedNil) true")
+				if !a.Equal(a) || a.Equal(typedNil) {
+					t.Fatal("unexpected Equal result")
 				}
-				a.DeleteAll(typedNil)
+				a.Difference(typedNil)
 				emptyCopy := a.Clone()
-				emptyCopy.RetainAll(typedNil)
+				emptyCopy.Intersect(typedNil)
 				if emptyCopy.Len() != 0 {
-					t.Fatalf("RetainAll(typedNil) len = %d, want 0", emptyCopy.Len())
+					t.Fatalf("Intersect(typedNil) len = %d, want 0", emptyCopy.Len())
+				}
+				diffSelf := a.Clone()
+				diffSelf.Difference(diffSelf)
+				if diffSelf.Len() != 0 {
+					t.Fatalf("Difference(self) len = %d, want 0", diffSelf.Len())
 				}
 				if !a.Intersects(b) || !b.Intersects(a) {
 					t.Fatal("expected Intersects true on 65")

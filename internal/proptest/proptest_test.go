@@ -8,7 +8,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
 
@@ -278,18 +277,80 @@ func (s *badHasAllSet) AddAll(seq iter.Seq[int]) {
 		s.m[v] = struct{}{}
 	}
 }
-func (s *badHasAllSet) HasAll(o collections.Set[int]) bool { return len(s.m) >= o.Len() }
-func (s *badHasAllSet) DeleteAll(o collections.Set[int]) {
-	for v := range o.All() {
+func (s *badHasAllSet) HasAll(seq iter.Seq[int]) bool {
+	cnt := 0
+	for range seq {
+		cnt++
+	}
+	return len(s.m) >= cnt
+}
+func (s *badHasAllSet) DeleteAll(seq iter.Seq[int]) {
+	for v := range seq {
 		delete(s.m, v)
 	}
 }
-func (s *badHasAllSet) RetainAll(o collections.Set[int]) {
+func (s *badHasAllSet) DeleteFunc(del func(int) bool) {
+	if del == nil {
+		panic("badHasAllSet: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if del(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *badHasAllSet) RetainFunc(keep func(int) bool) {
+	if keep == nil {
+		panic("badHasAllSet: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if !keep(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *badHasAllSet) Union(o *badHasAllSet) {
+	if o == nil || o == s {
+		return
+	}
+	for v := range o.m {
+		s.m[v] = struct{}{}
+	}
+}
+func (s *badHasAllSet) Intersect(o *badHasAllSet) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		clear(s.m)
+		return
+	}
 	for v := range s.m {
 		if !o.Has(v) {
 			delete(s.m, v)
 		}
 	}
+}
+func (s *badHasAllSet) Difference(o *badHasAllSet) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		clear(s.m)
+		return
+	}
+	for v := range o.m {
+		delete(s.m, v)
+	}
+}
+func (s *badHasAllSet) Equal(o *badHasAllSet) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return len(s.m) == 0
+	}
+	return maps.Equal(s.m, o.m)
 }
 
 type badClearSet struct {
@@ -297,19 +358,54 @@ type badClearSet struct {
 }
 
 func (s *badClearSet) Clear() {}
+func (s *badClearSet) Union(o *badClearSet) {
+	if o == nil || o == s {
+		return
+	}
+	s.mapSet.Union(&o.mapSet)
+}
+func (s *badClearSet) Intersect(o *badClearSet) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		s.mapSet.Intersect(nil)
+		return
+	}
+	s.mapSet.Intersect(&o.mapSet)
+}
+func (s *badClearSet) Difference(o *badClearSet) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		s.mapSet.Difference(&s.mapSet)
+		return
+	}
+	s.mapSet.Difference(&o.mapSet)
+}
+func (s *badClearSet) Equal(o *badClearSet) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return s.Len() == 0
+	}
+	return s.mapSet.Equal(&o.mapSet)
+}
 
 func TestSetSuite_CanaryMutants(t *testing.T) {
 	t.Parallel()
 
 	mustFail(t, "rejects_length_only_HasAll", func(ft *testing.T) {
-		Set(ft, SetSpec[int]{
-			New:  func() collections.Set[int] { return &badHasAllSet{m: make(map[int]struct{})} },
+		Set(ft, SetSpec[*badHasAllSet, int]{
+			New:  func() *badHasAllSet { return &badHasAllSet{m: make(map[int]struct{})} },
 			Elem: rapid.IntRange(0, 10),
 		})
 	})
 	mustFail(t, "rejects_noop_Clear", func(ft *testing.T) {
-		Set(ft, SetSpec[int]{
-			New:  func() collections.Set[int] { return &badClearSet{mapSet: mapSet[int]{m: make(map[int]struct{})}} },
+		Set(ft, SetSpec[*badClearSet, int]{
+			New:  func() *badClearSet { return &badClearSet{mapSet: mapSet[int]{m: make(map[int]struct{})}} },
 			Elem: rapid.IntRange(0, 10),
 		})
 	})

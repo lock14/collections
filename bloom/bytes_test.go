@@ -71,8 +71,14 @@ func TestBytesFilter_ZeroValueAndCore(t *testing.T) {
 	if z.Has([]byte("a")) || z.HasString("a") || z.BitLen() != 0 || z.HashCount() != 0 || z.SetBits() != 0 {
 		t.Fatalf("unexpected zero state")
 	}
-	if z.EstimatedCount() != 0 || z.EstimatedFalsePositiveRate() != 0 || z.ToBytes() != nil {
-		t.Fatalf("unexpected zero estimates/bytes")
+	if z.EstimatedCount() != 0 || z.EstimatedFalsePositiveRate() != 0 {
+		t.Fatalf("unexpected zero estimates")
+	}
+	if _, err := z.MarshalBinary(); err == nil {
+		t.Fatal("expected error marshaling uninitialized BytesFilter")
+	}
+	if _, err := z.AppendBinary(nil); err == nil {
+		t.Fatal("expected error appending uninitialized BytesFilter")
 	}
 	if z.String() != "bloom[bits=0 hashes=0]" {
 		t.Fatalf("String() = %q", z.String())
@@ -130,11 +136,18 @@ func TestBytesFilter_SerializationAndValidation(t *testing.T) {
 	f := NewBytesWithParams(70, 4)
 	f.AddString("pkg/foo")
 	f.Add([]byte("pkg/bar"))
-	raw := f.ToBytes()
-
-	decoded, err := FromBytes(raw)
+	raw, err := f.MarshalBinary()
 	if err != nil {
-		t.Fatalf("FromBytes failed: %v", err)
+		t.Fatalf("MarshalBinary failed: %v", err)
+	}
+	appended, err := f.AppendBinary([]byte("pfx:"))
+	if err != nil || string(appended[:4]) != "pfx:" || !slices.Equal(appended[4:], raw) {
+		t.Fatalf("AppendBinary mismatch: err=%v len=%d", err, len(appended))
+	}
+
+	var decoded BytesFilter
+	if err := decoded.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary failed: %v", err)
 	}
 	if !decoded.Compatible(f) || decoded.SetBits() != f.SetBits() {
 		t.Fatal("roundtrip mismatch")
@@ -198,8 +211,14 @@ func TestBytesFilter_SerializationAndValidation(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := FromBytes(tc.mutate(raw)); err == nil {
+			target := NewBytesWithParams(64, 3)
+			target.AddString("keep-me")
+			beforeBits := target.SetBits()
+			if err := target.UnmarshalBinary(tc.mutate(raw)); err == nil {
 				t.Fatalf("expected error for %s", tc.name)
+			}
+			if target.BitLen() != 64 || target.SetBits() != beforeBits || !target.HasString("keep-me") {
+				t.Fatalf("UnmarshalBinary mutated receiver on error for %s", tc.name)
 			}
 		})
 	}

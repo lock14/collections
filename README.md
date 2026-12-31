@@ -10,9 +10,9 @@
 [![Go Reference](https://pkg.go.dev/badge/github.com/lock14/collections.svg)](https://pkg.go.dev/github.com/lock14/collections)
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
-Generic data structures and collection interfaces for Go 1.24 and later with zero external runtime dependencies. Every
-package avoids interface boxing and runtime type assertions while providing zero-allocation read paths and standard Go
-range-over-function iterators.
+Generic data structures for Go 1.24 and later with zero external runtime dependencies. Every package exposes concrete
+types with standard Go range-over-function iterators, zero-allocation read paths, and no interface boxing or runtime
+type assertions.
 
 ## Quick start
 
@@ -49,7 +49,7 @@ func main() {
 ## Core usage patterns
 
 Configurable collections accept non-generic `Option` values and expose standard Go 1.24 `iter` iterators. Prefer
-built-in `[]T` and `map[K]V` unless you need specialized semantics or shared `collections` interfaces.
+built-in `[]T` and `map[K]V` unless you need specialized semantics.
 
 Preallocate capacity, bulk-populate collections, and configure custom ordering or B-tree degree via constructors:
 
@@ -57,8 +57,8 @@ Preallocate capacity, bulk-populate collections, and configure custom ordering o
 m := treemap.New[string, int](treemap.WithDegree(16))
 m.SetAll(pairs) // bulk-insert from iter.Seq2[string, int]
 
-// Or construct with a custom comparator function:
-rev := treemap.NewFunc[string, int](comparator.Reverse[string]())
+// Or construct with a custom comparison function matching cmp.Compare:
+rev := treemap.NewFunc[string, int](func(a, b string) int { return cmp.Compare(b, a) })
 ```
 
 Ordered collections support half-open range queries (`From`, `To`, `Between`). They also provide proximity lookups
@@ -80,10 +80,11 @@ seen := filter.Has("alpha") // true; may return false positives, never false neg
 
 Additional specialized packages follow consistent patterns:
 
-- **Serializable Bloom filters**: Use `bloom.BytesFilter` with `bloom.NewBytes`, `ToBytes`, and `bloom.FromBytes` for
-  deterministic cross-process storage of `[]byte` and `string` keys.
+- **Serializable Bloom filters**: Use `bloom.BytesFilter` with `bloom.NewBytes` for deterministic cross-process storage
+  of `[]byte` and `string` keys. It implements `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and
+  `encoding.BinaryAppender`.
 - **Bitsets**: Call `From`, `To`, and `Between` on `bitset.BitSet` for range iteration. Read bit width with `BitLen`
-  and serialize with `ToBytes` or `bitset.FromBytes`.
+  and serialize with `MarshalBinary`, `UnmarshalBinary`, or `AppendBinary`.
 - **Radix tries**: Build string tries with `trie.NewMap` or `trie.NewSet`, and slice tries with `trie.NewSliceMap` or
   `trie.NewSliceSet`. Query prefixes via `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `DeletePrefix`.
 - **Graphs**: Construct unlabeled graphs with `graph.NewUndirected` or `graph.NewDirected`, and labeled graphs with
@@ -91,41 +92,40 @@ Additional specialized packages follow consistent patterns:
 
 ## Package reference
 
-The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines eight flat generic
-interfaces across sets, maps, and sequences:
+The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package documents shared conventions across
+the concrete subpackages. Every type uses consistent method names and Go standard library interfaces where applicable:
 
-- **Sets**: `Set`, `SequencedSet`, and `SortedSet`.
-- **Maps**: `Map`, `SequencedMap`, and `SortedMap`.
-- **Sequences**: `Deque` and `Queue`.
+- Formatting and streaming: `fmt.Stringer` and `io.WriterTo`
+- Iteration: `iter.Seq` and `iter.Seq2`
+- Binary encoding: `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and `encoding.BinaryAppender`
 
 Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
 | [`ahocorasick`](https://pkg.go.dev/github.com/lock14/collections/ahocorasick) | Pattern matching | `Matcher` | Single-pass multi-pattern byte and string matcher with zero-allocation reads (`New` and `NewBytes`) |
-| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque implementing `collections.Deque[T]` (`New`) |
-| [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map implementing `collections.Map[K, V]` (`New`) |
-| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set implementing `collections.SortedSet[int]` (`New` and `FromBytes`) |
-| [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte` and `string` filter (`New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams`, `FromBytes`) |
-| [`comparator`](https://pkg.go.dev/github.com/lock14/collections/comparator) | Ordering | `Comparator[T]` | Type-safe comparison helpers (`NaturalOrder` and `Reverse`) |
-| [`countmin`](https://pkg.go.dev/github.com/lock14/collections/countmin) | Probabilistic sketch | `Sketch` | Mergeable serializable Count-Min Sketch for frequency estimation (`New`, `NewWithParams`, `FromBytes`) |
+| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque (`New`) |
+| [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map (`New`) |
+| [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set with binary encoding (`New`) |
+| [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte` and `string` filter (`New`, `NewWithParams`, `NewBytes`, and `NewBytesWithParams`) |
+| [`countmin`](https://pkg.go.dev/github.com/lock14/collections/countmin) | Probabilistic sketch | `Sketch` | Mergeable serializable Count-Min Sketch for frequency estimation (`New` and `NewWithParams`) |
 | [`disjointset`](https://pkg.go.dev/github.com/lock14/collections/disjointset) | Partition | `DisjointSet[T]` | Union-find structure with union by size and path halving (`New`) |
 | [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Undirected[V]`, `Directed[V]` | Unlabeled graphs with topo sort, cycle detection, SCC, components, and BFS shortest paths (`NewUndirected`, `NewDirected`) |
 | [`hashring`](https://pkg.go.dev/github.com/lock14/collections/hashring) | Consistent hashing | `Ring` | Deterministic weighted consistent hash ring with zero-allocation lookups (`New`) |
-| [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set implementing `collections.Set[T]` (`New`) |
-| [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap implementing `collections.Queue[T]` (`New`, `NewMax`, and `NewFunc`) |
-| [`hll`](https://pkg.go.dev/github.com/lock14/collections/hll) | Probabilistic sketch | `Sketch` | Mergeable serializable HyperLogLog cardinality estimator (`New` and `FromBytes`) |
+| [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set (`New`) |
+| [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap (`New`, `NewMax`, and `NewFunc`) |
+| [`hll`](https://pkg.go.dev/github.com/lock14/collections/hll) | Probabilistic sketch | `Sketch` | Mergeable serializable HyperLogLog cardinality estimator (`New`) |
 | [`intervaltree`](https://pkg.go.dev/github.com/lock14/collections/intervaltree) | Interval tree | `Tree[K, V]` | Augmented AVL tree for half-open `[Start, End)` overlap and point queries (`New` and `NewFunc`) |
 | [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `Undirected[V, L]`, `Directed[V, L]` | Labeled graphs with topo sort, cycle detection, SCC, components, and Dijkstra shortest paths (`NewUndirected`, `NewDirected`) |
 | [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Sequenced map with insertion or access order (`New` and `NewLRU`) |
 | [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |
 | [`multiset`](https://pkg.go.dev/github.com/lock14/collections/multiset) | Multiset | `MultiSet[T]` | Hash-backed bag tracking positive element multiplicities (`New`) |
-| [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap implementing `collections.Map[K, P]` with reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
+| [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap with reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
 | [`ringbuffer`](https://pkg.go.dev/github.com/lock14/collections/ringbuffer) | Circular buffer | `RingBuffer[T]` | Fixed-capacity overwriting ring buffer (`New`) |
-| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing (`New`) |
-| [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map implementing `collections.SortedMap[K, V]` (`New` and `NewFunc`) |
-| [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set implementing `collections.SortedSet[T]` (`New` and `NewFunc`) |
-| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
+| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing plus `io.WriterTo` (`New`) |
+| [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map (`New` and `NewFunc`) |
+| [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set (`New` and `NewFunc`) |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
 
 ## Runtime behavior and concurrency
 

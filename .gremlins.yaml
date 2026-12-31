@@ -27,9 +27,6 @@ unleash:
       github.com/lock14/collections/bloom:
         efficacy: 83
         mutant-coverage: 98
-      github.com/lock14/collections/comparator:
-        efficacy: 90
-        mutant-coverage: 95
       github.com/lock14/collections/countmin:
         efficacy: 74
         mutant-coverage: 98

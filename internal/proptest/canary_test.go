@@ -7,7 +7,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
 
@@ -463,21 +462,81 @@ func (s *seqSetStub) AddAll(sq iter.Seq[int]) {
 		s.Add(v)
 	}
 }
-func (s *seqSetStub) HasAll(o collections.Set[int]) bool {
-	for v := range o.All() {
+func (s *seqSetStub) HasAll(seq iter.Seq[int]) bool {
+	for v := range seq {
 		if !s.Has(v) {
 			return false
 		}
 	}
 	return true
 }
-func (s *seqSetStub) DeleteAll(o collections.Set[int]) {
-	for v := range o.All() {
+func (s *seqSetStub) DeleteAll(seq iter.Seq[int]) {
+	var buf []int
+	for v := range seq {
+		buf = append(buf, v)
+	}
+	for _, v := range buf {
 		s.Delete(v)
 	}
 }
-func (s *seqSetStub) RetainAll(o collections.Set[int]) {
+func (s *seqSetStub) DeleteFunc(del func(int) bool) {
+	if del == nil {
+		panic("seqSetStub: predicate cannot be nil")
+	}
+	s.order = slices.DeleteFunc(s.order, del)
+}
+func (s *seqSetStub) RetainFunc(keep func(int) bool) {
+	if keep == nil {
+		panic("seqSetStub: predicate cannot be nil")
+	}
+	s.order = slices.DeleteFunc(s.order, func(v int) bool { return !keep(v) })
+}
+func (s *seqSetStub) Union(o *seqSetStub) {
+	if o == nil || o == s {
+		return
+	}
+	for _, v := range o.order {
+		s.Add(v)
+	}
+}
+func (s *seqSetStub) Intersect(o *seqSetStub) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		s.Clear()
+		return
+	}
 	s.order = slices.DeleteFunc(s.order, func(v int) bool { return !o.Has(v) })
+}
+func (s *seqSetStub) Difference(o *seqSetStub) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		s.Clear()
+		return
+	}
+	for _, v := range o.order {
+		s.Delete(v)
+	}
+}
+func (s *seqSetStub) Equal(o *seqSetStub) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return len(s.order) == 0
+	}
+	if len(s.order) != len(o.order) {
+		return false
+	}
+	for _, v := range s.order {
+		if !o.Has(v) {
+			return false
+		}
+	}
+	return true
 }
 func (s *seqSetStub) All() iter.Seq[int] {
 	snap := slices.Clone(s.order)
@@ -492,6 +551,41 @@ func (s *seqSetStub) Backward() iter.Seq[int] {
 type badAddExistingSeqSet struct{ seqSetStub }
 
 func (s *badAddExistingSeqSet) Add(v int) { s.AddLast(v) }
+func (s *badAddExistingSeqSet) Union(o *badAddExistingSeqSet) {
+	if o == nil || o == s {
+		return
+	}
+	s.seqSetStub.Union(&o.seqSetStub)
+}
+func (s *badAddExistingSeqSet) Intersect(o *badAddExistingSeqSet) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		s.seqSetStub.Intersect(nil)
+		return
+	}
+	s.seqSetStub.Intersect(&o.seqSetStub)
+}
+func (s *badAddExistingSeqSet) Difference(o *badAddExistingSeqSet) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		s.Clear()
+		return
+	}
+	s.seqSetStub.Difference(&o.seqSetStub)
+}
+func (s *badAddExistingSeqSet) Equal(o *badAddExistingSeqSet) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return s.Len() == 0
+	}
+	return s.seqSetStub.Equal(&o.seqSetStub)
+}
 
 type sortedSetStub struct {
 	m map[int]struct{}
@@ -517,25 +611,85 @@ func (s *sortedSetStub) AddAll(sq iter.Seq[int]) {
 		s.m[v] = struct{}{}
 	}
 }
-func (s *sortedSetStub) HasAll(o collections.Set[int]) bool {
-	for v := range o.All() {
+func (s *sortedSetStub) HasAll(seq iter.Seq[int]) bool {
+	for v := range seq {
 		if !s.Has(v) {
 			return false
 		}
 	}
 	return true
 }
-func (s *sortedSetStub) DeleteAll(o collections.Set[int]) {
-	for v := range o.All() {
+func (s *sortedSetStub) DeleteAll(seq iter.Seq[int]) {
+	var buf []int
+	for v := range seq {
+		buf = append(buf, v)
+	}
+	for _, v := range buf {
 		delete(s.m, v)
 	}
 }
-func (s *sortedSetStub) RetainAll(o collections.Set[int]) {
+func (s *sortedSetStub) DeleteFunc(del func(int) bool) {
+	if del == nil {
+		panic("sortedSetStub: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if del(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *sortedSetStub) RetainFunc(keep func(int) bool) {
+	if keep == nil {
+		panic("sortedSetStub: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if !keep(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *sortedSetStub) Union(o *sortedSetStub) {
+	if o == nil || o == s {
+		return
+	}
+	for v := range o.m {
+		s.m[v] = struct{}{}
+	}
+}
+func (s *sortedSetStub) Intersect(o *sortedSetStub) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		clear(s.m)
+		return
+	}
 	for v := range s.m {
 		if !o.Has(v) {
 			delete(s.m, v)
 		}
 	}
+}
+func (s *sortedSetStub) Difference(o *sortedSetStub) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		clear(s.m)
+		return
+	}
+	for v := range o.m {
+		delete(s.m, v)
+	}
+}
+func (s *sortedSetStub) Equal(o *sortedSetStub) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return len(s.m) == 0
+	}
+	return maps.Equal(s.m, o.m)
 }
 func (s *sortedSetStub) First() (int, bool) {
 	xs := s.sorted()
@@ -639,6 +793,41 @@ func (s *sortedSetStub) Between(a, b int) iter.Seq[int] {
 type badCeilingSortedSet struct{ sortedSetStub }
 
 func (s *badCeilingSortedSet) Ceiling(q int) (int, bool) { return s.Higher(q) }
+func (s *badCeilingSortedSet) Union(o *badCeilingSortedSet) {
+	if o == nil || o == s {
+		return
+	}
+	s.sortedSetStub.Union(&o.sortedSetStub)
+}
+func (s *badCeilingSortedSet) Intersect(o *badCeilingSortedSet) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		s.Clear()
+		return
+	}
+	s.sortedSetStub.Intersect(&o.sortedSetStub)
+}
+func (s *badCeilingSortedSet) Difference(o *badCeilingSortedSet) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		s.Clear()
+		return
+	}
+	s.sortedSetStub.Difference(&o.sortedSetStub)
+}
+func (s *badCeilingSortedSet) Equal(o *badCeilingSortedSet) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return s.Len() == 0
+	}
+	return s.sortedSetStub.Equal(&o.sortedSetStub)
+}
 
 type badBetweenDegenerateSortedSet struct{ sortedSetStub }
 
@@ -651,6 +840,41 @@ func (s *badBetweenDegenerateSortedSet) Between(a, b int) iter.Seq[int] {
 			}
 		}
 	}
+}
+func (s *badBetweenDegenerateSortedSet) Union(o *badBetweenDegenerateSortedSet) {
+	if o == nil || o == s {
+		return
+	}
+	s.sortedSetStub.Union(&o.sortedSetStub)
+}
+func (s *badBetweenDegenerateSortedSet) Intersect(o *badBetweenDegenerateSortedSet) {
+	if o == s {
+		return
+	}
+	if o == nil {
+		s.Clear()
+		return
+	}
+	s.sortedSetStub.Intersect(&o.sortedSetStub)
+}
+func (s *badBetweenDegenerateSortedSet) Difference(o *badBetweenDegenerateSortedSet) {
+	if o == nil {
+		return
+	}
+	if o == s {
+		s.Clear()
+		return
+	}
+	s.sortedSetStub.Difference(&o.sortedSetStub)
+}
+func (s *badBetweenDegenerateSortedSet) Equal(o *badBetweenDegenerateSortedSet) bool {
+	if s == o {
+		return true
+	}
+	if o == nil {
+		return s.Len() == 0
+	}
+	return s.sortedSetStub.Equal(&o.sortedSetStub)
 }
 
 // --- Queue & Deque canaries ---
@@ -769,14 +993,14 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	// Map canaries.
 	mustFail(t, "Map_rejects_noop_Delete", func(ft *testing.T) {
 		Map(ft, MapSpec[int, int]{
-			New:   func() collections.Map[int, int] { return &badDeleteMap{mapStub: *newMapStub()} },
+			New:   func() MapContract[int, int] { return &badDeleteMap{mapStub: *newMapStub()} },
 			Key:   elem,
 			Value: val,
 		})
 	})
 	mustFail(t, "Map_rejects_ignored_overwrite", func(ft *testing.T) {
 		Map(ft, MapSpec[int, int]{
-			New:   func() collections.Map[int, int] { return &badOverwriteMap{mapStub: *newMapStub()} },
+			New:   func() MapContract[int, int] { return &badOverwriteMap{mapStub: *newMapStub()} },
 			Key:   elem,
 			Value: val,
 		})
@@ -785,7 +1009,7 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	// SequencedMap canaries.
 	mustFail(t, "SequencedMap_rejects_overwrite_reordering", func(ft *testing.T) {
 		SequencedMap(ft, SequencedMapSpec[int, int]{
-			New: func() collections.SequencedMap[int, int] {
+			New: func() SequencedMapContract[int, int] {
 				return &badOverwriteOrderSeqMap{seqMapStub: *newSeqMapStub()}
 			},
 			Key:   elem,
@@ -794,7 +1018,7 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	})
 	mustFail(t, "SequencedMap_rejects_forward_Backward", func(ft *testing.T) {
 		SequencedMap(ft, SequencedMapSpec[int, int]{
-			New:   func() collections.SequencedMap[int, int] { return &badBackwardSeqMap{seqMapStub: *newSeqMapStub()} },
+			New:   func() SequencedMapContract[int, int] { return &badBackwardSeqMap{seqMapStub: *newSeqMapStub()} },
 			Key:   elem,
 			Value: val,
 		})
@@ -803,7 +1027,7 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	// SortedMap canaries.
 	mustFail(t, "SortedMap_rejects_Floor_as_Lower", func(ft *testing.T) {
 		SortedMap(ft, SortedMapSpec[int, int]{
-			New:     func() collections.SortedMap[int, int] { return &badFloorSortedMap{sortedMapStub: *newSortedMapStub()} },
+			New:     func() SortedMapContract[int, int] { return &badFloorSortedMap{sortedMapStub: *newSortedMapStub()} },
 			Key:     elem,
 			Value:   val,
 			Compare: cmp.Compare[int],
@@ -811,7 +1035,7 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	})
 	mustFail(t, "SortedMap_rejects_inclusive_Between", func(ft *testing.T) {
 		SortedMap(ft, SortedMapSpec[int, int]{
-			New: func() collections.SortedMap[int, int] {
+			New: func() SortedMapContract[int, int] {
 				return &badBetweenSortedMap{sortedMapStub: *newSortedMapStub()}
 			},
 			Key:     elem,
@@ -822,23 +1046,23 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 
 	// SequencedSet canary.
 	mustFail(t, "SequencedSet_rejects_Add_existing_reordering", func(ft *testing.T) {
-		SequencedSet(ft, SequencedSetSpec[int]{
-			New:  func() collections.SequencedSet[int] { return &badAddExistingSeqSet{} },
+		SequencedSet(ft, SequencedSetSpec[*badAddExistingSeqSet, int]{
+			New:  func() *badAddExistingSeqSet { return &badAddExistingSeqSet{} },
 			Elem: elem,
 		})
 	})
 
 	// SortedSet canaries.
 	mustFail(t, "SortedSet_rejects_Ceiling_as_Higher", func(ft *testing.T) {
-		SortedSet(ft, SortedSetSpec[int]{
-			New:     func() collections.SortedSet[int] { return &badCeilingSortedSet{sortedSetStub: *newSortedSetStub()} },
+		SortedSet(ft, SortedSetSpec[*badCeilingSortedSet, int]{
+			New:     func() *badCeilingSortedSet { return &badCeilingSortedSet{sortedSetStub: *newSortedSetStub()} },
 			Elem:    elem,
 			Compare: cmp.Compare[int],
 		})
 	})
 	mustFail(t, "SortedSet_rejects_nonempty_Between_eq", func(ft *testing.T) {
-		SortedSet(ft, SortedSetSpec[int]{
-			New: func() collections.SortedSet[int] {
+		SortedSet(ft, SortedSetSpec[*badBetweenDegenerateSortedSet, int]{
+			New: func() *badBetweenDegenerateSortedSet {
 				return &badBetweenDegenerateSortedSet{sortedSetStub: *newSortedSetStub()}
 			},
 			Elem:    elem,
@@ -849,13 +1073,13 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	// Queue canaries.
 	mustFail(t, "Queue_rejects_LIFO_for_FIFO", func(ft *testing.T) {
 		Queue(ft, QueueSpec[int]{
-			New:  func() collections.Queue[int] { return &badFIFOQueue{} },
+			New:  func() QueueContract[int] { return &badFIFOQueue{} },
 			Elem: elem,
 		})
 	})
 	mustFail(t, "Queue_rejects_FIFO_for_priority", func(ft *testing.T) {
 		Queue(ft, QueueSpec[int]{
-			New:     func() collections.Queue[int] { return &queueStub{} },
+			New:     func() QueueContract[int] { return &queueStub{} },
 			Elem:    elem,
 			Compare: cmp.Compare[int],
 		})
@@ -864,13 +1088,13 @@ func TestAllSuites_CanaryMutants(t *testing.T) {
 	// Deque canaries.
 	mustFail(t, "Deque_rejects_PushFront_to_back", func(ft *testing.T) {
 		Deque(ft, DequeSpec[int]{
-			New:  func() collections.Deque[int] { return &badPushFrontDeque{} },
+			New:  func() DequeContract[int] { return &badPushFrontDeque{} },
 			Elem: elem,
 		})
 	})
 	mustFail(t, "Deque_rejects_forward_Backward", func(ft *testing.T) {
 		Deque(ft, DequeSpec[int]{
-			New:  func() collections.Deque[int] { return &badBackwardDeque{} },
+			New:  func() DequeContract[int] { return &badBackwardDeque{} },
 			Elem: elem,
 		})
 	})

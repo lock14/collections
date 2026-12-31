@@ -24,8 +24,11 @@ func TestSketch_Properties(t *testing.T) {
 		for _, y := range ys {
 			b.Add([]byte(y))
 		}
-		decoded, err := FromBytes(a.ToBytes())
-		proptest.True(t, "FromBytes ok", err == nil)
+		raw, err := a.MarshalBinary()
+		proptest.True(t, "MarshalBinary ok", err == nil)
+		var decoded Sketch
+		err = decoded.UnmarshalBinary(raw)
+		proptest.True(t, "UnmarshalBinary ok", err == nil)
 		proptest.True(t, "regs roundtrip", slices.Equal(decoded.regs, a.regs))
 
 		ab := decoded.Clone()
@@ -109,11 +112,15 @@ func TestSketch_Properties(t *testing.T) {
 		func() *Sketch { return New(WithPrecision(8)) },
 		hllUnion,
 		func(h *Sketch) *Sketch {
-			dec, err := FromBytes(h.ToBytes())
+			raw, err := h.MarshalBinary()
 			if err != nil {
 				panic(err)
 			}
-			return dec
+			var dec Sketch
+			if err := dec.UnmarshalBinary(raw); err != nil {
+				panic(err)
+			}
+			return &dec
 		},
 		hllEq,
 	)
@@ -152,44 +159,53 @@ func hllFuzzSeeds() [][]byte {
 	pop := New(WithPrecision(8))
 	pop.AddString("alpha")
 	pop.AddString("beta")
+	emptyRaw, err := New(WithPrecision(4)).MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
+	popRaw, err := pop.MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
 	return [][]byte{
-		New(WithPrecision(4)).ToBytes(),
-		pop.ToBytes(),
+		emptyRaw,
+		popRaw,
 		{},
 		[]byte("HLL1\x01\x03"),
 	}
 }
 
-func FuzzFromBytes(f *testing.F) {
+func FuzzUnmarshalBinary(f *testing.F) {
 	for _, s := range hllFuzzSeeds() {
 		f.Add(s)
 	}
 	f.Fuzz(func(t *testing.T, data []byte) {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec Sketch
+		if err := dec.UnmarshalBinary(data); err != nil {
 			return
 		}
-		if !slices.Equal(dec.ToBytes(), data) {
-			t.Fatal("ToBytes roundtrip mismatch")
+		round, err := dec.MarshalBinary()
+		if err != nil || !slices.Equal(round, data) {
+			t.Fatalf("MarshalBinary roundtrip mismatch: err=%v", err)
 		}
-		if !dec.Compatible(dec) {
+		if !dec.Compatible(&dec) {
 			t.Fatal("decoded sketch not self-compatible")
 		}
 		_ = dec.Count()
 		cl := dec.Clone()
-		cl.Union(dec)
+		cl.Union(&dec)
 		if !slices.Equal(cl.regs, dec.regs) {
 			t.Fatal("self-Union not idempotent")
 		}
 	})
 }
 
-func TestFuzzFromBytes_SeedReachability(t *testing.T) {
+func TestFuzzUnmarshalBinary_SeedReachability(t *testing.T) {
 	t.Parallel()
 	sawValid, sawInvalid := false, false
 	for _, data := range hllFuzzSeeds() {
-		dec, err := FromBytes(data)
-		if err != nil {
+		var dec Sketch
+		if err := dec.UnmarshalBinary(data); err != nil {
 			sawInvalid = true
 			continue
 		}

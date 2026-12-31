@@ -7,13 +7,10 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"pgregory.net/rapid"
 )
 
-// mapSet implements collections.Set[T] as a foreign concrete Set type so bulk
-// operations (HasAll, DeleteAll, RetainAll) exercise the collections.Set
-// interface path independently of concrete *BitSet or *HashSet fast paths.
+// mapSet implements SetContract[T, *mapSet[T]] as a foreign concrete Set type.
 type mapSet[T comparable] struct {
 	m map[T]struct{}
 }
@@ -33,53 +30,109 @@ func (s *mapSet[T]) AddAll(seq iter.Seq[T]) {
 		s.m[v] = struct{}{}
 	}
 }
-func (s *mapSet[T]) HasAll(other collections.Set[T]) bool {
-	for v := range other.All() {
+func (s *mapSet[T]) HasAll(seq iter.Seq[T]) bool {
+	for v := range seq {
 		if !s.Has(v) {
 			return false
 		}
 	}
 	return true
 }
-func (s *mapSet[T]) DeleteAll(other collections.Set[T]) {
-	for v := range other.All() {
+func (s *mapSet[T]) DeleteAll(seq iter.Seq[T]) {
+	for v := range seq {
 		delete(s.m, v)
 	}
 }
-func (s *mapSet[T]) RetainAll(other collections.Set[T]) {
+func (s *mapSet[T]) DeleteFunc(del func(T) bool) {
+	if del == nil {
+		panic("mapSet: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if del(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *mapSet[T]) RetainFunc(keep func(T) bool) {
+	if keep == nil {
+		panic("mapSet: predicate cannot be nil")
+	}
+	for v := range s.m {
+		if !keep(v) {
+			delete(s.m, v)
+		}
+	}
+}
+func (s *mapSet[T]) Union(other *mapSet[T]) {
+	if other == nil || other == s {
+		return
+	}
+	for v := range other.m {
+		s.m[v] = struct{}{}
+	}
+}
+func (s *mapSet[T]) Intersect(other *mapSet[T]) {
+	if other == s {
+		return
+	}
+	if other == nil {
+		clear(s.m)
+		return
+	}
 	for v := range s.m {
 		if !other.Has(v) {
 			delete(s.m, v)
 		}
 	}
 }
+func (s *mapSet[T]) Difference(other *mapSet[T]) {
+	if other == nil {
+		return
+	}
+	if other == s {
+		clear(s.m)
+		return
+	}
+	for v := range other.m {
+		delete(s.m, v)
+	}
+}
+func (s *mapSet[T]) Equal(other *mapSet[T]) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return len(s.m) == 0
+	}
+	return maps.Equal(s.m, other.m)
+}
 
 // SetSpec configures the Set property suite.
-type SetSpec[T comparable] struct {
+type SetSpec[S SetContract[T, S], T comparable] struct {
 	// New creates an empty set under test.
-	New func() collections.Set[T]
+	New func() S
 	// Elem generates elements for the set.
 	Elem *rapid.Generator[T]
 	// OrderedIter reports whether All() iterates in deterministic order.
 	OrderedIter bool
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, set collections.Set[T])
+	CheckInternal func(t *rapid.T, set S)
 }
 
 // SequencedSetSpec configures the SequencedSet property suite.
-type SequencedSetSpec[T comparable] struct {
+type SequencedSetSpec[S SequencedSetContract[T, S], T comparable] struct {
 	// New creates an empty unbounded insertion-order sequenced set under test.
-	New func() collections.SequencedSet[T]
+	New func() S
 	// Elem generates elements for the set.
 	Elem *rapid.Generator[T]
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, set collections.SequencedSet[T])
+	CheckInternal func(t *rapid.T, set S)
 }
 
 // SortedSetSpec configures the SortedSet property suite.
-type SortedSetSpec[T comparable] struct {
+type SortedSetSpec[S SortedSetContract[T, S], T comparable] struct {
 	// New creates an empty sorted set under test.
-	New func() collections.SortedSet[T]
+	New func() S
 	// Elem generates elements for the set.
 	Elem *rapid.Generator[T]
 	// Query optionally generates proximity and range query targets; defaults to
@@ -88,31 +141,22 @@ type SortedSetSpec[T comparable] struct {
 	// Compare defines the set's strict total ordering.
 	Compare func(a, b T) int
 	// CheckInternal optionally verifies white-box invariants after mutations.
-	CheckInternal func(t *rapid.T, set collections.SortedSet[T])
+	CheckInternal func(t *rapid.T, set S)
 }
 
-func drawSetVariant[T comparable](t *rapid.T, spec SetSpec[T], xs []T) collections.Set[T] {
-	if rapid.Bool().Draw(t, "sameType") {
-		other := spec.New()
-		other.AddAll(slices.Values(xs))
-		return other
-	}
-	return newMapSet(xs)
-}
-
-func buildSet[T comparable](spec SetSpec[T], xs []T) collections.Set[T] {
+func buildSet[S SetContract[T, S], T comparable](spec SetSpec[S, T], xs []T) S {
 	s := spec.New()
 	s.AddAll(slices.Values(xs))
 	return s
 }
 
-func sameMembers[T comparable](a, b collections.Set[T]) bool {
-	ma, okA := collectSetMap(a)
-	mb, okB := collectSetMap(b)
+func sameMembers[S SetContract[T, S], T comparable](a, b S) bool {
+	ma, okA := collectSetMap[S, T](a)
+	mb, okB := collectSetMap[S, T](b)
 	return okA && okB && maps.Equal(ma, mb)
 }
 
-func collectSetMap[T comparable](s collections.Set[T]) (map[T]struct{}, bool) {
+func collectSetMap[S SetContract[T, S], T comparable](s S) (map[T]struct{}, bool) {
 	m := make(map[T]struct{}, s.Len())
 	for v := range s.All() {
 		if _, dup := m[v]; dup {
@@ -135,17 +179,20 @@ func mapHasAll[T comparable](sup, sub map[T]struct{}) bool {
 	return true
 }
 
-// Set verifies the collections.Set contract, Boolean-algebra laws,
-// partial-order laws, Stringer formatting, and stateful equivalence.
-func Set[T comparable](t *testing.T, spec SetSpec[T]) {
+// Set verifies the SetContract, Boolean-algebra laws, partial-order laws,
+// predicate filtering, nil-safety, Stringer formatting, and stateful
+// equivalence.
+func Set[S SetContract[T, S], T comparable](t *testing.T, spec SetSpec[S, T]) {
 	t.Helper()
+
+	var zeroS S
 
 	Check(t, "Set/Empty_invariants_and_Clear_idempotence", func(t *rapid.T) {
 		s := spec.New()
 		Equal(t, "Len", s.Len(), 0)
 		SliceEqual(t, "All", CollectSeq(s.All()), nil)
 		AssertSeqContract(t, "empty All", s.All(), spec.OrderedIter)
-		if str, ok := s.(fmt.Stringer); ok {
+		if str, ok := any(s).(fmt.Stringer); ok {
 			Equal(t, "String", str.String(), "[]")
 		}
 		s.AddAll(slices.Values([]T(nil)))
@@ -156,6 +203,8 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		s.Clear()
 		s.Clear()
 		Equal(t, "Len after double Clear", s.Len(), 0)
+		Panics(t, "DeleteFunc(nil)", func() { s.DeleteFunc(nil) })
+		Panics(t, "RetainFunc(nil)", func() { s.RetainFunc(nil) })
 		s.Add(v)
 		Equal(t, "Len after reuse Add", s.Len(), 1)
 		if spec.CheckInternal != nil {
@@ -163,7 +212,7 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		}
 	})
 
-	Check(t, "Set/Add_idempotence_self_AddAll_and_Delete_cancellation", func(t *rapid.T) {
+	Check(t, "Set/Add_idempotence_self_AddAll_DeleteAll_and_Delete_cancellation", func(t *rapid.T) {
 		xs := rapid.SliceOfN(spec.Elem, 0, 15).Draw(t, "xs")
 		s := buildSet(spec, xs)
 		before := toSetMap(xs)
@@ -188,45 +237,62 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		s.Delete(x)
 		s.Delete(x)
 		False(t, "Has(x) after Delete", s.Has(x))
+
+		selfDel := buildSet(spec, xs)
+		selfDel.DeleteAll(selfDel.All())
+		Equal(t, "self DeleteAll empties set", selfDel.Len(), 0)
 		if spec.CheckInternal != nil {
 			spec.CheckInternal(t, s)
+			spec.CheckInternal(t, selfDel)
 		}
 	})
 
-	Check(t, "Set/Algebra_identity_annihilation_and_self_aliasing", func(t *rapid.T) {
+	Check(t, "Set/Algebra_identity_annihilation_nil_safety_and_self_aliasing", func(t *rapid.T) {
 		xs := rapid.SliceOfN(spec.Elem, 0, 18).Draw(t, "xs")
 		empty := spec.New()
 
 		a1 := buildSet(spec, xs)
-		a1.AddAll(empty.All())
-		True(t, "A ∪ ∅ == A", sameMembers(a1, buildSet(spec, xs)))
+		a1.Union(empty)
+		True(t, "A ∪ ∅ == A", a1.Equal(buildSet(spec, xs)))
+		a1.Union(zeroS)
+		True(t, "A ∪ nil == A", a1.Equal(buildSet(spec, xs)))
 		eUnion := spec.New()
-		eUnion.AddAll(a1.All())
-		True(t, "∅ ∪ A == A", sameMembers(eUnion, a1))
+		eUnion.Union(a1)
+		True(t, "∅ ∪ A == A", eUnion.Equal(a1))
+		True(t, "empty Equal nil", empty.Equal(zeroS))
+		Equal(t, "A Equal nil iff empty", a1.Equal(zeroS), len(xs) == 0)
 
 		aDiffEmpty := buildSet(spec, xs)
-		aDiffEmpty.DeleteAll(empty)
-		True(t, "A \\ ∅ == A", sameMembers(aDiffEmpty, a1))
+		aDiffEmpty.Difference(empty)
+		True(t, "A \\ ∅ == A", aDiffEmpty.Equal(a1))
+		aDiffEmpty.Difference(zeroS)
+		True(t, "A \\ nil == A", aDiffEmpty.Equal(a1))
 		emptyDiffA := spec.New()
-		emptyDiffA.DeleteAll(a1)
+		emptyDiffA.Difference(a1)
 		Equal(t, "∅ \\ A == ∅", emptyDiffA.Len(), 0)
 
 		aInterEmpty := buildSet(spec, xs)
-		aInterEmpty.RetainAll(empty)
+		aInterEmpty.Intersect(empty)
 		Equal(t, "A ∩ ∅ == ∅", aInterEmpty.Len(), 0)
+		aInterNil := buildSet(spec, xs)
+		aInterNil.Intersect(zeroS)
+		Equal(t, "A ∩ nil == ∅", aInterNil.Len(), 0)
 		emptyInterA := spec.New()
-		emptyInterA.RetainAll(a1)
+		emptyInterA.Intersect(a1)
 		Equal(t, "∅ ∩ A == ∅", emptyInterA.Len(), 0)
 
-		selfRetain := buildSet(spec, xs)
-		selfRetain.RetainAll(selfRetain)
-		True(t, "A.RetainAll(A) == A", sameMembers(selfRetain, a1))
-		True(t, "A.HasAll(A)", selfRetain.HasAll(selfRetain))
+		selfKeep := buildSet(spec, xs)
+		selfKeep.Intersect(selfKeep)
+		True(t, "A.Intersect(A) == A", selfKeep.Equal(a1))
+		selfKeep.Union(selfKeep)
+		True(t, "A.Union(A) == A", selfKeep.Equal(a1))
+		True(t, "A.HasAll(A.All())", selfKeep.HasAll(selfKeep.All()))
+		True(t, "A.Equal(A)", selfKeep.Equal(selfKeep))
 		selfDiff := buildSet(spec, xs)
-		selfDiff.DeleteAll(selfDiff)
-		Equal(t, "A.DeleteAll(A) == ∅", selfDiff.Len(), 0)
+		selfDiff.Difference(selfDiff)
+		Equal(t, "A.Difference(A) == ∅", selfDiff.Len(), 0)
 		if spec.CheckInternal != nil {
-			spec.CheckInternal(t, selfRetain)
+			spec.CheckInternal(t, selfKeep)
 			spec.CheckInternal(t, selfDiff)
 		}
 	})
@@ -236,47 +302,47 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		ys := rapid.SliceOfN(spec.Elem, 0, 14).Draw(t, "ys")
 		zs := rapid.SliceOfN(spec.Elem, 0, 14).Draw(t, "zs")
 
-		colB := drawSetVariant(t, spec, ys)
-		colC := drawSetVariant(t, spec, zs)
+		b := buildSet(spec, ys)
+		c := buildSet(spec, zs)
 
 		uAB := buildSet(spec, xs)
-		uAB.AddAll(colB.All())
+		uAB.Union(b)
 		uBA := buildSet(spec, ys)
-		uBA.AddAll(slices.Values(xs))
-		True(t, "A ∪ B == B ∪ A", sameMembers(uAB, uBA))
+		uBA.Union(buildSet(spec, xs))
+		True(t, "A ∪ B == B ∪ A", uAB.Equal(uBA))
 
 		iAB := buildSet(spec, xs)
-		iAB.RetainAll(colB)
+		iAB.Intersect(b)
 		iBA := buildSet(spec, ys)
-		iBA.RetainAll(drawSetVariant(t, spec, xs))
-		True(t, "A ∩ B == B ∩ A", sameMembers(iAB, iBA))
+		iBA.Intersect(buildSet(spec, xs))
+		True(t, "A ∩ B == B ∩ A", iAB.Equal(iBA))
 
 		iABC1 := buildSet(spec, xs)
-		iABC1.RetainAll(colB)
-		iABC1.RetainAll(colC)
+		iABC1.Intersect(b)
+		iABC1.Intersect(c)
 		bc := buildSet(spec, ys)
-		bc.RetainAll(colC)
+		bc.Intersect(c)
 		iABC2 := buildSet(spec, xs)
-		iABC2.RetainAll(bc)
-		True(t, "(A ∩ B) ∩ C == A ∩ (B ∩ C)", sameMembers(iABC1, iABC2))
+		iABC2.Intersect(bc)
+		True(t, "(A ∩ B) ∩ C == A ∩ (B ∩ C)", iABC1.Equal(iABC2))
 
 		bUnionC := buildSet(spec, ys)
-		bUnionC.AddAll(colC.All())
+		bUnionC.Union(c)
 		lhsDist := buildSet(spec, xs)
-		lhsDist.RetainAll(bUnionC)
+		lhsDist.Intersect(bUnionC)
 		iAC := buildSet(spec, xs)
-		iAC.RetainAll(colC)
-		rhsDist := buildSet(spec, nil)
-		rhsDist.AddAll(iAB.All())
-		rhsDist.AddAll(iAC.All())
-		True(t, "A ∩ (B ∪ C) == (A ∩ B) ∪ (A ∩ C)", sameMembers(lhsDist, rhsDist))
+		iAC.Intersect(c)
+		rhsDist := spec.New()
+		rhsDist.Union(iAB)
+		rhsDist.Union(iAC)
+		True(t, "A ∩ (B ∪ C) == (A ∩ B) ∪ (A ∩ C)", lhsDist.Equal(rhsDist))
 
 		abs1 := buildSet(spec, xs)
-		abs1.AddAll(iAB.All())
-		True(t, "A ∪ (A ∩ B) == A", sameMembers(abs1, buildSet(spec, xs)))
+		abs1.Union(iAB)
+		True(t, "A ∪ (A ∩ B) == A", abs1.Equal(buildSet(spec, xs)))
 		abs2 := buildSet(spec, xs)
-		abs2.RetainAll(uAB)
-		True(t, "A ∩ (A ∪ B) == A", sameMembers(abs2, buildSet(spec, xs)))
+		abs2.Intersect(uAB)
+		True(t, "A ∩ (A ∪ B) == A", abs2.Equal(buildSet(spec, xs)))
 	})
 
 	Check(t, "Set/Algebra_De_Morgan_symmetric_difference_and_inclusion_exclusion", func(t *rapid.T) {
@@ -289,36 +355,36 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		uAll := append(append(slices.Clone(xs), ys...), zs...)
 
 		aUnionB := buildSet(spec, xs)
-		aUnionB.AddAll(b.All())
+		aUnionB.Union(b)
 		dm1LHS := buildSet(spec, uAll)
-		dm1LHS.DeleteAll(aUnionB)
+		dm1LHS.Difference(aUnionB)
 		uMinusA := buildSet(spec, uAll)
-		uMinusA.DeleteAll(a)
+		uMinusA.Difference(a)
 		uMinusB := buildSet(spec, uAll)
-		uMinusB.DeleteAll(b)
-		uMinusA.RetainAll(uMinusB)
-		True(t, "De Morgan U \\ (A ∪ B) == (U \\ A) ∩ (U \\ B)", sameMembers(dm1LHS, uMinusA))
+		uMinusB.Difference(b)
+		uMinusA.Intersect(uMinusB)
+		True(t, "De Morgan U \\ (A ∪ B) == (U \\ A) ∩ (U \\ B)", dm1LHS.Equal(uMinusA))
 
 		aInterB := buildSet(spec, xs)
-		aInterB.RetainAll(b)
+		aInterB.Intersect(b)
 		dm2LHS := buildSet(spec, uAll)
-		dm2LHS.DeleteAll(aInterB)
+		dm2LHS.Difference(aInterB)
 		dm2RHS := buildSet(spec, uAll)
-		dm2RHS.DeleteAll(a)
-		dm2RHS.AddAll(uMinusB.All())
-		True(t, "De Morgan U \\ (A ∩ B) == (U \\ A) ∪ (U \\ B)", sameMembers(dm2LHS, dm2RHS))
+		dm2RHS.Difference(a)
+		dm2RHS.Union(uMinusB)
+		True(t, "De Morgan U \\ (A ∩ B) == (U \\ A) ∪ (U \\ B)", dm2LHS.Equal(dm2RHS))
 
 		aMinusB := buildSet(spec, xs)
-		aMinusB.DeleteAll(b)
+		aMinusB.Difference(b)
 		bMinusA := buildSet(spec, ys)
-		bMinusA.DeleteAll(a)
-		symLHS := buildSet(spec, nil)
-		symLHS.AddAll(aMinusB.All())
-		symLHS.AddAll(bMinusA.All())
-		symRHS := buildSet(spec, nil)
-		symRHS.AddAll(aUnionB.All())
-		symRHS.DeleteAll(aInterB)
-		True(t, "symmetric difference identity", sameMembers(symLHS, symRHS))
+		bMinusA.Difference(a)
+		symLHS := spec.New()
+		symLHS.Union(aMinusB)
+		symLHS.Union(bMinusA)
+		symRHS := spec.New()
+		symRHS.Union(aUnionB)
+		symRHS.Difference(aInterB)
+		True(t, "symmetric difference identity", symLHS.Equal(symRHS))
 
 		Equal(t, "inclusion-exclusion", aUnionB.Len()+aInterB.Len(), a.Len()+b.Len())
 	})
@@ -328,21 +394,20 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 		ys := rapid.SliceOfN(spec.Elem, 0, 14).Draw(t, "ys")
 		a := buildSet(spec, xs)
 		b := buildSet(spec, ys)
-		colB := drawSetVariant(t, spec, ys)
 		mapA := toSetMap(xs)
 		mapB := toSetMap(ys)
 
 		aUnionB := buildSet(spec, xs)
-		aUnionB.AddAll(b.All())
+		aUnionB.Union(b)
 		aInterB := buildSet(spec, xs)
-		aInterB.RetainAll(colB)
+		aInterB.Intersect(b)
 
-		True(t, "(A ∪ B) HasAll A", aUnionB.HasAll(a))
-		True(t, "A HasAll (A ∩ B)", a.HasAll(aInterB))
-		True(t, "(A ∪ B) HasAll (A ∩ B)", aUnionB.HasAll(aInterB))
-		Equal(t, "A HasAll B matches map", a.HasAll(colB), mapHasAll(mapA, mapB))
-		Equal(t, "B HasAll A matches map", b.HasAll(a), mapHasAll(mapB, mapA))
-		Equal(t, "HasAll antisymmetry", a.HasAll(colB) && b.HasAll(a), maps.Equal(mapA, mapB))
+		True(t, "(A ∪ B) HasAll A", aUnionB.HasAll(a.All()))
+		True(t, "A HasAll (A ∩ B)", a.HasAll(aInterB.All()))
+		True(t, "(A ∪ B) HasAll (A ∩ B)", aUnionB.HasAll(aInterB.All()))
+		Equal(t, "A HasAll B matches map", a.HasAll(slices.Values(ys)), mapHasAll(mapA, mapB))
+		Equal(t, "B HasAll A matches map", b.HasAll(a.All()), mapHasAll(mapB, mapA))
+		Equal(t, "Equal matches map", a.Equal(b), maps.Equal(mapA, mapB))
 	})
 
 	wSet := NewWitness(t, "add_existing", "delete_existing", "hasall_true", "hasall_false")
@@ -397,19 +462,55 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 			},
 			"DeleteAll": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "xs")
-				s.DeleteAll(drawSetVariant(t, spec, xs))
+				s.DeleteAll(slices.Values(xs))
 				for _, x := range xs {
 					delete(model, x)
 				}
 			},
-			"RetainAll": func(t *rapid.T) {
+			"DeleteFunc": func(t *rapid.T) {
+				drop := toSetMap(rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "drop"))
+				s.DeleteFunc(func(v T) bool {
+					_, ok := drop[v]
+					return ok
+				})
+				for k := range drop {
+					delete(model, k)
+				}
+			},
+			"RetainFunc": func(t *rapid.T) {
+				keep := toSetMap(rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "keep"))
+				s.RetainFunc(func(v T) bool {
+					_, ok := keep[v]
+					return ok
+				})
+				for k := range model {
+					if _, ok := keep[k]; !ok {
+						delete(model, k)
+					}
+				}
+			},
+			"Union": func(t *rapid.T) {
+				xs := rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "xs")
+				s.Union(buildSet(spec, xs))
+				for _, x := range xs {
+					model[x] = struct{}{}
+				}
+			},
+			"Intersect": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
-				s.RetainAll(drawSetVariant(t, spec, xs))
+				s.Intersect(buildSet(spec, xs))
 				keep := toSetMap(xs)
 				for k := range model {
 					if _, ok := keep[k]; !ok {
 						delete(model, k)
 					}
+				}
+			},
+			"Difference": func(t *rapid.T) {
+				xs := rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "xs")
+				s.Difference(buildSet(spec, xs))
+				for _, x := range xs {
+					delete(model, x)
 				}
 			},
 			"HasAll": func(t *rapid.T) {
@@ -421,14 +522,13 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 				} else {
 					xs = rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
 				}
-				probe := drawSetVariant(t, spec, xs)
 				want := mapHasAll(model, toSetMap(xs))
 				if want {
 					wSet.Hit("hasall_true")
 				} else {
 					wSet.Hit("hasall_false")
 				}
-				Equal(t, "HasAll matches map", s.HasAll(probe), want)
+				Equal(t, "HasAll matches map", s.HasAll(slices.Values(xs)), want)
 			},
 			"Clear": func(_ *rapid.T) {
 				s.Clear()
@@ -439,20 +539,16 @@ func Set[T comparable](t *testing.T, spec SetSpec[T]) {
 	wSet.Verify()
 }
 
-// SequencedSet verifies the collections.SequencedSet contract
+// SequencedSet verifies the SequencedSetContract
 // (insertion-order, unbounded) in addition to Set.
-func SequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
+func SequencedSet[S SequencedSetContract[T, S], T comparable](t *testing.T, spec SequencedSetSpec[S, T]) {
 	t.Helper()
 
-	Set(t, SetSpec[T]{
-		New:         func() collections.Set[T] { return spec.New() },
-		Elem:        spec.Elem,
-		OrderedIter: true,
-		CheckInternal: func(t *rapid.T, s collections.Set[T]) {
-			if spec.CheckInternal != nil {
-				spec.CheckInternal(t, s.(collections.SequencedSet[T]))
-			}
-		},
+	Set(t, SetSpec[S, T]{
+		New:           spec.New,
+		Elem:          spec.Elem,
+		OrderedIter:   true,
+		CheckInternal: spec.CheckInternal,
 	})
 
 	Check(t, "SequencedSet/Empty_and_singleton_laws", func(t *rapid.T) {
@@ -546,7 +642,7 @@ func SequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 					Equal(t, "First", f, order[0])
 					Equal(t, "Last", l, order[len(order)-1])
 				}
-				if str, ok := s.(fmt.Stringer); ok {
+				if str, ok := any(s).(fmt.Stringer); ok {
 					Equal(t, "String", str.String(), fmt.Sprint(order))
 				}
 				if spec.CheckInternal != nil {
@@ -613,16 +709,19 @@ func SequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 			"DeleteAll": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "xs")
 				drop := toSetMap(xs)
-				s.DeleteAll(newMapSet(xs))
+				s.DeleteAll(slices.Values(xs))
 				order = slices.DeleteFunc(order, func(v T) bool {
 					_, ok := drop[v]
 					return ok
 				})
 			},
-			"RetainAll": func(t *rapid.T) {
+			"RetainFunc": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
 				keep := toSetMap(xs)
-				s.RetainAll(newMapSet(xs))
+				s.RetainFunc(func(v T) bool {
+					_, ok := keep[v]
+					return ok
+				})
 				order = slices.DeleteFunc(order, func(v T) bool {
 					_, ok := keep[v]
 					return !ok
@@ -636,10 +735,10 @@ func SequencedSet[T comparable](t *testing.T, spec SequencedSetSpec[T]) {
 	})
 }
 
-// SortedSet verifies the collections.SortedSet contract (sorted order,
+// SortedSet verifies the SortedSetContract (sorted order,
 // proximity queries, range-proximity duality, Higher and Lower stepping, range
 // iterators, and stateful equivalence) in addition to Set.
-func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
+func SortedSet[S SortedSetContract[T, S], T comparable](t *testing.T, spec SortedSetSpec[S, T]) {
 	t.Helper()
 
 	queryGen := spec.Query
@@ -647,15 +746,11 @@ func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
 		queryGen = spec.Elem
 	}
 
-	Set(t, SetSpec[T]{
-		New:         func() collections.Set[T] { return spec.New() },
-		Elem:        spec.Elem,
-		OrderedIter: true,
-		CheckInternal: func(t *rapid.T, s collections.Set[T]) {
-			if spec.CheckInternal != nil {
-				spec.CheckInternal(t, s.(collections.SortedSet[T]))
-			}
-		},
+	Set(t, SetSpec[S, T]{
+		New:           spec.New,
+		Elem:          spec.Elem,
+		OrderedIter:   true,
+		CheckInternal: spec.CheckInternal,
 	})
 
 	Check(t, "SortedSet/Empty_bounds_and_queries", func(t *rapid.T) {
@@ -823,7 +918,7 @@ func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
 					Equal(t, "First", f, sorted[0])
 					Equal(t, "Last", l, sorted[len(sorted)-1])
 				}
-				if str, ok := s.(fmt.Stringer); ok {
+				if str, ok := any(s).(fmt.Stringer); ok {
 					Equal(t, "String", str.String(), fmt.Sprint(sorted))
 				}
 				if spec.CheckInternal != nil {
@@ -875,15 +970,18 @@ func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
 			},
 			"DeleteAll": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 6).Draw(t, "xs")
-				s.DeleteAll(newMapSet(xs))
+				s.DeleteAll(slices.Values(xs))
 				for _, x := range xs {
 					delete(model, x)
 				}
 			},
-			"RetainAll": func(t *rapid.T) {
+			"RetainFunc": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
 				keep := toSetMap(xs)
-				s.RetainAll(newMapSet(xs))
+				s.RetainFunc(func(v T) bool {
+					_, ok := keep[v]
+					return ok
+				})
 				for k := range model {
 					if _, ok := keep[k]; !ok {
 						delete(model, k)
@@ -912,9 +1010,9 @@ func SortedSet[T comparable](t *testing.T, spec SortedSetSpec[T]) {
 	})
 }
 
-func assertSortedSetProximity[T comparable](
+func assertSortedSetProximity[S SortedSetContract[T, S], T comparable](
 	t *rapid.T,
-	s collections.SortedSet[T],
+	s S,
 	sorted []T,
 	q T,
 	cmpFn func(T, T) int,
@@ -977,7 +1075,7 @@ func assertSortedSetProximity[T comparable](
 	}
 }
 
-func assertSetMatchesMap[T comparable](t *rapid.T, s collections.Set[T], model map[T]struct{}) {
+func assertSetMatchesMap[S SetContract[T, S], T comparable](t *rapid.T, s S, model map[T]struct{}) {
 	t.Helper()
 	Equal(t, "Len", s.Len(), len(model))
 	got := CollectSeq(s.All())
@@ -993,7 +1091,7 @@ func assertSetMatchesMap[T comparable](t *rapid.T, s collections.Set[T], model m
 	for k := range model {
 		True(t, "Has(member)", s.Has(k))
 	}
-	if str, ok := s.(fmt.Stringer); ok {
+	if str, ok := any(s).(fmt.Stringer); ok {
 		AssertUnorderedCollectionString(t, "Set", str.String(), got)
 	}
 }

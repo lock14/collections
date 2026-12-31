@@ -5,7 +5,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -24,13 +23,13 @@ func assertBitSetInvariants(t *rapid.T, s *BitSet) {
 func TestBitSet_Properties(t *testing.T) {
 	t.Parallel()
 
-	proptest.SortedSet(t, proptest.SortedSetSpec[int]{
-		New:     func() collections.SortedSet[int] { return New() },
+	proptest.SortedSet(t, proptest.SortedSetSpec[*BitSet, int]{
+		New:     func() *BitSet { return New() },
 		Elem:    rapid.IntRange(0, 300),
 		Query:   rapid.IntRange(-20, 350),
 		Compare: cmp.Compare[int],
-		CheckInternal: func(t *rapid.T, s collections.SortedSet[int]) {
-			assertBitSetInvariants(t, s.(*BitSet))
+		CheckInternal: func(t *rapid.T, s *BitSet) {
+			assertBitSetInvariants(t, s)
 		},
 	})
 
@@ -102,7 +101,7 @@ func TestBitSet_Properties(t *testing.T) {
 		CheckInternal: assertBitSetInvariants,
 	}, func(a, b *BitSet) *BitSet {
 		out := a.Clone()
-		out.RetainAll(b)
+		out.Intersect(b)
 		return out
 	})
 }
@@ -121,6 +120,21 @@ func TestBitSet_Complexity(t *testing.T) {
 	other.Add(1500)
 	proptest.AssertZeroAllocs(t, "Intersects", func() {
 		sinkBool = s.Intersects(other)
+	})
+	proptest.AssertZeroAllocs(t, "Equal", func() {
+		sinkBool = s.Equal(other)
+	})
+	proptest.AssertZeroAllocs(t, "Intersect", func() {
+		s.Intersect(s)
+	})
+	proptest.AssertZeroAllocs(t, "Difference_Empty", func() {
+		s.Difference(nil)
+	})
+	proptest.AssertZeroAllocs(t, "DeleteFunc_NoMatch", func() {
+		s.DeleteFunc(func(int) bool { return false })
+	})
+	proptest.AssertZeroAllocs(t, "RetainFunc_AllMatch", func() {
+		s.RetainFunc(func(int) bool { return true })
 	})
 	proptest.AssertZeroAllocs(t, "CachedLen_First_Last", func() {
 		sink = s.Len()
@@ -178,20 +192,27 @@ func TestBitSet_EmpiricalComplexity(t *testing.T) {
 	_ = sinkBool
 }
 
-func FuzzFromBytes(f *testing.F) {
+func FuzzUnmarshalBinary(f *testing.F) {
 	pop := New()
 	pop.Add(0)
 	pop.Add(63)
 	pop.Add(130)
+	popRaw, err := pop.MarshalBinary()
+	if err != nil {
+		f.Fatal(err)
+	}
 	f.Add([]byte{})
 	f.Add([]byte{0})
 	f.Add([]byte{0xff, 0x01})
-	f.Add(pop.ToBytes())
+	f.Add(popRaw)
 	f.Fuzz(func(t *testing.T, data []byte) {
 		if len(data) > 4096 {
 			data = data[:4096]
 		}
-		s := FromBytes(data)
+		var s BitSet
+		if err := s.UnmarshalBinary(data); err != nil {
+			t.Fatalf("UnmarshalBinary failed: %v", err)
+		}
 		if s.maxWordInUse < 0 || s.maxWordInUse > len(s.bits) {
 			t.Fatalf("maxWordInUse=%d out of range [0,%d]", s.maxWordInUse, len(s.bits))
 		}
@@ -213,7 +234,7 @@ func FuzzFromBytes(f *testing.F) {
 			}
 		}
 		if !slices.Equal(elems, want) || s.Len() != len(want) {
-			t.Fatalf("FromBytes decoded %v (len=%d), want %v (len=%d)", elems, s.Len(), want, len(want))
+			t.Fatalf("UnmarshalBinary decoded %v (len=%d), want %v (len=%d)", elems, s.Len(), want, len(want))
 		}
 		if len(elems) > 0 {
 			last, ok := s.Last()
@@ -221,9 +242,16 @@ func FuzzFromBytes(f *testing.F) {
 				t.Fatalf("Last/BitLen mismatch: last=%d ok=%v BitLen=%d", last, ok, s.BitLen())
 			}
 		}
-		round := FromBytes(s.ToBytes())
-		if !slices.Equal(slices.Collect(round.All()), want) {
-			t.Fatal("FromBytes(ToBytes) roundtrip mismatch")
+		raw, err := s.MarshalBinary()
+		if err != nil {
+			t.Fatalf("MarshalBinary failed: %v", err)
+		}
+		var round BitSet
+		if err := round.UnmarshalBinary(raw); err != nil {
+			t.Fatalf("roundtrip UnmarshalBinary failed: %v", err)
+		}
+		if !round.Equal(&s) {
+			t.Fatal("UnmarshalBinary(MarshalBinary) roundtrip mismatch")
 		}
 	})
 }

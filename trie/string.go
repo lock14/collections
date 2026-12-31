@@ -5,18 +5,11 @@ import (
 	"iter"
 	"slices"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
 var (
-	_ Map[string, int]             = (*StringMap[int])(nil)
-	_ collections.Map[string, int] = (*StringMap[int])(nil)
-	_ fmt.Stringer                 = (*StringMap[int])(nil)
-
-	_ Set[string]             = (*StringSet)(nil)
-	_ collections.Set[string] = (*StringSet)(nil)
-	_ fmt.Stringer            = (*StringSet)(nil)
+	_ fmt.Stringer = (*StringMap[int])(nil)
+	_ fmt.Stringer = (*StringSet)(nil)
 )
 
 type stringEdge[V any] struct {
@@ -519,20 +512,89 @@ func (s *StringSet) Delete(item string) {
 	s.m.Delete(item)
 }
 
-// DeleteAll removes all elements of other from this set.
-func (s *StringSet) DeleteAll(other collections.Set[string]) {
-	setDeleteAll(s, other)
-}
-
-// RetainAll retains only elements in this set that are also in other.
-func (s *StringSet) RetainAll(other collections.Set[string]) {
+// DeleteAll removes every element yielded by sequence from this set.
+func (s *StringSet) DeleteAll(sequence iter.Seq[string]) {
 	if s.Len() == 0 {
 		return
 	}
-	if otherSet, ok := other.(*StringSet); ok && otherSet == s {
+	prevBulk, prevSelf := s.m.inBulk, s.m.selfIter
+	s.m.inBulk = true
+	s.m.selfIter = false
+	defer s.m.restoreBulk(prevBulk, prevSelf)
+
+	var buf []string
+	buffered := false
+	for t := range sequence {
+		if buffered || s.m.selfIter {
+			buffered = true
+			buf = append(buf, t)
+			continue
+		}
+		s.Delete(t)
+	}
+	for _, t := range buf {
+		s.Delete(t)
+	}
+}
+
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *StringSet) DeleteFunc(del func(string) bool) {
+	if del == nil {
+		panic("trie: predicate cannot be nil")
+	}
+	if s.Len() == 0 {
 		return
 	}
-	if other.Len() == 0 {
+	var drop []string
+	for t := range s.All() {
+		if del(t) {
+			drop = append(drop, t)
+		}
+	}
+	for _, t := range drop {
+		s.Delete(t)
+	}
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *StringSet) RetainFunc(keep func(string) bool) {
+	if keep == nil {
+		panic("trie: predicate cannot be nil")
+	}
+	if s.Len() == 0 {
+		return
+	}
+	var drop []string
+	for t := range s.All() {
+		if !keep(t) {
+			drop = append(drop, t)
+		}
+	}
+	for _, t := range drop {
+		s.Delete(t)
+	}
+}
+
+// Union adds every element present in other to s. A nil other set is treated
+// as empty.
+func (s *StringSet) Union(other *StringSet) {
+	if other == nil || other == s || other.Len() == 0 {
+		return
+	}
+	for t := range other.All() {
+		s.Add(t)
+	}
+}
+
+// Intersect retains only elements in s that are also present in other. A nil
+// other set clears s.
+func (s *StringSet) Intersect(other *StringSet) {
+	if s.Len() == 0 || other == s {
+		return
+	}
+	if other == nil || other.Len() == 0 {
 		s.Clear()
 		return
 	}
@@ -557,6 +619,36 @@ func (s *StringSet) RetainAll(other collections.Set[string]) {
 	s.m = *newMap
 }
 
+// Difference removes every element present in other from s. A nil other set is
+// treated as empty.
+func (s *StringSet) Difference(other *StringSet) {
+	if s.Len() == 0 || other == nil || other.Len() == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	for t := range other.All() {
+		s.Delete(t)
+	}
+}
+
+// Equal reports whether s and other contain the exact same elements. A nil
+// other set is treated as empty.
+func (s *StringSet) Equal(other *StringSet) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return s.Len() == 0
+	}
+	if s.Len() != other.Len() {
+		return false
+	}
+	return s.HasAll(other.All())
+}
+
 // DeletePrefix removes all elements starting with prefix.
 func (s *StringSet) DeletePrefix(prefix string) {
 	s.m.DeletePrefix(prefix)
@@ -572,9 +664,14 @@ func (s *StringSet) Has(item string) bool {
 	return s.m.Has(item)
 }
 
-// HasAll reports whether this set contains all elements of other.
-func (s *StringSet) HasAll(other collections.Set[string]) bool {
-	return setHasAll(s, other)
+// HasAll reports whether this set contains every element yielded by sequence.
+func (s *StringSet) HasAll(sequence iter.Seq[string]) bool {
+	for item := range sequence {
+		if !s.Has(item) {
+			return false
+		}
+	}
+	return true
 }
 
 // Len returns the number of elements in the set.

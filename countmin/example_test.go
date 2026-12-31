@@ -23,20 +23,31 @@ func ExampleNewWithParams() {
 	// 64 4
 }
 
-func ExampleFromBytes() {
+func ExampleSketch_UnmarshalBinary() {
 	src := countmin.NewWithParams(16, 2)
 	src.AddString("k", 5)
-	dst, err := countmin.FromBytes(src.ToBytes())
+	raw, _ := src.MarshalBinary()
+	var dst countmin.Sketch
+	err := dst.UnmarshalBinary(raw)
 	fmt.Println(err == nil, dst.EstimateString("k") >= 5)
 	// Output:
 	// true true
 }
 
-func ExampleSketch_ToBytes() {
+func ExampleSketch_MarshalBinary() {
 	s := countmin.NewWithParams(4, 2)
-	fmt.Println(len(s.ToBytes()))
+	raw, _ := s.MarshalBinary()
+	fmt.Println(len(raw))
 	// Output:
 	// 88
+}
+
+func ExampleSketch_AppendBinary() {
+	s := countmin.NewWithParams(4, 2)
+	out, _ := s.AppendBinary([]byte("hdr:"))
+	fmt.Println(string(out[:4]), len(out))
+	// Output:
+	// hdr: 92
 }
 
 func ExampleSketch_Add() {

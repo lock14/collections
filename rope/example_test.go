@@ -3,6 +3,7 @@ package rope_test
 import (
 	"fmt"
 	"slices"
+	"strings"
 
 	"github.com/lock14/collections/rope"
 )
@@ -134,4 +135,14 @@ func ExampleRope_String() {
 	fmt.Println(r.String())
 	// Output:
 	// hello
+}
+
+func ExampleRope_WriteTo() {
+	var sb strings.Builder
+	r := rope.New("hello\nworld")
+	n, err := r.WriteTo(&sb)
+	fmt.Println(n, err, sb.String())
+	// Output:
+	// 11 <nil> hello
+	// world
 }

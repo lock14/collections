@@ -1,6 +1,7 @@
 package bloom
 
 import (
+	"encoding"
 	"encoding/binary"
 	"errors"
 	"fmt"
@@ -18,14 +19,19 @@ const (
 	bytesHeaderSize = 24
 )
 
-var _ fmt.Stringer = (*BytesFilter)(nil)
+var (
+	_ fmt.Stringer               = (*BytesFilter)(nil)
+	_ encoding.BinaryMarshaler   = (*BytesFilter)(nil)
+	_ encoding.BinaryUnmarshaler = (*BytesFilter)(nil)
+	_ encoding.BinaryAppender    = (*BytesFilter)(nil)
+)
 
 // BytesFilter is a deterministic, serializable Bloom filter for byte-slice and
 // string keys. It uses fixed-seed MurmurHash3-x64-128 with Kirsch-Mitzenmacher
-// double hashing so filters serialized with ToBytes can be decoded via
-// FromBytes and merged with Union across processes. Zero-value reads behave
-// safely as an empty filter; construct with NewBytes, NewBytesWithParams, or
-// FromBytes before adding items.
+// double hashing so filters encoded with MarshalBinary or AppendBinary can be
+// decoded via UnmarshalBinary and merged with Union across processes.
+// Zero-value reads behave safely as an empty filter; construct with NewBytes,
+// NewBytesWithParams, or UnmarshalBinary before adding items.
 type BytesFilter struct {
 	words     []uint64
 	numBits   uint64
@@ -64,38 +70,39 @@ func NewBytesWithParams(numBits, numHashes int) *BytesFilter {
 	}
 }
 
-// FromBytes decodes a BytesFilter previously encoded by ToBytes. It validates
-// the magic bytes, format version, reserved header bytes, dimensions, payload
-// length, and trailing unused padding bits.
-func FromBytes(data []byte) (*BytesFilter, error) {
+// UnmarshalBinary decodes a BytesFilter previously encoded by MarshalBinary or
+// AppendBinary into f. It validates the magic bytes, format version, reserved
+// header bytes, dimensions, payload length, and trailing unused padding bits.
+// If decoding fails, f is left unchanged.
+func (f *BytesFilter) UnmarshalBinary(data []byte) error {
 	if len(data) < bytesHeaderSize {
-		return nil, errors.New("bloom: truncated header")
+		return errors.New("bloom: truncated header")
 	}
 	if string(data[0:4]) != bytesMagic {
-		return nil, errors.New("bloom: invalid magic bytes")
+		return errors.New("bloom: invalid magic bytes")
 	}
 	if data[4] != bytesVersion {
-		return nil, fmt.Errorf("bloom: unsupported version %d", data[4])
+		return fmt.Errorf("bloom: unsupported version %d", data[4])
 	}
 	if data[5] != 0 || data[6] != 0 || data[7] != 0 {
-		return nil, errors.New("bloom: non-zero reserved header bytes")
+		return errors.New("bloom: non-zero reserved header bytes")
 	}
 	numBits := binary.LittleEndian.Uint64(data[8:16])
 	numHashes := binary.LittleEndian.Uint32(data[16:20])
 	reserved := binary.LittleEndian.Uint32(data[20:24])
 	if reserved != 0 {
-		return nil, errors.New("bloom: non-zero reserved header bytes")
+		return errors.New("bloom: non-zero reserved header bytes")
 	}
 	if numBits == 0 || numBits > uint64(math.MaxInt-63) {
-		return nil, errors.New("bloom: invalid bit count")
+		return errors.New("bloom: invalid bit count")
 	}
 	if numHashes == 0 || uint64(numHashes) > uint64(math.MaxInt) {
-		return nil, errors.New("bloom: invalid hash count")
+		return errors.New("bloom: invalid hash count")
 	}
 	wordCount := (numBits + 63) / 64
 	wantLen := uint64(bytesHeaderSize) + wordCount*8
 	if uint64(len(data)) != wantLen {
-		return nil, fmt.Errorf("bloom: invalid payload length %d, want %d", len(data), wantLen)
+		return fmt.Errorf("bloom: invalid payload length %d, want %d", len(data), wantLen)
 	}
 	words := make([]uint64, wordCount)
 	for i := range words {
@@ -104,39 +111,46 @@ func FromBytes(data []byte) (*BytesFilter, error) {
 	}
 	if rem := numBits & 63; rem != 0 {
 		if words[len(words)-1]>>rem != 0 {
-			return nil, errors.New("bloom: non-zero trailing padding bits")
+			return errors.New("bloom: non-zero trailing padding bits")
 		}
 	}
-	return &BytesFilter{
-		words:     words,
-		numBits:   numBits,
-		numHashes: int(numHashes),
-	}, nil
+	f.words = words
+	f.numBits = numBits
+	f.numHashes = int(numHashes)
+	return nil
 }
 
-// ToBytes encodes the filter into a deterministic, little-endian byte slice
-// suitable for persistence or cross-process transfer. It returns nil if the
-// filter is uninitialized.
-func (f *BytesFilter) ToBytes() []byte {
+// AppendBinary appends the deterministic, little-endian binary encoding of f
+// to b and returns the extended buffer. It returns an error if f is
+// uninitialized.
+func (f *BytesFilter) AppendBinary(b []byte) ([]byte, error) {
 	if f.numBits == 0 {
-		return nil
+		return nil, errors.New("bloom: cannot marshal uninitialized filter")
 	}
-	out := make([]byte, bytesHeaderSize+len(f.words)*8)
-	copy(out[0:4], bytesMagic)
-	out[4] = bytesVersion
-	binary.LittleEndian.PutUint64(out[8:16], f.numBits)
-	binary.LittleEndian.PutUint32(out[16:20], uint32(f.numHashes))
-	for i, w := range f.words {
-		off := bytesHeaderSize + i*8
-		binary.LittleEndian.PutUint64(out[off:off+8], w)
+	size := bytesHeaderSize + len(f.words)*8
+	b = slices.Grow(b, size)
+	b = append(b, bytesMagic...)
+	b = append(b, bytesVersion, 0, 0, 0)
+	b = binary.LittleEndian.AppendUint64(b, f.numBits)
+	b = binary.LittleEndian.AppendUint32(b, uint32(f.numHashes))
+	b = binary.LittleEndian.AppendUint32(b, 0)
+	for _, w := range f.words {
+		b = binary.LittleEndian.AppendUint64(b, w)
 	}
-	return out
+	return b, nil
+}
+
+// MarshalBinary encodes the filter into a deterministic, little-endian byte
+// slice suitable for persistence or cross-process transfer. It returns an
+// error if f is uninitialized.
+func (f *BytesFilter) MarshalBinary() ([]byte, error) {
+	return f.AppendBinary(nil)
 }
 
 // Add inserts item into the filter. It panics if the filter is uninitialized.
 func (f *BytesFilter) Add(item []byte) {
 	if f.numBits == 0 {
-		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or FromBytes")
+		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or UnmarshalBinary")
 	}
 	h1, h2 := dethash.Sum128(item)
 	f.addHashes(h1, h2|1)
@@ -146,7 +160,7 @@ func (f *BytesFilter) Add(item []byte) {
 // filter is uninitialized.
 func (f *BytesFilter) AddString(item string) {
 	if f.numBits == 0 {
-		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or FromBytes")
+		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or UnmarshalBinary")
 	}
 	h1, h2 := dethash.Sum128String(item)
 	f.addHashes(h1, h2|1)

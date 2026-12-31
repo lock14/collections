@@ -1,12 +1,13 @@
 // Package bitset provides a compact, dynamically growing set of non-negative
 // integers backed by 64-bit words.
 //
-// [BitSet] implements [collections.SortedSet] (for int elements) and
-// [fmt.Stringer]. Choose bitset for dense non-negative integer domains, bitwise
-// bulk operations ([BitSet.Flip], [BitSet.FlipRange], [BitSet.DeleteAll],
-// [BitSet.RetainAll]), or compact serialization via [FromBytes] and
-// [BitSet.ToBytes]. For sparse or arbitrary integer sets, prefer package
-// hashset or package treeset.
+// [BitSet] implements [fmt.Stringer], [encoding.BinaryMarshaler],
+// [encoding.BinaryUnmarshaler], and [encoding.BinaryAppender]. Choose bitset
+// for dense non-negative integer domains, bitwise bulk operations
+// ([BitSet.Flip], [BitSet.FlipRange], [BitSet.Union], [BitSet.Intersect],
+// [BitSet.Difference]), or compact serialization via [BitSet.MarshalBinary],
+// [BitSet.UnmarshalBinary], and [BitSet.AppendBinary]. For sparse or arbitrary
+// integer sets, prefer package hashset or package treeset.
 //
 // # Complexity
 //
@@ -16,29 +17,31 @@
 //   - ClearBit, Delete: O(1), or O(w) when clearing the highest set bit
 //   - GetBit, Has, Last, BitLen, Capacity: O(1)
 //   - Len: O(1) when cached; O(w) on the first call after Flip, FlipRange,
-//     DeleteAll, RetainAll, or Union
+//     DeleteAll, Union, Intersect, or Difference
 //   - First, PopFirst, PopLast, Lower, Floor, Ceiling, Higher: O(w) worst case
-//   - FlipRange, Clear, ToBytes: O(w)
-//   - SetBits, All, Backward, From, To, Between, String: O(w + n)
+//   - FlipRange, Clear, MarshalBinary, AppendBinary, UnmarshalBinary: O(w)
+//   - SetBits, All, Backward, From, To, Between, DeleteFunc, RetainFunc,
+//     String: O(w + n)
 //   - Flip: O(Capacity/64)
-//   - DeleteAll, RetainAll, HasAll: O(w) for *BitSet; O(m) or O(w + n) for
-//     other Set implementations of size m
-//   - Union, Intersects, Clone: O(w)
+//   - Union, Intersect, Difference, Equal, Intersects: O(w)
+//   - HasAll, DeleteAll: O(m) for input sequence of size m
+//   - Clone: O(w)
 //
 // # Construction and behavior
 //
 // Construct a set with [New] and optional [WithCapacity] (default
-// [DefaultCapacity] bits), or decode little-endian bytes with [FromBytes]. The
-// zero value of [BitSet] is an empty set ready to use.
+// [DefaultCapacity] bits), or decode little-endian bytes with
+// [BitSet.UnmarshalBinary]. The zero value of [BitSet] is an empty set ready
+// to use.
 //
 // [New] panics if capacity is negative or an option is nil. Bit-index
 // primitives ([BitSet.SetBit], [BitSet.ClearBit], [BitSet.GetBit],
 // [BitSet.Add], and [BitSet.FlipRange]) panic on negative indices, and
 // [BitSet.FlipRange] panics if end is less than start. Set lookups and
-// deletions ([BitSet.Has], [BitSet.Delete], [BitSet.HasAll],
-// [BitSet.DeleteAll], and [BitSet.RetainAll]) treat negative integers as
-// absent. [BitSet.First], [BitSet.Last], [BitSet.PopFirst], and
-// [BitSet.PopLast] return (0, false) when empty.
+// deletions ([BitSet.Has], [BitSet.Delete], [BitSet.HasAll], and
+// [BitSet.DeleteAll]) treat negative integers as absent. [BitSet.First],
+// [BitSet.Last], [BitSet.PopFirst], and [BitSet.PopLast] return (0, false)
+// when empty.
 //
 // # Concurrency
 //
@@ -46,6 +49,8 @@
 package bitset
 
 import (
+	"encoding"
+	"encoding/binary"
 	"fmt"
 	"iter"
 	"math"
@@ -53,13 +58,13 @@ import (
 	"slices"
 	"strconv"
 	"strings"
-
-	"github.com/lock14/collections"
 )
 
 var (
-	_ collections.SortedSet[int] = (*BitSet)(nil)
 	_ fmt.Stringer               = (*BitSet)(nil)
+	_ encoding.BinaryMarshaler   = (*BitSet)(nil)
+	_ encoding.BinaryUnmarshaler = (*BitSet)(nil)
+	_ encoding.BinaryAppender    = (*BitSet)(nil)
 )
 
 const (
@@ -84,9 +89,8 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// BitSet represents a dynamically growing vector of bits implementing
-// collections.SortedSet[int]. The zero value of BitSet is an empty set ready
-// to use.
+// BitSet represents a dynamically growing vector of bits. The zero value of
+// BitSet is an empty set ready to use.
 type BitSet struct {
 	bits         []uint64
 	maxWordInUse int
@@ -111,22 +115,38 @@ func New(opts ...Option) *BitSet {
 	}
 }
 
-// FromBytes creates a BitSet containing all set bits from data interpreted in
-// little-endian byte order.
-func FromBytes(data []byte) *BitSet {
-	s := New(WithCapacity(len(data) * 8))
+// UnmarshalBinary replaces s with the set bits encoded in data interpreted in
+// little-endian byte order. An empty data slice clears s.
+func (s *BitSet) UnmarshalBinary(data []byte) error {
+	if len(data) == 0 {
+		s.Clear()
+		return nil
+	}
+	numWords := (len(data) + 7) / 8
+	var words []uint64
+	if cap(s.bits) >= numWords {
+		words = s.bits[:numWords]
+		clear(words)
+	} else {
+		words = make([]uint64, numWords)
+	}
 	k := 0
-	for i := 0; i < len(data); i += 8 {
-		var word uint64
-		for j := 0; i+j < len(data) && j < 8; j++ {
-			word |= uint64(data[i+j]) << (8 * j)
-		}
-		s.bits[k] = word
+	i := 0
+	for ; i+8 <= len(data); i += 8 {
+		words[k] = binary.LittleEndian.Uint64(data[i : i+8])
 		k++
 	}
-	s.maxWordInUse = s.lastNonZeroWordFrom(len(s.bits)-1) + 1
+	if i < len(data) {
+		var word uint64
+		for j := 0; i+j < len(data); j++ {
+			word |= uint64(data[i+j]) << (8 * j)
+		}
+		words[k] = word
+	}
+	s.bits = words
+	s.maxWordInUse = s.lastNonZeroWordFrom(len(words)-1) + 1
 	s.recomputeSize()
-	return s
+	return nil
 }
 
 // SetBit sets the bit at the specified non-negative index to true.
@@ -226,48 +246,118 @@ func (s *BitSet) Delete(t int) {
 	s.ClearBit(t)
 }
 
-// DeleteAll removes every element in other from this set.
-func (s *BitSet) DeleteAll(other collections.Set[int]) {
-	if otherSet, ok := other.(*BitSet); ok {
-		if otherSet == nil {
-			return
-		}
-		for i := 0; i < s.maxWordInUse && i < otherSet.maxWordInUse; i++ {
-			s.bits[i] &= ^otherSet.bits[i]
-		}
-		s.invalidateSizeFrom(s.maxWordInUse - 1)
-		return
-	}
-	for v := range other.All() {
+// DeleteAll removes every element yielded by seq from this set. Negative
+// integers are ignored.
+func (s *BitSet) DeleteAll(seq iter.Seq[int]) {
+	for v := range seq {
 		s.Delete(v)
 	}
 }
 
-// RetainAll retains only elements in this set that are also in other.
-func (s *BitSet) RetainAll(other collections.Set[int]) {
-	if otherSet, ok := other.(*BitSet); ok {
-		if otherSet == s {
-			return
-		}
-		if otherSet == nil {
-			s.Clear()
-			return
-		}
-		for i := 0; i < s.maxWordInUse; i++ {
-			if i < otherSet.maxWordInUse {
-				s.bits[i] &= otherSet.bits[i]
-			} else {
-				s.bits[i] = 0
+// DeleteFunc removes every element for which del returns true. It panics if
+// del is nil.
+func (s *BitSet) DeleteFunc(del func(int) bool) {
+	if del == nil {
+		panic("bitset: predicate cannot be nil")
+	}
+	lastNonZero := -1
+	count := 0
+	for i := range s.maxWordInUse {
+		word := s.bits[i]
+		rem := word
+		for word != 0 {
+			tz := bits.TrailingZeros64(word)
+			if del(i*wordSize + tz) {
+				rem &^= 1 << tz
 			}
+			word &= word - 1
 		}
-		s.invalidateSizeFrom(min(s.maxWordInUse, otherSet.maxWordInUse) - 1)
+		s.bits[i] = rem
+		if rem != 0 {
+			lastNonZero = i
+			count += bits.OnesCount64(rem)
+		}
+	}
+	s.maxWordInUse = lastNonZero + 1
+	s.size = count
+}
+
+// RetainFunc retains only elements for which keep returns true. It panics if
+// keep is nil.
+func (s *BitSet) RetainFunc(keep func(int) bool) {
+	if keep == nil {
+		panic("bitset: predicate cannot be nil")
+	}
+	lastNonZero := -1
+	count := 0
+	for i := range s.maxWordInUse {
+		word := s.bits[i]
+		rem := word
+		for word != 0 {
+			tz := bits.TrailingZeros64(word)
+			if !keep(i*wordSize + tz) {
+				rem &^= 1 << tz
+			}
+			word &= word - 1
+		}
+		s.bits[i] = rem
+		if rem != 0 {
+			lastNonZero = i
+			count += bits.OnesCount64(rem)
+		}
+	}
+	s.maxWordInUse = lastNonZero + 1
+	s.size = count
+}
+
+// Intersect retains only elements in s that are also present in other using
+// word-level bitwise AND. A nil other set clears s.
+func (s *BitSet) Intersect(other *BitSet) {
+	if s.maxWordInUse == 0 || other == s {
 		return
 	}
-	for v := range s.All() {
-		if !other.Has(v) {
-			s.ClearBit(v)
-		}
+	if other == nil || other.maxWordInUse == 0 {
+		s.Clear()
+		return
 	}
+	limit := min(s.maxWordInUse, other.maxWordInUse)
+	for i := range limit {
+		s.bits[i] &= other.bits[i]
+	}
+	clear(s.bits[limit:s.maxWordInUse])
+	s.invalidateSizeFrom(limit - 1)
+}
+
+// Difference removes every element present in other from s using word-level
+// bitwise AND NOT. A nil other set is treated as empty.
+func (s *BitSet) Difference(other *BitSet) {
+	if s.maxWordInUse == 0 || other == nil || other.maxWordInUse == 0 {
+		return
+	}
+	if other == s {
+		s.Clear()
+		return
+	}
+	limit := min(s.maxWordInUse, other.maxWordInUse)
+	for i := range limit {
+		s.bits[i] &^= other.bits[i]
+	}
+	s.invalidateSizeFrom(s.maxWordInUse - 1)
+}
+
+// Equal reports whether s and other contain the exact same elements. A nil
+// other set is treated as empty.
+func (s *BitSet) Equal(other *BitSet) bool {
+	if s == other {
+		return true
+	}
+	if other == nil {
+		return s.maxWordInUse == 0
+	}
+	if s.maxWordInUse != other.maxWordInUse {
+		return false
+	}
+	return slices.Equal(s.bits[:s.maxWordInUse], other.bits[:other.maxWordInUse])
 }
 
 // Union adds every element present in other to s using word-level bitwise OR.
@@ -357,24 +447,9 @@ func (s *BitSet) Has(t int) bool {
 	return s.GetBit(t)
 }
 
-// HasAll reports whether this set contains every element of other.
-func (s *BitSet) HasAll(other collections.Set[int]) bool {
-	if otherSet, ok := other.(*BitSet); ok {
-		if otherSet == nil {
-			return true
-		}
-		for i := 0; i < otherSet.maxWordInUse; i++ {
-			if i >= s.maxWordInUse {
-				if otherSet.bits[i] != 0 {
-					return false
-				}
-			} else if (s.bits[i] & otherSet.bits[i]) != otherSet.bits[i] {
-				return false
-			}
-		}
-		return true
-	}
-	for v := range other.All() {
+// HasAll reports whether this set contains every element yielded by seq.
+func (s *BitSet) HasAll(seq iter.Seq[int]) bool {
+	for v := range seq {
 		if !s.Has(v) {
 			return false
 		}
@@ -497,30 +572,31 @@ func (s *BitSet) Higher(t int) (int, bool) {
 	return s.Ceiling(t + 1)
 }
 
-// ToBytes returns a minimal little-endian byte slice representing all set bits
-// in the BitSet.
-func (s *BitSet) ToBytes() []byte {
+// AppendBinary appends the minimal little-endian binary representation of the
+// set bits in s to b and returns the extended buffer.
+func (s *BitSet) AppendBinary(b []byte) ([]byte, error) {
 	n := s.maxWordInUse
 	if n == 0 {
-		return []byte{}
+		return b, nil
 	}
 	length := 8 * (n - 1)
 	for word := s.bits[n-1]; word != 0; word >>= 8 {
 		length++
 	}
-	out := make([]byte, length)
-	k := 0
-	for i := 0; i < n-1; i++ {
-		for j := 0; j < 8; j++ {
-			out[k] = byte(0xFF & (s.bits[i] >> (j * 8)))
-			k++
-		}
+	b = slices.Grow(b, length)
+	for i := range n - 1 {
+		b = binary.LittleEndian.AppendUint64(b, s.bits[i])
 	}
 	for word := s.bits[n-1]; word != 0; word >>= 8 {
-		out[k] = byte(word & 0xFF)
-		k++
+		b = append(b, byte(word))
 	}
-	return out
+	return b, nil
+}
+
+// MarshalBinary returns the minimal little-endian binary representation of the
+// set bits in s.
+func (s *BitSet) MarshalBinary() ([]byte, error) {
+	return s.AppendBinary(nil)
 }
 
 // SetBits returns an iterator over all set bit indices in ascending order.

@@ -1,9 +1,9 @@
 package treemap_test
 
 import (
+	"cmp"
 	"fmt"
 
-	"github.com/lock14/collections/comparator"
 	"github.com/lock14/collections/treemap"
 )
 
@@ -79,7 +79,7 @@ func ExampleWithDegree() {
 
 func ExampleNewFunc() {
 	m := treemap.NewFunc[int, string](
-		comparator.Reverse(comparator.NaturalOrder[int]()),
+		func(a, b int) int { return cmp.Compare(b, a) },
 		treemap.WithDegree(16),
 	)
 	m.Set(1, "one")

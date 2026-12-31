@@ -31,20 +31,31 @@ func ExampleWithPrecision() {
 	// 10
 }
 
-func ExampleFromBytes() {
+func ExampleSketch_UnmarshalBinary() {
 	src := hll.New(hll.WithPrecision(8))
 	src.AddString("a")
-	dst, err := hll.FromBytes(src.ToBytes())
+	raw, _ := src.MarshalBinary()
+	var dst hll.Sketch
+	err := dst.UnmarshalBinary(raw)
 	fmt.Println(err == nil, dst.Compatible(src))
 	// Output:
 	// true true
 }
 
-func ExampleSketch_ToBytes() {
+func ExampleSketch_MarshalBinary() {
 	h := hll.New(hll.WithPrecision(4))
-	fmt.Println(len(h.ToBytes()))
+	raw, _ := h.MarshalBinary()
+	fmt.Println(len(raw))
 	// Output:
 	// 24
+}
+
+func ExampleSketch_AppendBinary() {
+	h := hll.New(hll.WithPrecision(4))
+	out, _ := h.AppendBinary([]byte("hdr:"))
+	fmt.Println(string(out[:4]), len(out))
+	// Output:
+	// hdr: 28
 }
 
 func ExampleSketch_Add() {

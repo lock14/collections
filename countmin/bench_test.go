@@ -56,23 +56,45 @@ func BenchmarkSketch_Union(b *testing.B) {
 	}
 }
 
-func BenchmarkSketch_ToBytes(b *testing.B) {
+func BenchmarkSketch_MarshalBinary(b *testing.B) {
 	s := countmin.New(0.01, 0.01)
 	s.AddString("hot", 10)
 	b.ReportAllocs()
 	for b.Loop() {
-		sinkU64 = uint64(len(s.ToBytes()))
+		raw, err := s.MarshalBinary()
+		if err != nil {
+			b.Fatal(err)
+		}
+		sinkU64 = uint64(len(raw))
 	}
 }
 
-func BenchmarkSketch_FromBytes(b *testing.B) {
+func BenchmarkSketch_AppendBinary(b *testing.B) {
 	s := countmin.New(0.01, 0.01)
 	s.AddString("hot", 10)
-	raw := s.ToBytes()
+	buf := make([]byte, 0, 4096)
 	b.ReportAllocs()
 	for b.Loop() {
-		dec, err := countmin.FromBytes(raw)
+		var err error
+		buf, err = s.AppendBinary(buf[:0])
 		if err != nil {
+			b.Fatal(err)
+		}
+		sinkU64 = uint64(len(buf))
+	}
+}
+
+func BenchmarkSketch_UnmarshalBinary(b *testing.B) {
+	s := countmin.New(0.01, 0.01)
+	s.AddString("hot", 10)
+	raw, err := s.MarshalBinary()
+	if err != nil {
+		b.Fatal(err)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		var dec countmin.Sketch
+		if err := dec.UnmarshalBinary(raw); err != nil {
 			b.Fatal(err)
 		}
 		sinkU64 = dec.Total()

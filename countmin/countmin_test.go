@@ -67,8 +67,14 @@ func TestSketch_ZeroValueAndCore(t *testing.T) {
 	if z.Estimate([]byte("a")) != 0 || z.EstimateString("a") != 0 || z.Total() != 0 {
 		t.Fatal("unexpected zero counts")
 	}
-	if z.Width() != 0 || z.Depth() != 0 || z.ToBytes() != nil || z.Compatible(nil) {
+	if z.Width() != 0 || z.Depth() != 0 || z.Compatible(nil) {
 		t.Fatal("unexpected zero metadata")
+	}
+	if _, err := z.MarshalBinary(); err == nil {
+		t.Fatal("expected error marshaling uninitialized Sketch")
+	}
+	if _, err := z.AppendBinary(nil); err == nil {
+		t.Fatal("expected error appending uninitialized Sketch")
 	}
 	if z.String() != "countmin[width=0 depth=0 total=0]" {
 		t.Fatalf("String() = %q", z.String())
@@ -112,11 +118,18 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 	t.Parallel()
 	s := NewWithParams(16, 3)
 	s.AddString("alpha", 9)
-	raw := s.ToBytes()
-
-	decoded, err := FromBytes(raw)
+	raw, err := s.MarshalBinary()
 	if err != nil {
-		t.Fatalf("FromBytes failed: %v", err)
+		t.Fatalf("MarshalBinary failed: %v", err)
+	}
+	appended, err := s.AppendBinary([]byte("pfx:"))
+	if err != nil || string(appended[:4]) != "pfx:" || !slices.Equal(appended[4:], raw) {
+		t.Fatalf("AppendBinary mismatch: err=%v len=%d", err, len(appended))
+	}
+
+	var decoded Sketch
+	if err := decoded.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary failed: %v", err)
 	}
 	if !decoded.Compatible(s) || decoded.Total() != 9 || decoded.EstimateString("alpha") < 9 {
 		t.Fatal("roundtrip mismatch")
@@ -177,8 +190,13 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			if _, err := FromBytes(tc.mutate(raw)); err == nil {
+			target := NewWithParams(8, 2)
+			target.AddString("keep", 5)
+			if err := target.UnmarshalBinary(tc.mutate(raw)); err == nil {
 				t.Fatalf("expected error for %s", tc.name)
+			}
+			if target.Width() != 8 || target.Depth() != 2 || target.Total() != 5 {
+				t.Fatalf("UnmarshalBinary mutated receiver on error for %s", tc.name)
 			}
 		})
 	}

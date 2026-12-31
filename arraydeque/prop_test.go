@@ -4,7 +4,6 @@ import (
 	"slices"
 	"testing"
 
-	"github.com/lock14/collections"
 	"github.com/lock14/collections/internal/proptest"
 	"pgregory.net/rapid"
 )
@@ -38,9 +37,9 @@ func TestArrayDeque_Properties(t *testing.T) {
 	t.Parallel()
 
 	proptest.Deque(t, proptest.DequeSpec[int]{
-		New:  func() collections.Deque[int] { return New[int]() },
+		New:  func() proptest.DequeContract[int] { return New[int]() },
 		Elem: rapid.IntRange(-50, 50),
-		CheckInternal: func(t *rapid.T, d collections.Deque[int]) {
+		CheckInternal: func(t *rapid.T, d proptest.DequeContract[int]) {
 			assertRingInvariants(t, d.(*ArrayDeque[int]))
 		},
 	})
