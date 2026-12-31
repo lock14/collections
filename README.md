@@ -122,7 +122,7 @@ Concrete implementations live in dedicated subpackages:
 | [`multiset`](https://pkg.go.dev/github.com/lock14/collections/multiset) | Multiset | `MultiSet[T]` | Hash-backed bag tracking positive element multiplicities (`New`) |
 | [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap implementing `collections.Map[K, P]` with reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
 | [`ringbuffer`](https://pkg.go.dev/github.com/lock14/collections/ringbuffer) | Circular buffer | `RingBuffer[T]` | Fixed-capacity overwriting ring buffer (`New`) |
-| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | AVL-balanced text rope with byte-offset and line and column indexing (`New`) |
+| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing (`New`) |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map implementing `collections.SortedMap[K, V]` (`New` and `NewFunc`) |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set implementing `collections.SortedSet[T]` (`New` and `NewFunc`) |
 | [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys implementing `trie.Map` and `trie.Set` (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
