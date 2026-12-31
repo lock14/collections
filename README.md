@@ -48,39 +48,57 @@ func main() {
 
 ## Core usage patterns
 
-Configurable collections accept non-generic functional options (`Option`) and expose standard Go 1.24 `iter` iterators
-for traversal:
+Configurable collections accept non-generic `Option` values and expose standard Go 1.24 `iter` iterators. Prefer
+built-in `[]T` and `map[K]V` unless you need specialized semantics or shared `collections` interfaces.
 
-- **Preallocate capacity and bulk-populate**: Pass `WithCapacity(n)` to `New` on slice-backed, map-backed, or graph
-  collections (such as `arraydeque.New`, `hashset.New`, or `graph.NewUndirected`) to avoid resize allocations. Populate
-  collections and maps in bulk with `AddAll` and `SetAll`. Prefer built-in `[]T` and `map[K]V` when you do not need
-  specialized semantics or `collections` interfaces.
-- **Configure ordering and B-tree degree**: Use `New` for `cmp.Ordered` types, or call `NewFunc` with a custom
-  comparator function from package `comparator` (`heap.NewMax` constructs a max-heap for `cmp.Ordered` elements). Tune
-  B-tree node fanout on `treemap` and `treeset` with `WithDegree(t)`.
-- **Prefilter membership checks**: Construct a probabilistic `bloom.Filter` with `bloom.New` from an expected item
-  count and target false positive rate, or `bloom.NewWithParams` for exact dimensions, and merge cloned shards with
-  `Union`. For deterministic cross-process serialization over `[]byte` and `string` keys, use `bloom.BytesFilter`
-  (`bloom.NewBytes`, `ToBytes`, and `bloom.FromBytes`).
-- **Query ranges, neighbors, and bitsets**: Call `From`, `To`, and `Between` for half-open range iteration on
-  `treemap.TreeMap`, `treeset.TreeSet`, and `bitset.BitSet`. Use `Lower`, `Floor`, `Ceiling`, and `Higher` for proximity
-  lookups, read the bit length with `BitLen`, and serialize integer bitsets with `bitset.FromBytes` and
-  `BitSet.ToBytes`.
-- **Match string and slice prefixes**: Construct tries with `trie.NewMap` and `trie.NewSet` for strings or
-  `trie.NewSliceMap` and `trie.NewSliceSet` for comparable slices. Program against `trie.Map` and `trie.Set` using
-  `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, `ShortestPrefixOf`, and `DeletePrefix`.
-- **Model undirected and directed graphs**: Build undirected graphs with `graph.NewUndirected` and
-  `labeledgraph.NewUndirected`, or directed graphs with `graph.NewDirected` and `labeledgraph.NewDirected`. Traverse
-  labeled neighbors with `Neighbors`, `Successors`, and `Predecessors` (yielding neighbor and label pairs via
-  `iter.Seq2`), or iterate every edge as `Edge[V, L]` via `Edges`.
-- **Preserve order and bound cache size**: `linkedhashmap.New` and `linkedhashset.New` preserve insertion order by
-  default. Call `NewLRU` for a bounded access-ordered cache, or combine `WithAccessOrder()` with `WithMaxElements(n)`.
+Preallocate capacity, bulk-populate collections, and configure custom ordering or B-tree degree via constructors:
+
+```go
+m := treemap.New[string, int](treemap.WithDegree(16))
+m.SetAll(pairs) // bulk-insert from iter.Seq2[string, int]
+
+// Or construct with a custom comparator function:
+rev := treemap.NewFunc[string, int](comparator.Reverse[string]())
+```
+
+Ordered collections support half-open range queries (`From`, `To`, `Between`). They also provide proximity lookups
+(`Lower`, `Floor`, `Ceiling`, `Higher`). Call `linkedhashmap.NewLRU` or `linkedhashset.NewLRU` to bound cache size:
+
+```go
+cache := linkedhashmap.NewLRU[string, []byte](1024, linkedhashmap.WithCapacity(1024))
+cache.Set("session", []byte("ok"))
+val, ok := cache.Get("session")
+```
+
+For probabilistic membership checks, size a filter from expected item count and false positive rate:
+
+```go
+filter := bloom.New[string](10_000, 0.01)
+filter.Add("alpha")
+seen := filter.Has("alpha") // true; may return false positives, never false negatives
+```
+
+Additional specialized packages follow consistent patterns:
+
+- **Serializable Bloom filters**: Use `bloom.BytesFilter` with `bloom.NewBytes`, `ToBytes`, and `bloom.FromBytes` for
+  deterministic cross-process storage of `[]byte` and `string` keys.
+- **Bitsets**: Call `From`, `To`, and `Between` on `bitset.BitSet` for range iteration. Read bit width with `BitLen`
+  and serialize with `ToBytes` or `bitset.FromBytes`.
+- **Radix tries**: Build string tries with `trie.NewMap` or `trie.NewSet`, and slice tries with `trie.NewSliceMap` or
+  `trie.NewSliceSet`. Query prefixes via `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `DeletePrefix`.
+- **Graphs**: Construct unlabeled graphs with `graph.NewUndirected` or `graph.NewDirected`, and labeled graphs with
+  `labeledgraph`. Range over `Neighbors`, `Successors`, `Predecessors`, or `Edges`.
 
 ## Package reference
 
-The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines eight flat generic interfaces
-across sets (`Set`, `SequencedSet`, `SortedSet`), maps (`Map`, `SequencedMap`, `SortedMap`), and sequences (`Deque`,
-`Queue`). Concrete implementations live in dedicated subpackages:
+The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package defines eight flat generic
+interfaces across sets, maps, and sequences:
+
+- **Sets**: `Set`, `SequencedSet`, and `SortedSet`.
+- **Maps**: `Map`, `SequencedMap`, and `SortedMap`.
+- **Sequences**: `Deque` and `Queue`.
+
+Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
@@ -115,12 +133,16 @@ Collections align with Go's built-in slice and map semantics for allocation effi
 handling, and concurrency:
 
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
-- **Zero-value safety**: Non-comparator types without required parameters are immediately usable at their zero value.
-  Comparator-backed and initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`,
-  `intervaltree`, `hll`, and `countmin`) treat zero-value reads as empty and panic clearly on mutation.
-- **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, `PeekBack`,
-  `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of panicking.
-  Targeted removals (`Delete`, `DeleteVertex`, and `DeleteEdge`) act as silent no-ops when absent.
+- **Zero-value safety**:
+  - Parameterless types work immediately at their zero value.
+  - Initialized-only types treat zero-value reads as empty and panic on mutation. These include `treemap`, `treeset`,
+    `heap`, `prioritymap`, and `intervaltree`.
+  - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, `hll`, and `countmin`.
+- **Comma-OK empty returns**:
+  - Empty extractions return `(zero, false)` or `(zero, zero, false)` instead of panicking.
+  - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.
+  - Ordered removals follow the same rule: `First`, `Last`, `PopFirst`, and `PopLast`.
+  - Targeted removals such as `Delete`, `DeleteVertex`, and `DeleteEdge` act as silent no-ops when absent.
 - **Idiomatic panics**: Out-of-bounds indexing (`Get` and `Set`), invalid constructor options, and mutating a zero-value
   comparator-backed or initialized-only collection panic with a clear error message.
 - **External synchronization**: Collections are not thread-safe by design, matching Go's built-in slices and maps.

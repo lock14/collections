@@ -1,0 +1,26 @@
+# Domain proper nouns added to Google.Headings sentence-case exceptions
+vocab:
+  - Aho-Corasick
+  - AVL
+  - BFS
+  - BiMap
+  - BitSet
+  - B-tree
+  - Count-Min
+  - DAG
+  - Dijkstra
+  - FIFO
+  - Go
+  - HyperLogLog
+  - LIFO
+  - LRU
+  - SCC
+  - SemVer
+  - Stringer
+  - TreeMap
+  - TreeSet
+  - Zipfian
+
+# Globs skipped during directory discovery
+exclude:
+  - "CHANGELOG.md"

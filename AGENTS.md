@@ -9,8 +9,8 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
   `any` boxing and runtime type assertions where type parameters apply.
 - **Interface compliance**: Implement the eight flat interfaces in `collections.go` and `fmt.Stringer` where applicable,
   with compile-time assertions (`var _ Interface = (*Type)(nil)`) on every concrete struct.
-- **Standard iteration**: Use `iter.Seq[T]` and `iter.Seq2[K, V]`, stop immediately when `yield` returns `false`, and
-  support safe `AddAll` and `SetAll` self-iteration without `defer` inside iterator closures.
+- **Standard iteration**: Use `iter.Seq[T]` and `iter.Seq2[K, V]`, and stop immediately when `yield` returns
+  `false`. Support safe `AddAll` and `SetAll` self-iteration without `defer` inside iterator closures.
 - **Non-concurrent by design**: Never add internal mutexes, sync primitives, or goroutines to collection structs.
 - **Zero-allocation reads**: Keep `Get`, `Has`, `Peek`, and `Len` at `0 B/op` and `0 allocs/op` in benchmarks.
 - **Predictable memory and growth**: Use amortized O(1) growth, scope `Clear` and word scans to active elements, and
@@ -19,8 +19,8 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
   microbenchmarks. Reject default-only fast paths or unbounded peak-memory retention without clear workload gains.
 - **No unsupported operation panics**: Follow the Interface Segregation Principle; never declare methods that compile
   but panic because a type does not support them.
-- **Code hygiene**: Never shadow Go built-ins (`max`, `min`, `len`, `cap`, `new`, `delete`), wrap Go doc comments at 80
-  columns, and run `gofmt -s -w .` after edits.
+- **Code hygiene**: Never shadow Go built-ins (`max`, `min`, `len`, `cap`, `new`, or `delete`). Wrap Go doc comments
+  at 80 columns and run `gofmt -s -w .` after edits.
 - **Continuous learning**: Codify user corrections to architecture, style, or workflow rules in `AGENTS.md` or
   [CONTRIBUTING.md](CONTRIBUTING.md).
 

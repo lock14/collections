@@ -57,27 +57,35 @@ go doc github.com/lock14/collections/<pkg>
 
 ## Core idioms and gotchas
 
-- **Eight flat root interfaces**: Package `collections` defines `Set`, `SequencedSet`, `SortedSet`, `Map`,
-  `SequencedMap`, `SortedMap`, `Deque`, and `Queue` with no read-only and mutable split.
+- **Eight flat root interfaces**:
+  - Sets: `Set`, `SequencedSet`, and `SortedSet`.
+  - Maps: `Map`, `SequencedMap`, and `SortedMap`.
+  - Sequences: `Deque` and `Queue`. There is no read-only and mutable split.
 - **No Empty method**: Check `Len() == 0` instead of calling `Empty()` or `Size()`.
 - **Idiomatic method names**:
-  - Sets and maps use `Add`, `Set`, `Get`, `Has`, `Delete`, `AddAll`, and `SetAll`.
-  - Sequences use `PushFront`, `PopFront`, `PushBack`, `PopBack`, `PeekFront`, and `PeekBack`.
-  - Priority queues use `Push`, `Pop`, and `Peek`.
-  - Bitsets report bit width via `BitLen`.
-  - Graphs use `VertexCount`, `EdgeCount`, `HasVertex`, `HasEdge`, `DeleteVertex`, and `DeleteEdge`.
-- **Comma-OK empty returns**: Empty extractions and peeks (`Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`,
-  `PeekBack`, `First`, `Last`, `PopFirst`, and `PopLast`) return `(zero, false)` or `(zero, zero, false)` instead of
-  panicking. `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
-- **Zero-value safety**: Non-comparator types without required parameters work immediately at their zero value. Types
-  requiring constructor parameters (`treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `bloom.Filter`,
-  `bloom.BytesFilter`, `prioritymap.PriorityMap`, `ringbuffer.RingBuffer`, `intervaltree.Tree`, `hll.Sketch`, and
-  `countmin.Sketch`) treat zero-value reads as empty and panic on mutation unless constructed first.
+  - Sets and maps: `Add`, `Set`, `Get`, `Has`, and `Delete`. Use `AddAll` and `SetAll` for bulk inserts.
+  - Sequences: `PushFront`, `PopFront`, `PushBack`, `PopBack`, `PeekFront`, and `PeekBack`.
+  - Priority queues: `Push`, `Pop`, and `Peek`.
+  - Bitsets: `BitLen` reports bit width.
+  - Graphs: `VertexCount`, `EdgeCount`, `HasVertex`, `HasEdge`, `DeleteVertex`, and `DeleteEdge`.
+- **Comma-OK empty returns**:
+  - Empty extractions return `(zero, false)` or `(zero, zero, false)` instead of panicking.
+  - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.
+  - Ordered lookups follow the same rule: `First`, `Last`, `PopFirst`, and `PopLast`.
+  - `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
+- **Zero-value safety**:
+  - Parameterless types work immediately at their zero value.
+  - Initialized-only types treat zero-value reads as empty and panic on mutation until constructed.
+  - This applies to `treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `prioritymap.PriorityMap`, and
+    `intervaltree.Tree`.
+  - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, `hll.Sketch`, and
+    `countmin.Sketch`.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
   of a comparator option.
-- **Typed graphs**: `graph` and `labeledgraph` encode directedness in separate `Undirected` and `Directed` concrete
-  types with no `WithDirected()` option. `labeledgraph` `Neighbors`, `Successors`, and `Predecessors` return
-  `iter.Seq2[V, L]` so callers can range over either neighbor alone or neighbor and label.
+- **Typed graphs**:
+  - `graph` and `labeledgraph` encode directedness in `Undirected` and `Directed` types with no `WithDirected()` option.
+  - `labeledgraph` neighbor iterators (`Neighbors`, `Successors`, `Predecessors`) return `iter.Seq2[V, L]`. Callers
+    can range over either neighbor alone or neighbor and label.
 - **Single-threaded contract**: Collections are not safe for concurrent use without external synchronization such as
   `sync.Mutex` or `sync.RWMutex`.
 

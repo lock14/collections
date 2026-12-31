@@ -15,13 +15,16 @@ Summarize the problem or motivation in one or two short sentences, then list the
 ## Architecture checklist
 
 - [ ] **Generics and type safety**: Uses Go generics cleanly and avoids unnecessary `any` boxing or runtime assertions.
-- [ ] **Interface compliance**: Concrete structs declare compile-time assertions (`var _ collections.Interface = (*Type)(nil)`).
-- [ ] **Standard iteration**: Exposes Go 1.24+ `iter.Seq` or `iter.Seq2` iterators that stop when `yield` returns `false`.
+- [ ] **Interface compliance**: Concrete structs declare compile-time assertions
+  (`var _ collections.Interface = (*Type)(nil)`).
+- [ ] **Standard iteration**: Exposes Go 1.24+ `iter.Seq` or `iter.Seq2` iterators that stop when `yield` returns
+  `false`.
 - [ ] **Zero-allocation reads**: Read paths such as `Get`, `Has`, `Peek`, and `Len` report `0 B/op` and `0 allocs/op`.
 - [ ] **Stringer**: Implements `fmt.Stringer` matching Go slice `[e1 e2]`, map `map[k:v]`, or graph formatting.
 - [ ] **Zero-value and panic semantics**: Non-comparator zero values work safely, empty extractions return comma-OK,
   out-of-bounds indexing and invalid options panic, and targeted deletions act as silent no-ops.
-- [ ] **Package layout**: Follows the five-file layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`, `bench_test.go`, `example_test.go`).
+- [ ] **Package layout**: Follows the five-file layout (`<pkg>.go`, `<pkg>_test.go`, `prop_test.go`, `bench_test.go`,
+  `example_test.go`).
 
 ## Verification
 
@@ -31,4 +34,5 @@ Summarize the problem or motivation in one or two short sentences, then list the
 - [ ] Added or updated table-driven unit tests in `<pkg>_test.go` and property or complexity suites in `prop_test.go`.
 - [ ] Added or updated black-box benchmarks in `bench_test.go` and checked regressions with `benchdiff` and `benchstat`.
 - [ ] Added or updated runnable examples with `// Output:` or `// Unordered output:` in `example_test.go`.
-- [ ] Synchronized Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `llms.txt`, and `skills/go-collections/SKILL.md`.
+- [ ] Synchronized Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `llms.txt`, and
+  `skills/go-collections/SKILL.md`.
