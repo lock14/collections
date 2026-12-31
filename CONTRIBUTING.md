@@ -7,9 +7,11 @@ workflows, and release steps for `github.com/lock14/collections`.
 
 Every package follows consistent Go-idiomatic invariants:
 
-- **Generics and type safety**: Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints).
-  Avoid `interface{}` or `any` boxing and runtime type assertions. Ordered collections and heaps provide `New` for
-  `cmp.Ordered` types and `NewFunc` for custom comparators, with non-generic `Option` types.
+- **Generics and type safety**:
+  - Use Go 1.24+ generics (`any`, `comparable`, `cmp.Ordered`, and custom constraints). Avoid `interface{}` or `any`
+    boxing and runtime type assertions.
+  - Ordered collections and heaps provide `New` for `cmp.Ordered` types and `NewFunc` for custom comparators, with
+    non-generic `Option` types.
 - **Interface compliance**: Implement the eight flat collection interfaces in `collections.go` and `fmt.Stringer` where
   applicable. Declare compile-time interface assertions on every concrete struct:
 
@@ -20,14 +22,17 @@ Every package follows consistent Go-idiomatic invariants:
   )
   ```
 
-- **Standard iteration**: Expose Go 1.24+ range-over-function iterators using `iter.Seq[T]` (such as `All()`) or
-  `iter.Seq2[K, V]` (such as `All()`, `Keys()`, and `Values()`). Stop immediately when `yield` returns `false` without
-  leaking resources, and support safe `AddAll` and `SetAll` self-iteration (`c.AddAll(c.All())`, `m.SetAll(m.All())`,
-  and `Backward()`). Use panic-safe `inBulk`/`selfIter` flags (with `defer` in `AddAll`/`SetAll`, never inside `iter`
-  closures) or bounds snapshots so loops retain `0 allocs/op`.
-- **Non-concurrent by design**: Implementations are single-threaded by contract, matching built-in Go slices and maps.
-  Never add internal mutexes, sync primitives, or goroutines to collection structs. Callers manage synchronization
-  (immutable `ahocorasick.Matcher` and stateless `comparator` helpers are safe for concurrent read-only use).
+- **Standard iteration**:
+  - Expose Go 1.24+ iterators using `iter.Seq[T]` (such as `All()`) or `iter.Seq2[K, V]` (such as `Keys()` and
+    `Values()`). Stop immediately when `yield` returns `false` without leaking resources.
+  - Support safe self-iteration such as `c.AddAll(c.All())`, `m.SetAll(m.All())`, and `Backward()`.
+  - Use panic-safe `inBulk` or `selfIter` flags or bounds snapshots so loops retain `0 allocs/op`. Place `defer` in
+    `AddAll` or `SetAll`, never inside iterator closures.
+- **Non-concurrent by design**:
+  - Implementations are single-threaded by contract, matching built-in Go slices and maps. Never add internal mutexes,
+    sync primitives, or goroutines to collection structs.
+  - Callers manage synchronization. Immutable `ahocorasick.Matcher` and stateless `comparator` helpers are safe for
+    concurrent read-only use.
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` must avoid heap allocations
   (`0 B/op` and `0 allocs/op` in benchmarks).
 - **Predictable memory and growth**: Keep growth policies amortized O(1) (such as geometric resizing) and support
@@ -59,7 +64,7 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 The root `collections.go` file defines the shared generic interfaces. See [README.md](README.md#package-reference) for
 the complete catalog of concrete subpackages.
 
-Single-collection packages (such as `hashset`, `arraydeque`, `bimap`, and `treeset`) contain five files:
+Single-collection packages such as `hashset`, `arraydeque`, `bimap`, and `treeset` contain five files:
 
 1. `<pkg>.go`: Type declaration, compile-time assertions, options, constructors, and exported or unexported methods.
 2. `<pkg>_test.go`: Table-driven unit tests for correctness, edge cases, and bounds checks (`package <pkg>`).
@@ -70,10 +75,16 @@ Single-collection packages (such as `hashset`, `arraydeque`, `bimap`, and `trees
 5. `example_test.go`: Runnable consumer examples with `// Output:` or `// Unordered output:` comments
    (`package <pkg>_test`).
 
-Multi-file packages (`bloom` with `bytes.go`, `treemap` with `btree.go`, `trie` with `string.go` and `slice.go`, and
-`graph` and `labeledgraph` with `undirected.go`, `directed.go`, and `algo.go`) keep entry points, options, and shared
-types in `<pkg>.go`, use symmetric variant test filenames, and share a single `prop_test.go`. Keep `pgregory.net/rapid`
-and `internal/proptest` strictly inside `*_test.go` files so all public packages retain zero runtime dependencies.
+Multi-file packages keep entry points, options, and shared types in `<pkg>.go`, use symmetric variant test filenames,
+and share a single `prop_test.go`:
+
+- `bloom`: adds `bytes.go`.
+- `treemap`: adds `btree.go`.
+- `trie`: adds `string.go` and `slice.go`.
+- `graph` and `labeledgraph`: add `undirected.go`, `directed.go`, and `algo.go`.
+
+Keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files so all public packages retain zero
+runtime dependencies.
 
 Follow a fixed top-to-bottom section order inside each primary `<pkg>.go` file:
 
@@ -98,12 +109,15 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 | `f` | `*Filter[T]`, `*BytesFilter` |
 | `tr` | `*Tree[K, V]` |
 
-- **Avoid identifier shadowing**: Never shadow Go built-in identifiers (`max`, `min`, `len`, `cap`, `new`, or
-  `delete`). Use descriptive names such as `maxElements`, `capacity`, `cmpFunc`, or `limit`.
-- **Doc comments and formatting**: Write complete Go doc comments starting with the symbol name for all exported
-  symbols. Wrap Go doc and implementation comments at 80 columns. Document package purpose, complexity, construction
-  and panic behavior, and concurrency at the top of `<pkg>.go` using Go 1.19+ `# Heading` sections rather than adding
-  per-package `README.md` or `doc.go` files. Run `gofmt -s -w .` after every edit.
+- **Avoid identifier shadowing**:
+  - Never shadow Go built-in identifiers (`max`, `min`, `len`, `cap`, `new`, or `delete`).
+  - Use descriptive names such as `maxElements`, `capacity`, `cmpFunc`, or `limit`.
+- **Doc comments and formatting**:
+  - Write complete Go doc comments starting with the symbol name for all exported symbols. Wrap Go doc and
+    implementation comments at 80 columns.
+  - Document package purpose, complexity, construction, panic behavior, and concurrency at the top of `<pkg>.go` using
+    Go 1.19+ `# Heading` sections instead of per-package `README.md` or `doc.go` files.
+  - Run `gofmt -s -w .` after every edit.
 
 ## Development setup and workflow
 
@@ -138,11 +152,15 @@ Write unit tests using the table-driven pattern:
 ### Property-based and complexity testing
 
 Write property-based, stateful model, algebraic-law, and complexity tests in `prop_test.go` (`package <pkg>`) with three
-entry points: `Test<Type>_Properties` (`t.Parallel()`, never sharing a `*rapid.Generator` across parallel subtests),
-sequential `Test<Type>_Complexity` (`testing.AllocsPerRun` and deterministic step ceilings), and
-`Test<Type>_EmpiricalComplexity` (`proptest.SkipUnlessEmpirical` multi-scale `AssertBigO` curve fits). Reuse the
-declarative algebraic-law suites in `internal/proptest` (`Monoid`, `CommutativeMonoid`, `JoinSemilattice`,
-`DistributiveLattice`, and `MonoidHomomorphism`) on merge, union, intersection, concatenation, and serialization paths.
+entry points:
+
+- `Test<Type>_Properties`: runs with `t.Parallel()`. Never share a `*rapid.Generator` across parallel subtests.
+- `Test<Type>_Complexity`: runs sequentially with `testing.AllocsPerRun` and deterministic step ceilings.
+- `Test<Type>_EmpiricalComplexity`: uses `proptest.SkipUnlessEmpirical` for multi-scale `AssertBigO` curve fits.
+
+Reuse the declarative algebraic-law suites in `internal/proptest` on merge, union, intersection, concatenation, and
+serialization paths. These include `Monoid`, `CommutativeMonoid`, `JoinSemilattice`, `DistributiveLattice`, and
+`MonoidHomomorphism`.
 
 ```bash
 # Run extended checks and deeper state-machine trajectories on a package
@@ -153,37 +171,42 @@ go test -race -shuffle=on -count=1 -run '_Properties' ./treemap \
 go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 ```
 
-Packages with binary decoders or complex invariants (`bloom`, `hll`, `countmin`, `bitset`, `rope`, `ahocorasick`,
-`trie`, and `intervaltree`) also define native Go `Fuzz*` targets inside `prop_test.go`. Run them with
-`go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`.
+Packages with binary decoders or complex invariants define native Go `Fuzz*` targets inside `prop_test.go`. Run them
+with `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`:
+
+- `bloom`, `hll`, `countmin`, and `bitset`
+- `rope`, `ahocorasick`, `trie`, and `intervaltree`
 
 ### Mutation testing and clean-room audits
 
 Use these practices when deepening test confidence without overfitting:
 
-- **Test hygiene gate**: Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all
-  `*_test.go` files rejecting assertion-free `Test*` functions, discarded `recover()`, constant `rapid.Check` and
-  `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, `Example*` functions without `// Output:`, unread
-  table-driven struct fields, `fuzz-early-return-before-assert`, `unguarded-ok-if-in-prop`, `loop-only-order-assert`,
-  `slice-len-after-variadic`, `unchecked-map-lookup-in-assert`, and `raw-peak-guard` in `internal/workload`.
-- **Witnesses, snapshot algebra, and canary tests**: In `internal/proptest`, `Witness` enforces that required regimes
-  and branches actually execute across `rapid` trials; `AlgebraSpec` takes an independent `Observe` snapshot function
-  rather than reusing the SUT's `Clone` or equality methods; `AssertCallsInRange` and `AssertZeroAllocsIter` (returning
-  yielded count `> 0`) enforce non-zero work lower bounds; and canary mutant stubs prove all shared suites and
-  complexity helpers fail on broken behavior. All `Fuzz*` targets also assert seed-corpus reachability.
-- **Mutation testing**: Calibrated per-package efficacy and mutant-coverage floors live in `.gremlins.yaml` (derived
-  from measured baselines with a 3 to 5 point ratchet buffer). Automated PR diff checks run via
-  `.github/workflows/mutation.yml` (`--diff origin/<base> --threshold-min-mutants 5` so tiny diffs are reported without
-  false-failing on a single equivalent mutant) and nightly full-package checks run in
-  `.github/workflows/property-stress.yml`. Locally, run `gremlins` on algorithmic cores to expose assertion blind spots
-  hidden behind 100% statement coverage:
+- **Test hygiene gate**:
+  - Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all `*_test.go` files.
+  - It rejects assertion-free `Test*` functions, discarded `recover()`, and `Example*` functions without `// Output:`.
+  - It rejects constant `rapid.Check` or `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, and unread
+    table-driven struct fields.
+  - It also enforces `fuzz-early-return-before-assert`, `unguarded-ok-if-in-prop`, `loop-only-order-assert`, and
+    `slice-len-after-variadic`. It checks `unchecked-map-lookup-in-assert` and `raw-peak-guard` in `internal/workload`.
+- **Witnesses, snapshot algebra, and canary tests**:
+  - In `internal/proptest`, `Witness` enforces that required regimes and branches execute across `rapid` trials.
+  - `AlgebraSpec` takes an independent `Observe` snapshot function instead of reusing `Clone` or equality methods.
+  - `AssertCallsInRange` and `AssertZeroAllocsIter` (returning yielded count `> 0`) enforce non-zero work lower bounds.
+  - Canary mutant stubs prove all shared suites and complexity helpers fail on broken behavior, and all `Fuzz*` targets
+    assert seed-corpus reachability.
+- **Mutation testing**:
+  - Calibrated per-package efficacy and mutant-coverage floors live in `.gremlins.yaml`, derived from measured
+    baselines with a 3 to 5 point ratchet buffer.
+  - Automated PR diff checks run via `.github/workflows/mutation.yml` using `--diff origin/<base>` and
+    `--threshold-min-mutants 5`. Nightly full-package checks run in `.github/workflows/property-stress.yml`.
+  - Locally, run `gremlins` on algorithmic cores to expose assertion blind spots behind 100% statement coverage:
 
-  ```bash
-  go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2 unleash \
-    --schemata --test-memory-limit 512M --timeout-max 15s ./<pkg>
-  ```
+    ```bash
+    go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2 unleash \
+      --schemata --test-memory-limit 512M --timeout-max 15s ./<pkg>
+    ```
 
-  Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
+  - Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
 - **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification
   pass on the resulting fixes, stopping as soon as Critical and High findings reach zero. Reserve the next full audit
   for major new surface area or a pre-release check.
@@ -230,8 +253,10 @@ Write consumer examples in `example_test.go` (`package <pkg>_test`) following th
   examples where helpful, so `pkg.go.dev` renders complete documentation and future refactors do not drop examples
   down to minimal stubs.
 - Use standard constructors and direct `for ... range` iteration over `iter.Seq` or `iter.Seq2`.
-- End deterministic examples with `// Output:` and unordered collections (`hashset`, `bimap`, `graph`, `labeledgraph`,
-  `multiset`, `prioritymap`, `disjointset`, and `trie` slice variants) with `// Unordered output:`.
+- End deterministic examples with `// Output:`.
+- End unordered examples with `// Unordered output:`.
+  - Applies to `hashset`, `bimap`, `graph`, `labeledgraph`, and `multiset`.
+  - Also applies to `prioritymap`, `disjointset`, and `trie` slice variants.
 - Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 
 ## Verification checklist and reference
@@ -281,9 +306,9 @@ Follow these steps when preparing a pull request or cutting a release:
    update descriptions with `gh pr edit` after follow-up commits.
 4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
    `llms.txt`, and `skills/go-collections/SKILL.md` in the same pull request whenever APIs or behaviors change.
-5. **Tagging releases**: Before updating the changelog, run a pre-release vetting pass: `gorelease -base=<prev-tag>`, a
-   deep `rapid` soak (`-rapid.checks=2000 -rapid.steps=120` on `rapid` packages), full `RUN_EMPIRICAL_COMPLEXITY=1`, a
-   fuzz smoke run across all `Fuzz*` targets, and `GOARCH=386` plus `wasip1/wasm` build checks. Then record a
-   `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`, and push an annotated
-   `vMAJOR.MINOR.PATCH` tag to trigger automated verification, immutable GitHub Release publishing with an attested SPDX
-   SBOM and SHA-256 checksums, and Go module proxy indexing.
+5. **Tagging releases**:
+   - Run a pre-release vetting pass before updating the changelog: `gorelease -base=<prev-tag>`, a deep `rapid` soak
+     (`-rapid.checks=2000 -rapid.steps=120`), full `RUN_EMPIRICAL_COMPLEXITY=1`, a fuzz smoke run, and `GOARCH=386`
+     plus `wasip1/wasm` build checks.
+   - Record a `## [<version>] - YYYY-MM-DD` entry in [CHANGELOG.md](CHANGELOG.md), merge to `main`, and push an
+     annotated `vMAJOR.MINOR.PATCH` tag to publish the release and index the Go module proxy.
