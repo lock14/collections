@@ -1,6 +1,7 @@
 package labeledgraph
 
 import (
+	"math"
 	"slices"
 
 	"github.com/lock14/collections/prioritymap"
@@ -263,8 +264,8 @@ func (g *Undirected[V, L]) Reachable(start V) []V {
 // ShortestPathDirected computes a shortest path from start to goal in g using
 // Dijkstra's algorithm with non-negative edge weights extracted by weight.
 // It returns (nil, 0, false) if g is nil, either endpoint is absent, or goal
-// is unreachable. It panics if weight is nil or returns a negative or NaN
-// weight for any traversed edge.
+// is unreachable. It panics if weight is nil or returns a negative, NaN, or
+// infinite weight for any traversed edge.
 func ShortestPathDirected[V comparable, L any, W Weight](g *Directed[V, L], start, goal V, weight func(L) W) ([]V, W, bool) {
 	if weight == nil {
 		panic("labeledgraph: weight function cannot be nil")
@@ -283,8 +284,8 @@ func ShortestPathDirected[V comparable, L any, W Weight](g *Directed[V, L], star
 // ShortestPathUndirected computes a shortest path from start to goal in g
 // using Dijkstra's algorithm with non-negative edge weights extracted by
 // weight. It returns (nil, 0, false) if g is nil, either endpoint is absent,
-// or goal is unreachable. It panics if weight is nil or returns a negative or
-// NaN weight for any traversed edge.
+// or goal is unreachable. It panics if weight is nil or returns a negative,
+// NaN, or infinite weight for any traversed edge.
 func ShortestPathUndirected[V comparable, L any, W Weight](g *Undirected[V, L], start, goal V, weight func(L) W) ([]V, W, bool) {
 	if weight == nil {
 		panic("labeledgraph: weight function cannot be nil")
@@ -338,12 +339,11 @@ func dijkstra[V comparable, L any, W Weight](start, goal V, neighbors func(V, fu
 		}
 		neighbors(u, func(w V, label L) {
 			ew := weight(label)
-			//nolint:gocritic // intentional NaN check without importing math
-			if ew < 0 || ew != ew {
-				panic("labeledgraph: negative or NaN edge weight")
+			if ew < 0 || math.IsNaN(float64(ew)) || math.IsInf(float64(ew), 0) {
+				panic("labeledgraph: negative, NaN, or infinite edge weight")
 			}
 			nd := d + ew
-			if nd < d {
+			if nd < d || math.IsInf(float64(nd), 0) {
 				panic("labeledgraph: path weight overflow")
 			}
 			if old, seen := dist[w]; !seen || nd < old {

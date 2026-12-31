@@ -188,10 +188,9 @@ func (d *DisjointSet[T]) SetCount() int {
 // All returns an iterator over all elements in insertion order. It stops
 // immediately when yield returns false.
 func (d *DisjointSet[T]) All() iter.Seq[T] {
-	n := len(d.elems)
 	return func(yield func(T) bool) {
-		for i := range n {
-			if !yield(d.elems[i]) {
+		for _, elem := range d.elems {
+			if !yield(elem) {
 				return
 			}
 		}

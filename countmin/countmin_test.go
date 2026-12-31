@@ -29,7 +29,14 @@ func TestSketch_ConstructorsAndPanics(t *testing.T) {
 		{name: "negative width", fn: func() { _ = NewWithParams(-1, 4) }, wantPanic: true},
 		{name: "zero depth", fn: func() { _ = NewWithParams(16, 0) }, wantPanic: true},
 		{name: "negative depth", fn: func() { _ = NewWithParams(16, -1) }, wantPanic: true},
-		{name: "overflow table", fn: func() { _ = NewWithParams(math.MaxInt/2, 4) }, wantPanic: true},
+		{
+			name: "overflow table",
+			fn: func() {
+				maxDim := int(min(uint64(math.MaxUint32), uint64(math.MaxInt)))
+				_ = NewWithParams(maxDim, maxDim)
+			},
+			wantPanic: true,
+		},
 		{name: "zero add", fn: func() { var s Sketch; s.Add([]byte("a"), 1) }, wantPanic: true},
 		{name: "zero add string", fn: func() { var s Sketch; s.AddString("a", 1) }, wantPanic: true},
 		{
@@ -58,6 +65,33 @@ func TestSketch_ConstructorsAndPanics(t *testing.T) {
 			}()
 			tc.fn()
 		})
+	}
+
+	if uint64(math.MaxInt) > math.MaxUint32 {
+		// Exact math.MaxUint32 boundary is valid without allocating a multi-GB table.
+		maxU32u := uint64(math.MaxUint32)
+		maxU32 := int(maxU32u)
+		validateDims(maxU32, 1)
+		validateDims(1, maxU32)
+
+		over := int(maxU32u + 1)
+		for _, tc := range []struct {
+			name string
+			w, d int
+		}{
+			{name: "width_exceeds_uint32", w: over, d: 1},
+			{name: "depth_exceeds_uint32", w: 1, d: over},
+		} {
+			t.Run(tc.name, func(t *testing.T) {
+				t.Parallel()
+				defer func() {
+					if r := recover(); r == nil {
+						t.Fatal("expected panic, got nil")
+					}
+				}()
+				_ = NewWithParams(tc.w, tc.d)
+			})
+		}
 	}
 }
 

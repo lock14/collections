@@ -93,15 +93,23 @@ func New(epsilon, delta float64) *Sketch {
 	return NewWithParams(w, d)
 }
 
-// NewWithParams creates a Sketch with explicit width and depth. It panics if
-// width <= 0, depth <= 0, or width*depth overflows int.
-func NewWithParams(width, depth int) *Sketch {
+func validateDims(width, depth int) {
 	if width <= 0 || depth <= 0 {
 		panic("countmin: width and depth must be positive")
+	}
+	if uint64(width) > math.MaxUint32 || uint64(depth) > math.MaxUint32 {
+		panic("countmin: width and depth must fit in uint32")
 	}
 	if width > math.MaxInt/depth {
 		panic("countmin: table size overflows int")
 	}
+}
+
+// NewWithParams creates a Sketch with explicit width and depth. It panics if
+// width <= 0, depth <= 0, either dimension exceeds math.MaxUint32, or
+// width*depth overflows int.
+func NewWithParams(width, depth int) *Sketch {
+	validateDims(width, depth)
 	return &Sketch{
 		width: width,
 		depth: depth,

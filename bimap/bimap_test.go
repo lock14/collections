@@ -1,6 +1,7 @@
 package bimap
 
 import (
+	"math"
 	"testing"
 )
 
@@ -274,5 +275,27 @@ func TestBiMap_NestedSetAllSelfIteration(t *testing.T) {
 	}
 	if v, ok := m.Get("d"); !ok || v != 40 {
 		t.Fatalf("Get(d) = (%d, %v), want (40, true)", v, ok)
+	}
+}
+
+func TestBiMap_NaNPanics(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{name: "NaN_key", fn: func() { New[float64, int]().Set(math.NaN(), 1) }},
+		{name: "NaN_value", fn: func() { New[int, float64]().Set(1, math.NaN()) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		})
 	}
 }
