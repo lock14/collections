@@ -2,7 +2,7 @@
 name: go-collections
 description: >-
   Choose and use github.com/lock14/collections generic Go 1.24+ data structures including sorted B-tree maps and sets,
-  bounded LRU caches, binary and indexed priority queues, Bloom filters, HyperLogLog, Count-Min sketches,
+  bounded LRU caches, 4-ary and indexed priority queues, Bloom filters, HyperLogLog, Count-Min sketches,
   Aho-Corasick pattern matchers, consistent hash rings, text ropes, union-find, bidirectional maps, multisets,
   interval trees, ring buffers, bitsets, radix tries, deques, and typed graphs. Use when a Go project
   needs these specialized structures or references github.com/lock14/collections. Do not add this dependency when
@@ -35,7 +35,7 @@ go doc github.com/lock14/collections/<pkg>
 | Bidirectional 1-to-1 key-value lookup | `bimap` | `New` |
 | Fixed-capacity overwriting ring buffer | `ringbuffer` | `New` |
 | Large text editing and line and column indexing | `rope` | `New` |
-| Priority queue or binary heap | `heap` | `New`, `NewMax`, `NewFunc` |
+| Priority queue or 4-ary heap | `heap` | `New`, `NewMax`, `NewFunc` |
 | Indexed priority queue (update or delete by key) | `prioritymap` | `New`, `NewMax`, `NewFunc` |
 | Union-find or connected components | `disjointset` | `New` |
 | Element frequency counts or bag | `multiset` | `New` |
@@ -83,14 +83,15 @@ go doc github.com/lock14/collections/<pkg>
     `intervaltree.Tree`.
   - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, and `countmin.Sketch`.
   - Zero-value `hll.Sketch` is ready to use at `DefaultPrecision`.
-- **Non-generic options**: Pass `WithCapacity(n)` and `WithMaxElements(n)` without type parameters. Use `NewFunc` instead
+- **Non-generic options**: Pass options such as `WithCapacity(n)`, `WithMaxElements(n)`, `WithReplicas(n)`,
+  `WithPrecision(p)`, `WithAccessOrder()`, and `WithInsertionOrder()` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**:
   - `graph` and `labeledgraph` encode directedness in `Undirected` and `Directed` types with no `WithDirected()` option.
   - `labeledgraph` neighbor iterators (`Neighbors`, `Successors`, `Predecessors`) return `iter.Seq2[V, L]`. Callers
     can range over either neighbor alone or neighbor and label.
 - **Single-threaded contract**: Collections are not safe for concurrent use without external synchronization such as
-  `sync.Mutex` or `sync.RWMutex`.
+  `sync.Mutex` or `sync.RWMutex`. Immutable `ahocorasick.Matcher` is safe for concurrent read-only use.
 
 ## Common patterns
 

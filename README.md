@@ -51,7 +51,7 @@ func main() {
 Configurable collections accept non-generic `Option` values and expose standard Go 1.24 `iter` iterators. Prefer
 built-in `[]T` and `map[K]V` unless you need specialized semantics.
 
-Preallocate capacity, bulk-populate collections, and configure custom ordering or B-tree degree via constructors:
+Preallocate capacity, bulk-populate collections, and configure custom ordering via constructors:
 
 ```go
 m := treemap.New[string, int]()
@@ -85,8 +85,8 @@ Additional specialized packages follow consistent patterns:
   `encoding.BinaryAppender`.
 - **Bitsets**: Call `From`, `To`, and `Between` on `bitset.BitSet` for range iteration. Read bit width with `BitLen`
   and serialize with `MarshalBinary`, `UnmarshalBinary`, or `AppendBinary`.
-- **Radix tries**: Build string tries with `trie.NewMap` or `trie.NewSet`, and slice tries with `trie.NewSliceMap` or
-  `trie.NewSliceSet`. Query prefixes via `HasPrefix`, `KeysWithPrefix`, `LongestPrefixOf`, and `DeletePrefix`.
+- **Radix tries**: Build string tries (`NewMap`, `NewSet`) or slice tries (`NewSliceMap`, `NewSliceSet`). Query
+  prefixes with `HasPrefix`, `KeysWithPrefix`, `ElementsWithPrefix`, and `LongestPrefixOf`.
 - **Graphs**: Construct unlabeled graphs with `graph.NewUndirected` or `graph.NewDirected`, and labeled graphs with
   `labeledgraph`. Range over `Neighbors`, `Successors`, `Predecessors`, or `Edges`.
 
@@ -148,7 +148,8 @@ handling, and concurrency:
 - **Idiomatic panics**: Out-of-bounds indexing (`Get` and `Set`), invalid constructor options, and mutating a zero-value
   comparator-backed or initialized-only collection panic with a clear error message.
 - **External synchronization**: Collections are not thread-safe by design, matching Go's built-in slices and maps.
-  Protect concurrent access across goroutines with an external lock such as `sync.Mutex`.
+  Protect concurrent access with an external lock such as `sync.Mutex` (immutable `ahocorasick.Matcher` is safe for
+  concurrent reads).
 
 ## Contributing
 

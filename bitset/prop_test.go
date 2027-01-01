@@ -255,3 +255,29 @@ func FuzzUnmarshalBinary(f *testing.F) {
 		}
 	})
 }
+
+func TestFuzzUnmarshalBinary_SeedReachability(t *testing.T) {
+	t.Parallel()
+
+	pop := New()
+	pop.Add(0)
+	pop.Add(63)
+	pop.Add(130)
+	raw, err := pop.MarshalBinary()
+	if err != nil {
+		t.Fatalf("MarshalBinary: %v", err)
+	}
+	var dst BitSet
+	if err := dst.UnmarshalBinary(raw); err != nil {
+		t.Fatalf("UnmarshalBinary: %v", err)
+	}
+	if !dst.Equal(pop) || dst.Len() != 3 || dst.BitLen() != 131 {
+		t.Fatalf("seed roundtrip mismatch: got %s (len=%d bitlen=%d), want %s", dst.String(), dst.Len(), dst.BitLen(), pop.String())
+	}
+	if err := dst.UnmarshalBinary(nil); err != nil {
+		t.Fatalf("UnmarshalBinary(nil): %v", err)
+	}
+	if dst.Len() != 0 {
+		t.Fatalf("expected empty set after empty seed, got len=%d", dst.Len())
+	}
+}

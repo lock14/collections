@@ -48,12 +48,13 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | :--- | :--- | :--- |
 | Stringer for collections | `Set`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
-| Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` |
+| Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` (entries separated by `, `) |
 | Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
-| Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
+| Empty extraction and peeks | `Pop`, `Peek`, `PeekFront`, `PeekBack`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types without required parameters (including `hll.Sketch` at `DefaultPrecision`) usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `countmin`) read empty and panic on mutation |
-| Invalid options | `WithCapacity`, `WithMaxElements`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, or nil comparator or option |
+| NaN keys and elements | `hashset`, `bimap`, `multiset`, `linkedhashmap`, `linkedhashset` | Panic on `NaN` insertion or update to prevent unremovable map entries and invariant corruption |
+| Invalid options | `WithCapacity`, `WithMaxElements`, `WithReplicas`, `WithPrecision`, `NewFunc(nil)` | Panic on negative capacity, non-positive limits, out-of-range precision, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
 
@@ -79,6 +80,7 @@ and share a single `prop_test.go`:
 - `bloom`: adds `bytes.go`.
 - `trie`: adds `string.go` and `slice.go`.
 - `graph` and `labeledgraph`: add `undirected.go`, `directed.go`, and `algo.go`.
+  - Tests live in `algo_test.go` and `algo_example_test.go`.
 
 Keep `pgregory.net/rapid` and `internal/proptest` strictly inside `*_test.go` files so all public packages retain zero
 runtime dependencies.
@@ -96,11 +98,11 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 
 | Receiver | Types |
 | :--- | :--- |
-| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]`, `countmin.Sketch` |
-| `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]`, `ahocorasick.Matcher` |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]`, `*countmin.Sketch` |
+| `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]`, `*ahocorasick.Matcher` |
 | `d` | `*ArrayDeque[T]`, `*DisjointSet[T]` |
-| `r` | `*RingBuffer[T]`, `hashring.Ring`, `rope.Rope` |
-| `h` | `*Heap[T]`, `hll.Sketch` |
+| `r` | `*RingBuffer[T]`, `*hashring.Ring`, `*rope.Rope` |
+| `h` | `*Heap[T]`, `*hll.Sketch` |
 | `p` | `*PriorityMap[K, P]` |
 | `g` | `*Undirected[V]`, `*Directed[V]`, `*Undirected[V, L]`, `*Directed[V, L]` |
 | `f` | `*Filter[T]`, `*BytesFilter` |
@@ -207,8 +209,9 @@ Use these practices when deepening test confidence without overfitting:
       --schemata --test-memory-limit 512M --timeout-max 15s ./<pkg>
     ```
 
-  - Pinned local tools live in `tools.mod` via Go 1.24 `tool` directives so `golangci-lint`, `gremlins`, and
-    `govulncheck` match CI without polluting root `go.mod`.
+  - Pinned local tools live in `tools.mod` via Go 1.24 `tool` directives. Local execution via `tools.mod` requires
+    Go 1.27+, while the library supports Go 1.24+.
+  - `golangci-lint` and `gremlins` match CI versions; CI runs `govulncheck` via `golang/govulncheck-action`.
   - **Public API golden and production invariants**:
     - `internal/testlint` checks `api/api.txt` via stdlib `go/types`.
     - Regenerate intentional API changes with `UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden`.
@@ -278,14 +281,18 @@ Run every verification command locally and confirm zero errors or warnings befor
 
 ```bash
 gofmt -s -w .
+go mod verify
 go mod tidy && git diff --exit-code go.mod go.sum
-go vet ./...
-revive -config revive.toml -formatter friendly ./...
-staticcheck ./...
-golangci-lint run ./...
-govulncheck ./...
 go test -race ./...
+go test -v -run 'TestZeroAlloc|TestGC' ./internal/workload
+CGO_ENABLED=0 GOARCH=386 go test ./...
+GOOS=wasip1 GOARCH=wasm go build ./...
+go tool -modfile=tools.mod golangci-lint run ./...
+go tool -modfile=tools.mod govulncheck ./...
 ```
+
+When intentionally changing public APIs, regenerate `api/api.txt` with
+`UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden`.
 
 | Command, flag, or variable | Surface or scope | Behavior |
 | :--- | :--- | :--- |
@@ -317,8 +324,11 @@ Follow these steps when preparing a pull request or cutting a release:
 3. **Pull request description**: Complete the [pull request template](.github/PULL_REQUEST_TEMPLATE.md) with a concise
    opening summary and atomic list items. Group multi-package items under `- **Group**:` with indented sub-bullets, and
    update descriptions with `gh pr edit` after follow-up commits.
-4. **Documentation sync**: Update Go doc comments, `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, `CHANGELOG.md`,
-   `llms.txt`, and `skills/go-collections/SKILL.md` in the same pull request whenever APIs or behaviors change.
+4. **Documentation sync**: Update code docs, API golden, and markdown surfaces in the same pull request whenever APIs
+   or behaviors change:
+   - Go doc comments, `collections.go`, and `api/api.txt`
+   - `README.md`, `CONTRIBUTING.md`, `AGENTS.md`, and `CHANGELOG.md`
+   - `llms.txt` and `skills/go-collections/SKILL.md`
 5. **Tagging releases**:
    - Run a pre-release vetting pass before updating the changelog: `gorelease -base=<prev-tag>`, a deep `rapid` soak
      (`-rapid.checks=2000 -rapid.steps=120`), full `RUN_EMPIRICAL_COMPLEXITY=1`, a fuzz smoke run, and `GOARCH=386`

@@ -60,8 +60,16 @@ jobs:
           fi
 
           JSON=$(find . -mindepth 2 -maxdepth 2 -name 'prop_test.go' -exec dirname {} \; | sort | jq -R . | jq -s -c .)
-          echo "Discovered packages: $JSON"
-          echo "packages=$JSON" >> "$GITHUB_OUTPUT"
+          # Include internal/btree in property-stress and both internal/btree
+          # and internal/dethash in nightly mutation-testing.
+          STRESS_JSON=$(printf '%s\n' "$JSON" | jq -c '. + ["./internal/btree"] | sort | unique')
+          MUT_JSON=$(printf '%s\n' "$STRESS_JSON" | jq -c '. + ["./internal/dethash"] | sort | unique')
+          echo "Discovered stress packages: $STRESS_JSON"
+          echo "Discovered mutation packages: $MUT_JSON"
+          {
+            echo "packages=$STRESS_JSON"
+            echo "mutation_packages=$MUT_JSON"
+          } >> "$GITHUB_OUTPUT"
 
   property-stress:
     name: Rapid Stress (${{ matrix.pkg }})
@@ -71,7 +79,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: ${{ fromJson(needs.discover-packages.outputs.packages) }}
+        pkg: ${{ fromJson(needs.discover-packages.outputs.mutation_packages) }}
     env:
       PKG: ${{ matrix.pkg }}
       CHECKS_INPUT: ${{ inputs.checks || '50000' }}
@@ -223,7 +231,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: ${{ fromJson(needs.discover-packages.outputs.packages) }}
+        pkg: ${{ fromJson(needs.discover-packages.outputs.mutation_packages) }}
     env:
       PKG: ${{ matrix.pkg }}
     steps:
@@ -297,12 +305,14 @@ jobs:
       - property-stress
       - empirical-complexity
       - mutation-testing
+      - fuzz-sweep
     if: >-
       always() &&
       (needs.discover-packages.result == 'failure' ||
        needs.property-stress.result == 'failure' ||
        needs.empirical-complexity.result == 'failure' ||
-       needs.mutation-testing.result == 'failure') &&
+       needs.mutation-testing.result == 'failure' ||
+       needs.fuzz-sweep.result == 'failure') &&
       github.repository == 'lock14/collections'
     runs-on: ubuntu-latest
     permissions:
@@ -406,7 +416,10 @@ jobs:
 
       - name: Run fuzz targets
         run: |
+          set -euo pipefail
           STATUS=0
+          EXCERPT_FILE="${RUNNER_TEMP}/fuzz-excerpt.md"
+          : > "$EXCERPT_FILE"
           {
             echo "## Nightly fuzz sweep"
             echo ""
@@ -414,16 +427,45 @@ jobs:
 
           while IFS= read -r pkg; do
             [ -z "$pkg" ] && continue
-            TARGETS=$(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true)
+            if ! LIST_OUT=$(go test -list '^Fuzz' "$pkg"); then
+              echo "- \`${pkg}\`: **failed to list fuzz targets**" >> "$GITHUB_STEP_SUMMARY"
+              echo "### Fuzz sweep: \`${pkg}\`" >> "$EXCERPT_FILE"
+              echo '```text' >> "$EXCERPT_FILE"
+              printf '%s\n' "$LIST_OUT" | tail -n 30 >> "$EXCERPT_FILE"
+              echo '```' >> "$EXCERPT_FILE"
+              STATUS=1
+              continue
+            fi
+            TARGETS=$(printf '%s\n' "$LIST_OUT" | grep '^Fuzz' || true)
             for fn in $TARGETS; do
               echo "Fuzzing ${pkg} ${fn}..."
-              if go test -fuzz="^${fn}$" -fuzztime=20s "$pkg"; then
+              LOG_FILE=$(mktemp)
+              if go test -fuzz="^${fn}$" -fuzztime=20s "$pkg" 2>&1 | tee "$LOG_FILE"; then
                 echo "- \`${pkg}\` \`${fn}\`: passed" >> "$GITHUB_STEP_SUMMARY"
               else
                 echo "- \`${pkg}\` \`${fn}\`: **failed**" >> "$GITHUB_STEP_SUMMARY"
+                {
+                  echo "### Fuzz sweep: \`${pkg}\` \`${fn}\`"
+                  echo ""
+                  echo '```text'
+                  tail -n 40 "$LOG_FILE"
+                  echo '```'
+                } >> "$EXCERPT_FILE"
                 STATUS=1
               fi
+              rm -f "$LOG_FILE"
             done
           done < <(go list ./... | grep -v '/internal/')
 
           exit "$STATUS"
+
+      - name: Upload fuzz failure artifacts
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: rapid-failure-excerpt-fuzz-${{ github.run_id }}
+          path: |
+            ${{ runner.temp }}/fuzz-excerpt.md
+            **/testdata/fuzz/**
+          if-no-files-found: ignore
+          retention-days: 7

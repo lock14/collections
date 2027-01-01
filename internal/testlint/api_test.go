@@ -80,3 +80,39 @@ func TestPublicAPIGolden(t *testing.T) {
 	b.WriteString("If intentional, run: UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden")
 	t.Fatal(b.String())
 }
+
+func TestBuildPublicAPI_IncludesInterfaceDetails(t *testing.T) {
+	t.Parallel()
+
+	tmp := t.TempDir()
+	if err := os.WriteFile(filepath.Join(tmp, "go.mod"), []byte("module example.com/apitest\n\ngo 1.24.0\n"), 0o644); err != nil {
+		t.Fatalf("write go.mod: %v", err)
+	}
+	pkgDir := filepath.Join(tmp, "sample")
+	if err := os.MkdirAll(pkgDir, 0o755); err != nil {
+		t.Fatalf("mkdir sample: %v", err)
+	}
+	src := `package sample
+
+type Num interface {
+	~int | ~float64
+}
+
+type Reader interface {
+	ReadItem(id int) (string, bool)
+}
+`
+	if err := os.WriteFile(filepath.Join(pkgDir, "sample.go"), []byte(src), 0o644); err != nil {
+		t.Fatalf("write sample.go: %v", err)
+	}
+	got, err := BuildPublicAPI(tmp)
+	if err != nil {
+		t.Fatalf("BuildPublicAPI: %v", err)
+	}
+	if !strings.Contains(got, "interface{~int | ~float64}") {
+		t.Fatalf("missing union constraint in API output:\n%s", got)
+	}
+	if !strings.Contains(got, "ReadItem(id int) (string, bool)") {
+		t.Fatalf("missing interface method in API output:\n%s", got)
+	}
+}

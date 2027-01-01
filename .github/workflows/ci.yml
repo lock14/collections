@@ -96,7 +96,7 @@ jobs:
       - name: Verify zero external runtime dependencies and no unsafe
         run: |
           mapfile -t RUNTIME_PKGS < <(go list ./... | grep -v '/internal/proptest$' | grep -v '/internal/workload$')
-          EXT_IMPORTS=$(go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' "${RUNTIME_PKGS[@]}" | grep '\.' | grep -v '^github\.com/lock14/collections' | sort -u || true)
+          EXT_IMPORTS=$(go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' "${RUNTIME_PKGS[@]}" | grep '\.' | grep -Ev '^github\.com/lock14/collections(/|$)' | sort -u || true)
           if [ -n "$EXT_IMPORTS" ]; then
             echo "ERROR: Unexpected external runtime imports detected:"
             echo "$EXT_IMPORTS"
@@ -146,74 +146,150 @@ jobs:
 
           STATUS=0
 
-          # 1. Fail if any numeric threshold in .gremlins.yaml was lowered.
+          # 1. Fail if .gremlins.yaml weakens thresholds or adds exclusions.
           python3 - "$BASE" <<'PY' || STATUS=1
           import subprocess, sys, re
           base = sys.argv[1]
-          def parse_thresholds(text):
-              out = {}
+          def parse_gremlins(text):
+              excludes = set()
+              top = {}
+              pkgs = {}
+              section = None
               pkg = None
-              for line in text.splitlines():
-                  m_pkg = re.match(r'^      (github\.com/\S+):$', line)
-                  if m_pkg:
-                      pkg = m_pkg.group(1)
+              for raw in text.splitlines():
+                  line = raw.split('#', 1)[0].rstrip()
+                  if not line.strip():
                       continue
-                  if pkg:
-                      m_val = re.match(r'^        (efficacy|mutant-coverage):\s*([0-9]+(?:\.[0-9]+)?)\s*$', line)
-                      if m_val:
-                          out[(pkg, m_val.group(1))] = float(m_val.group(2))
-              return out
+                  indent = len(line) - len(line.lstrip(' '))
+                  s = line.strip()
+                  if indent == 2:
+                      section = s if s in ('exclude-files:', 'threshold:') else None
+                      pkg = None
+                      continue
+                  if section == 'exclude-files:' and indent == 4 and s.startswith('-'):
+                      excludes.add(s[1:].strip().strip('"\''))
+                      continue
+                  if section == 'threshold:':
+                      if indent == 4:
+                          m = re.match(r'^(efficacy|mutant-coverage|min-mutants):\s*([0-9]+(?:\.[0-9]+)?)$', s)
+                          if m:
+                              top[m.group(1)] = float(m.group(2))
+                          pkg = None
+                      elif indent == 6 and s.endswith(':'):
+                          pkg = s[:-1]
+                      elif indent == 8 and pkg:
+                          m = re.match(r'^(efficacy|mutant-coverage|min-mutants):\s*([0-9]+(?:\.[0-9]+)?)$', s)
+                          if m:
+                              pkgs[(pkg, m.group(1))] = float(m.group(2))
+              return excludes, top, pkgs
           old_txt = subprocess.check_output(['git', 'show', f'{base}:.gremlins.yaml'], text=True)
           new_txt = open('.gremlins.yaml', encoding='utf-8').read()
-          old_t = parse_thresholds(old_txt)
-          new_t = parse_thresholds(new_txt)
+          old_ex, old_top, old_p = parse_gremlins(old_txt)
+          new_ex, new_top, new_p = parse_gremlins(new_txt)
           bad = 0
-          for k, old_v in sorted(old_t.items()):
-              if k not in new_t:
+          added_ex = sorted(new_ex - old_ex)
+          if added_ex:
+              print(f"ERROR: .gremlins.yaml added exclude-files entries: {', '.join(added_ex)}")
+              bad = 1
+          for k, old_v in sorted(old_top.items()):
+              if k not in new_top:
+                  print(f"ERROR: .gremlins.yaml removed top-level threshold {k} (was {old_v})")
+                  bad = 1
+              elif new_top[k] < old_v:
+                  print(f"ERROR: .gremlins.yaml lowered top-level threshold {k} from {old_v} to {new_top[k]}")
+                  bad = 1
+          for k, old_v in sorted(old_p.items()):
+              if k not in new_p:
                   print(f"ERROR: .gremlins.yaml removed threshold {k[0]} {k[1]} (was {old_v})")
                   bad = 1
-              elif new_t[k] < old_v:
-                  print(f"ERROR: .gremlins.yaml lowered {k[0]} {k[1]} from {old_v} to {new_t[k]}")
+              elif new_p[k] < old_v:
+                  print(f"ERROR: .gremlins.yaml lowered {k[0]} {k[1]} from {old_v} to {new_p[k]}")
                   bad = 1
           sys.exit(bad)
           PY
 
-          # 2. Fail if any newly added Go line introduces //nolint or //testlint:ignore
+          # 2. Fail if any newly added Go line introduces // or /* nolint or testlint:ignore
           # (excluding testlint unit-test fixture files).
           ADDED_SUPPRESS=$(git diff -U0 "$BASE...HEAD" -- '*.go' \
             ':!internal/testlint/testlint_test.go' \
             ':!internal/testlint/codelint_test.go' \
-            | grep -E '^\+.*//\s*(nolint|testlint:ignore)' || true)
+            | grep -E '^\+.*(//|/\*)\s*(nolint|testlint:ignore)' || true)
           if [ -n "$ADDED_SUPPRESS" ]; then
             echo "ERROR: Newly added lint/testlint suppression directive(s):"
             echo "$ADDED_SUPPRESS"
             STATUS=1
           fi
 
-          # 3. Fail if any enabled linter was removed from .golangci.yml.
+          # 3. Fail if .golangci.yml weakens enabled linters, rules, tests, or exclusions.
           python3 - "$BASE" <<'PY' || STATUS=1
           import subprocess, sys, re
           base = sys.argv[1]
-          def enabled_linters(text):
-              out = set()
-              in_enable = False
-              for line in text.splitlines():
-                  if re.match(r'^  enable:\s*$', line):
-                      in_enable = True
+          def parse_golangci(text):
+              run_tests = True
+              enabled = set()
+              exclusions = []
+              gocritic = set()
+              revive = set()
+              gocyclo_min = None
+              stack = []
+              for raw in text.splitlines():
+                  line = raw.split('#', 1)[0].rstrip()
+                  if not line.strip():
                       continue
-                  if in_enable:
-                      m = re.match(r'^    -\s*([A-Za-z0-9_-]+)\s*$', line)
-                      if m:
-                          out.add(m.group(1))
-                      elif line.strip() and not line.strip().startswith('#'):
-                          in_enable = False
-              return out
-          old_l = enabled_linters(subprocess.check_output(['git', 'show', f'{base}:.golangci.yml'], text=True))
-          new_l = enabled_linters(open('.golangci.yml', encoding='utf-8').read())
-          removed = sorted(old_l - new_l)
-          if removed:
-              print(f"ERROR: .golangci.yml removed enabled linter(s): {', '.join(removed)}")
-              sys.exit(1)
+                  indent = len(line) - len(line.lstrip(' '))
+                  s = line.strip()
+                  if s.startswith('-'):
+                      key_path = tuple(k for _, k in stack)
+                      val = s[1:].strip().strip('"\'')
+                      if key_path == ('linters', 'enable'):
+                          enabled.add(val)
+                      elif key_path == ('linters', 'exclusions', 'rules'):
+                          exclusions.append(val)
+                      elif key_path == ('linters', 'settings', 'gocritic', 'enabled-checks'):
+                          gocritic.add(val)
+                      elif key_path == ('linters', 'settings', 'revive', 'rules'):
+                          m = re.match(r'^name:\s*(\S+)$', val)
+                          if m:
+                              revive.add(m.group(1))
+                      continue
+                  while stack and stack[-1][0] >= indent:
+                      stack.pop()
+                  if ':' in s:
+                      k, v = s.split(':', 1)
+                      k = k.strip()
+                      v = v.strip()
+                      if v == '':
+                          stack.append((indent, k))
+                      else:
+                          key_path = tuple(x for _, x in stack) + (k,)
+                          if key_path == ('run', 'tests') and v.lower() == 'false':
+                              run_tests = False
+                          elif key_path == ('linters', 'settings', 'gocyclo', 'min-complexity'):
+                              gocyclo_min = int(v)
+              return run_tests, enabled, exclusions, gocritic, revive, gocyclo_min
+          old_t, old_e, old_ex, old_gc, old_rv, old_cy = parse_golangci(
+              subprocess.check_output(['git', 'show', f'{base}:.golangci.yml'], text=True))
+          new_t, new_e, new_ex, new_gc, new_rv, new_cy = parse_golangci(
+              open('.golangci.yml', encoding='utf-8').read())
+          bad = 0
+          if old_t and not new_t:
+              print("ERROR: .golangci.yml disabled run.tests")
+              bad = 1
+          for label, diff in (
+              ("enabled linter(s)", sorted(old_e - new_e)),
+              ("gocritic check(s)", sorted(old_gc - new_gc)),
+              ("revive rule(s)", sorted(old_rv - new_rv)),
+          ):
+              if diff:
+                  print(f"ERROR: .golangci.yml removed {label}: {', '.join(diff)}")
+                  bad = 1
+          if len(new_ex) > len(old_ex):
+              print(f"ERROR: .golangci.yml added linters.exclusions.rules ({len(old_ex)} -> {len(new_ex)})")
+              bad = 1
+          if old_cy is not None and (new_cy is None or new_cy > old_cy):
+              print(f"ERROR: .golangci.yml raised gocyclo.min-complexity ({old_cy} -> {new_cy})")
+              bad = 1
+          sys.exit(bad)
           PY
 
           exit "$STATUS"
