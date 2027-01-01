@@ -12,8 +12,8 @@
 //   - AddAll: O(k log(n + k)) for k input elements
 //   - HasAll, DeleteAll: O(m log n) for input size m
 //   - DeleteFunc, RetainFunc: O(n log n)
-//   - Union, Difference: O(m log(n + m)) for *TreeSet
-//   - Intersect: O(min(n, m) log max(n, m)) for *TreeSet
+//   - Union: O(m log(n + m)) for *TreeSet
+//   - Intersect, Difference: O(min(n, m) log max(n, m)) for *TreeSet
 //   - Equal: O(n log n) when lengths match, O(1) otherwise
 //   - First, Last, PopFirst, PopLast: O(log n)
 //   - Lower, Floor, Ceiling, Higher: O(log n)
@@ -242,6 +242,18 @@ func (s *TreeSet[T]) Difference(other *TreeSet[T]) {
 	}
 	if other == s {
 		s.Clear()
+		return
+	}
+	if s.tree.Len() < other.Len() {
+		var drop []T
+		for item := range s.tree.Keys() {
+			if other.Has(item) {
+				drop = append(drop, item)
+			}
+		}
+		for _, item := range drop {
+			s.tree.Delete(item)
+		}
 		return
 	}
 	for item := range other.tree.Keys() {

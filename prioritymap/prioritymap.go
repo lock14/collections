@@ -112,12 +112,20 @@ func NewFunc[K comparable, P any](cmpFunc func(a, b P) int, opts ...Option) *Pri
 	}
 }
 
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
 // Set inserts key with priority, or updates its priority and restores heap
 // order if key is already present. It panics if the map was not initialized
-// with a comparator.
+// with a comparator or if key is NaN.
 func (p *PriorityMap[K, P]) Set(key K, priority P) {
 	if p.cmp == nil {
 		panic("prioritymap: comparator is nil; construct with New, NewMax, or NewFunc")
+	}
+	if isNaN(key) {
+		panic("prioritymap: key cannot be NaN")
 	}
 	if i, ok := p.index[key]; ok {
 		oldPriority := p.entries[i].priority

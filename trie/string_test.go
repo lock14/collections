@@ -748,3 +748,25 @@ func TestStringTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
 }
+
+func TestStringSet_Difference_EqualLenNoDropBuf(t *testing.T) {
+	// Not parallel: testing.AllocsPerRun is incompatible with t.Parallel.
+	s := NewSet()
+	other := NewSet()
+	other.Add("a")
+	eqAllocs := testing.AllocsPerRun(20, func() {
+		s.Add("a")
+		s.Difference(other)
+	})
+	other.Add("b")
+	ltAllocs := testing.AllocsPerRun(20, func() {
+		s.Add("a")
+		s.Difference(other)
+	})
+	if eqAllocs >= ltAllocs {
+		t.Fatalf("expected equal-len allocs (%v) < shorter-s allocs (%v)", eqAllocs, ltAllocs)
+	}
+	if s.Len() != 0 {
+		t.Fatalf("Len() = %d, want 0", s.Len())
+	}
+}

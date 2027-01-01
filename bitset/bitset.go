@@ -50,6 +50,7 @@ package bitset
 import (
 	"encoding"
 	"encoding/binary"
+	"errors"
 	"fmt"
 	"iter"
 	"math"
@@ -71,6 +72,18 @@ const (
 	DefaultCapacity = 64
 	wordSize        = 64
 )
+
+func exceedsBitLimit(n, maxInt int, inclusive bool) bool {
+	maxCapacity := (maxInt / wordSize) * wordSize
+	if inclusive {
+		return n >= maxCapacity
+	}
+	return n > maxCapacity
+}
+
+func exceedsByteLimit(n, maxInt int) bool {
+	return n > (maxInt/wordSize)*8
+}
 
 // config holds configuration options for constructing a BitSet.
 type config struct {
@@ -97,7 +110,8 @@ type BitSet struct {
 }
 
 // New creates a BitSet whose initial capacity holds bits in [0, capacity)
-// without resizing. It panics if capacity is negative or an option is nil.
+// without resizing. It panics if capacity is negative, exceeds the maximum
+// representable bit capacity, or if an option is nil.
 func New(opts ...Option) *BitSet {
 	cfg := defaultConfig()
 	for _, option := range opts {
@@ -108,6 +122,9 @@ func New(opts ...Option) *BitSet {
 	}
 	if cfg.capacity < 0 {
 		panic(fmt.Sprintf("bitset: capacity cannot be negative: %d", cfg.capacity))
+	}
+	if exceedsBitLimit(cfg.capacity, math.MaxInt, false) {
+		panic("bitset: capacity overflows int")
 	}
 	return &BitSet{
 		bits: make([]uint64, (cfg.capacity/wordSize)+min(1, cfg.capacity%wordSize)),
@@ -120,6 +137,9 @@ func (s *BitSet) UnmarshalBinary(data []byte) error {
 	if len(data) == 0 {
 		s.Clear()
 		return nil
+	}
+	if exceedsByteLimit(len(data), math.MaxInt) {
+		return errors.New("bitset: input exceeds maximum bitset capacity")
 	}
 	numWords := (len(data) + 7) / 8
 	var words []uint64
@@ -153,8 +173,12 @@ func (s *BitSet) UnmarshalBinary(data []byte) error {
 }
 
 // SetBit sets the bit at the specified non-negative index to true.
-// It panics if bit is negative.
+// It panics if bit is negative or exceeds the maximum representable index.
 func (s *BitSet) SetBit(bit int) {
+	ensureNonNegative(bit)
+	if exceedsBitLimit(bit, math.MaxInt, true) {
+		panic("bitset: bit index overflows int")
+	}
 	index, shift := convert(bit)
 	s.ensureSize(index)
 	if s.bits[index]&(1<<shift) == 0 {
@@ -200,12 +224,15 @@ func (s *BitSet) Flip() {
 }
 
 // FlipRange sets each bit in the half-open range [start, end) to the
-// complement of its current value. It panics if start is negative or if
-// end < start.
+// complement of its current value. It panics if start is negative, if
+// end < start, or if end exceeds the maximum representable bit capacity.
 func (s *BitSet) FlipRange(start, end int) {
 	ensureNonNegative(start)
 	if end < start {
 		panic(fmt.Sprintf("bitset: start index %d greater than end index %d", start, end))
+	}
+	if exceedsBitLimit(end, math.MaxInt, false) {
+		panic("bitset: range end overflows int")
 	}
 	if start == end {
 		return

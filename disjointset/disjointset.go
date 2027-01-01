@@ -86,7 +86,15 @@ func New[T comparable](opts ...Option) *DisjointSet[T] {
 	}
 }
 
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
 func (d *DisjointSet[T]) ensureIdx(x T) int {
+	if isNaN(x) {
+		panic("disjointset: element cannot be NaN")
+	}
 	if id, ok := d.index[x]; ok {
 		return id
 	}

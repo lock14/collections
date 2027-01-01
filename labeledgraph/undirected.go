@@ -60,6 +60,9 @@ func NewUndirected[V comparable, L any](opts ...Option) *Undirected[V, L] {
 }
 
 func (g *Undirected[V, L]) ensureVertex(v V) int32 {
+	if isNaN(v) {
+		panic("labeledgraph: vertex cannot be NaN")
+	}
 	if g.vertexID == nil {
 		g.vertexID = make(map[V]int32)
 	}

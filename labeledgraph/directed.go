@@ -59,6 +59,9 @@ func NewDirected[V comparable, L any](opts ...Option) *Directed[V, L] {
 }
 
 func (g *Directed[V, L]) ensureVertex(v V) int32 {
+	if isNaN(v) {
+		panic("labeledgraph: vertex cannot be NaN")
+	}
 	if g.vertexID == nil {
 		g.vertexID = make(map[V]int32)
 	}

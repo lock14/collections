@@ -628,6 +628,18 @@ func (s *StringSet) Difference(other *StringSet) {
 		s.Clear()
 		return
 	}
+	if s.Len() < other.Len() {
+		var drop []string
+		for t := range s.All() {
+			if other.Has(t) {
+				drop = append(drop, t)
+			}
+		}
+		for _, t := range drop {
+			s.Delete(t)
+		}
+		return
+	}
 	for t := range other.All() {
 		s.Delete(t)
 	}

@@ -1,6 +1,7 @@
 package labeledgraph
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -454,4 +455,11 @@ func TestDirected_Compaction(t *testing.T) {
 	if len(small.verts) != 63 {
 		t.Fatalf("expected no compaction at totalArena=63, got len(verts)=%d", len(small.verts))
 	}
+}
+
+func TestDirected_NaNVertexPanics(t *testing.T) {
+	t.Parallel()
+	assertPanicsWithValue(t, "labeledgraph: vertex cannot be NaN", func() {
+		NewDirected[float64, int]().AddVertex(math.NaN())
+	})
 }

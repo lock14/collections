@@ -1,6 +1,7 @@
 package trie
 
 import (
+	"math"
 	"slices"
 	"strings"
 	"testing"
@@ -910,5 +911,50 @@ func TestSliceMap_EdgeMapDemotionAndLazyClear(t *testing.T) {
 	m.Clear()
 	if m.root != nil || m.Len() != 0 {
 		t.Fatalf("expected nil root and Len 0 after Clear, got root=%v len=%d", m.root, m.Len())
+	}
+}
+
+func TestSlice_NaNPanics(t *testing.T) {
+	t.Parallel()
+	t.Run("SliceMap_Set_NaN", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic on NaN slice key element")
+			}
+		}()
+		NewSliceMap[float64, int]().Set([]float64{1, math.NaN()}, 42)
+	})
+	t.Run("SliceSet_Add_NaN", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic on NaN slice element")
+			}
+		}()
+		NewSliceSet[float64]().Add([]float64{math.NaN()})
+	})
+}
+
+func TestSliceSet_Difference_EqualLenNoDropBuf(t *testing.T) {
+	// Not parallel: testing.AllocsPerRun is incompatible with t.Parallel.
+	s := NewSliceSet[int]()
+	key := []int{1, 2}
+	other := NewSliceSet[int]()
+	other.Add(key)
+	eqAllocs := testing.AllocsPerRun(20, func() {
+		s.Add(key)
+		s.Difference(other)
+	})
+	other.Add([]int{3, 4})
+	ltAllocs := testing.AllocsPerRun(20, func() {
+		s.Add(key)
+		s.Difference(other)
+	})
+	if eqAllocs >= ltAllocs {
+		t.Fatalf("expected equal-len allocs (%v) < shorter-s allocs (%v)", eqAllocs, ltAllocs)
+	}
+	if s.Len() != 0 {
+		t.Fatalf("Len() = %d, want 0", s.Len())
 	}
 }

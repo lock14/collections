@@ -33,13 +33,18 @@
 // [Edge] values.
 //
 // [NewUndirected] and [NewDirected] panic if capacity is negative or an option
-// is nil.
+// is nil. Adding a NaN vertex panics.
 //
 // # Concurrency
 //
 // [Undirected] and [Directed] are not safe for concurrent use without external
 // synchronization.
 package labeledgraph
+
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
 
 // config holds configuration values for constructing a graph.
 type config struct {

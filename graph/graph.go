@@ -22,7 +22,7 @@
 // [NewDirected]. Preallocate vertex storage with [WithCapacity]. The zero
 // values of both [Undirected] and [Directed] are empty graphs ready to use.
 // [NewUndirected] and [NewDirected] panic if capacity is negative or an option
-// is nil.
+// is nil. Adding a NaN vertex panics.
 //
 // # Concurrency
 //

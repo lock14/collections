@@ -1,6 +1,7 @@
 package disjointset
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -227,4 +228,14 @@ func TestDisjointSet_AllAfterClear(t *testing.T) {
 	if got := slices.Collect(seq); len(got) != 0 {
 		t.Fatalf("All() after Clear() = %v, want empty", got)
 	}
+}
+
+func TestDisjointSet_AddNaNPanics(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic on NaN element")
+		}
+	}()
+	New[float64]().Add(math.NaN())
 }

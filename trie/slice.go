@@ -69,8 +69,19 @@ func (m *SliceMap[E, V]) ensureRoot() {
 	}
 }
 
-// Set associates value with key in the map.
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
+// Set associates value with key in the map. It panics if any element of key is
+// NaN.
 func (m *SliceMap[E, V]) Set(key []E, value V) {
+	for _, elem := range key {
+		if isNaN(elem) {
+			panic("trie: slice key element cannot be NaN")
+		}
+	}
 	m.ensureRoot()
 	node := m.root
 	rem := key
@@ -620,6 +631,18 @@ func (s *SliceSet[E]) Difference(other *SliceSet[E]) {
 	}
 	if other == s {
 		s.Clear()
+		return
+	}
+	if s.Len() < other.Len() {
+		var drop [][]E
+		for t := range s.All() {
+			if other.Has(t) {
+				drop = append(drop, t)
+			}
+		}
+		for _, t := range drop {
+			s.Delete(t)
+		}
 		return
 	}
 	for t := range other.All() {

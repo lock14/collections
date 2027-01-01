@@ -226,6 +226,18 @@ func TestEstimateCount_MonotonicAndOverflowSafe(t *testing.T) {
 	if got := estimateCount(1<<30, 7, (1<<30)-1); got != 1<<30 {
 		t.Fatalf("estimateCount(1<<30, 7, full-1) = %d, want %d", got, 1<<30)
 	}
+
+	// NaN is rejected on Add and returns false on Has.
+	f := New[float64](16, 0.01)
+	if f.Has(math.NaN()) {
+		t.Fatal("Has(NaN) should be false")
+	}
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic on Filter.Add(NaN)")
+		}
+	}()
+	f.Add(math.NaN())
 }
 
 func TestFilter_CompatibilityAndZeroClone(t *testing.T) {
