@@ -17,7 +17,7 @@ func assertHeapInvariants[T comparable](t *rapid.T, h *Heap[T]) {
 	proptest.Equal(t, "Len == len(elements)", h.Len(), len(h.elements))
 
 	for i := 1; i < len(h.elements); i++ {
-		parent := (i - 1) >> 1
+		parent := (i - 1) >> 2
 		proptest.True(t, "parent <= child", h.comparator(h.elements[parent], h.elements[i]) <= 0)
 	}
 
@@ -231,15 +231,15 @@ func TestHeap_Complexity(t *testing.T) {
 		h.Push(i * 2)
 	}
 
-	logN := int64(math.Log2(float64(n + 1)))
+	log4N := int64(math.Ceil(math.Log2(float64(n+1)) / 2))
 
 	*calls = 0
 	h.Push(-1)
-	proptest.AssertCallsInRange(t, "Push_WorstCaseSiftUp", *calls, 1, logN+1)
+	proptest.AssertCallsInRange(t, "Push_WorstCaseSiftUp", *calls, 1, log4N+1)
 
 	*calls = 0
 	_, _ = h.Pop()
-	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 4*log4N)
 
 	*calls = 0
 	var sink int
@@ -258,7 +258,7 @@ func TestHeap_Complexity(t *testing.T) {
 	_, _ = sink, sinkOK
 
 	*calls = 0
-	parentIdx := (len(h.elements) - 1) / 2
+	parentIdx := (len(h.elements) - 1) >> 2
 	h.Push(h.elements[parentIdx])
 	proptest.AssertCallsInRange(t, "Push_EqualPriority", *calls, 1, 1)
 
@@ -309,4 +309,42 @@ func TestHeap_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 	_, _ = sink, sinkOK
+}
+
+func TestHeap_EqualElementsSiftComparisons(t *testing.T) {
+	t.Parallel()
+	var calls int
+	h := NewFunc(func(a, b int) int {
+		calls++
+		return cmp.Compare(a, b)
+	})
+	for range 25 {
+		h.Push(7)
+	}
+	calls = 0
+	if _, ok := h.Pop(); !ok {
+		t.Fatal("expected non-empty pop")
+	}
+	// With equal elements, siftDown compares the 4 children (3 calls) plus
+	// 1 call against item, then stops without descending further.
+	if calls != 4 {
+		t.Fatalf("Pop on equal elements made %d comparisons, want 4", calls)
+	}
+
+	// Tie-breaking in siftDown must prefer the earliest equal child (< 0, not <= 0).
+	type item struct {
+		prio int
+		tag  string
+	}
+	ht := NewFunc(func(a, b item) int { return cmp.Compare(a.prio, b.prio) })
+	ht.Push(item{0, "root"})
+	ht.Push(item{1, "c1"})
+	ht.Push(item{1, "c2"})
+	ht.Push(item{1, "c3"})
+	ht.Push(item{1, "c4"})
+	ht.Push(item{2, "last"})
+	_, _ = ht.Pop()
+	if got, _ := ht.Peek(); got.tag != "c1" {
+		t.Fatalf("expected earliest equal child c1, got %q", got.tag)
+	}
 }
