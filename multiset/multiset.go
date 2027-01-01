@@ -9,9 +9,9 @@
 // # Complexity
 //
 //   - Add, AddN, Delete, DeleteN, DeleteAll, SetCount, Count, Has, Len,
-//     UniqueLen: O(1) average
+//     UniqueLen, Clear: O(1) average
 //   - AddAll: O(k) average for k input elements
-//   - Clear, Counts: O(u) where u is UniqueLen()
+//   - Counts: O(u) where u is UniqueLen()
 //   - All: O(n) where n is Len()
 //
 // # Construction and behavior
@@ -248,9 +248,10 @@ func (s *MultiSet[T]) UniqueLen() int {
 	return len(s.counts)
 }
 
-// Clear removes all elements and resets total multiplicity to zero.
+// Clear removes all elements, resets total multiplicity to zero, and releases
+// backing storage.
 func (s *MultiSet[T]) Clear() {
-	clear(s.counts)
+	s.counts = nil
 	s.total = 0
 }
 

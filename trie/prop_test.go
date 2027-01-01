@@ -45,12 +45,16 @@ func hasSlicePrefix(k, prefix []int) bool {
 func assertStringMapInvariants[V comparable](t *rapid.T, m *StringMap[V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	proptest.True(t, "root non-nil", m.root != nil)
+	if m.root == nil {
+		proptest.Equal(t, "nil root has zero size", m.size, 0)
+		return
+	}
 	proptest.Equal(t, "root prefix empty", m.root.prefix, "")
 	var zero V
 	count := 0
 	var walk func(n *stringNode[V], isRoot bool)
 	walk = func(n *stringNode[V], isRoot bool) {
+		proptest.Equal(t, "edgeByte and children length match", len(n.edgeByte), len(n.children))
 		if !isRoot {
 			proptest.True(t, "non-root prefix non-empty", len(n.prefix) > 0)
 			proptest.True(t, "compressed radix: terminal or branching >= 2", n.hasValue || len(n.children) >= 2)
@@ -60,13 +64,14 @@ func assertStringMapInvariants[V comparable](t *rapid.T, m *StringMap[V]) {
 		} else {
 			proptest.Equal(t, "non-terminal node value zeroed", n.value, zero)
 		}
-		for i, e := range n.children {
+		for i, child := range n.children {
+			eb := n.edgeByte[i]
 			if i > 0 {
-				proptest.True(t, "edges strictly sorted", n.children[i-1].b < e.b)
+				proptest.True(t, "edges strictly sorted", n.edgeByte[i-1] < eb)
 			}
-			proptest.True(t, "child non-nil", e.child != nil)
-			proptest.True(t, "edge byte matches child prefix[0]", len(e.child.prefix) > 0 && e.child.prefix[0] == e.b)
-			walk(e.child, false)
+			proptest.True(t, "child non-nil", child != nil)
+			proptest.True(t, "edge byte matches child prefix[0]", len(child.prefix) > 0 && child.prefix[0] == eb)
+			walk(child, false)
 		}
 	}
 	walk(m.root, true)
@@ -76,7 +81,10 @@ func assertStringMapInvariants[V comparable](t *rapid.T, m *StringMap[V]) {
 func assertSliceMapInvariants[E comparable, V comparable](t *rapid.T, m *SliceMap[E, V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	proptest.True(t, "root non-nil", m.root != nil)
+	if m.root == nil {
+		proptest.Equal(t, "nil root has zero size", m.size, 0)
+		return
+	}
 	proptest.Equal(t, "root prefix empty", len(m.root.prefix), 0)
 	var zero V
 	count := 0
@@ -748,11 +756,11 @@ func countStringPathHops[V any](root *stringNode[V], key string) (int64, bool, V
 	pos := 0
 	for pos < len(key) {
 		hops++
-		idx, ok := findStringChild(cur.children, key[pos])
+		idx, ok := findStringChild(cur.edgeByte, key[pos])
 		if !ok {
 			return hops, false, zero
 		}
-		child := cur.children[idx].child
+		child := cur.children[idx]
 		if len(key)-pos < len(child.prefix) || key[pos:pos+len(child.prefix)] != child.prefix {
 			return hops, false, zero
 		}

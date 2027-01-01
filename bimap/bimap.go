@@ -7,9 +7,9 @@
 //
 // # Complexity
 //
-//   - Set, Delete, DeleteValue, Get, GetKey, Has, HasValue, Len: O(1) average
+//   - Set, Delete, DeleteValue, Get, GetKey, Has, HasValue, Len, Clear: O(1)
 //   - SetAll: O(k) average for k input pairs
-//   - Clear, All, Keys, Values, Clone: O(n)
+//   - All, Keys, Values, Clone: O(n)
 //
 // # Construction and behavior
 //
@@ -198,10 +198,10 @@ func (m *BiMap[K, V]) Len() int {
 	return len(m.fwd)
 }
 
-// Clear removes all pairs from the map.
+// Clear removes all pairs from the map and releases backing storage.
 func (m *BiMap[K, V]) Clear() {
-	clear(m.fwd)
-	clear(m.inv)
+	m.fwd = nil
+	m.inv = nil
 }
 
 // Clone returns a shallow copy of the BiMap.
