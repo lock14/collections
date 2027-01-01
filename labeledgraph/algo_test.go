@@ -168,6 +168,23 @@ func TestShortestPath(t *testing.T) {
 		t.Fatalf("undirected unreachable = (%v, %v, %v)", p, dist, ok)
 	}
 
+	// Zero-weight edge must be accepted without panicking.
+	uz := NewUndirected[string, float64]()
+	uz.AddEdge("a", "b", 0)
+	if p, dist, ok := ShortestPathUndirected(uz, "a", "b", w); !ok || dist != 0 || !slices.Equal(p, []string{"a", "b"}) {
+		t.Fatalf("undirected zero-weight = (%v, %v, %v)", p, dist, ok)
+	}
+
+	// Equal-cost alternative path must not replace the first-discovered optimal path.
+	ut := NewUndirected[string, float64]()
+	ut.AddEdge("s", "a", 1)
+	ut.AddEdge("s", "b", 1)
+	ut.AddEdge("a", "t", 2)
+	ut.AddEdge("b", "t", 2)
+	if p, dist, ok := ShortestPathUndirected(ut, "s", "t", w); !ok || dist != 3 || !slices.Equal(p, []string{"s", "b", "t"}) {
+		t.Fatalf("undirected equal-cost = (%v, %v, %v)", p, dist, ok)
+	}
+
 	// Panic cases.
 	panics := []struct {
 		name string
@@ -252,6 +269,48 @@ func TestShortestPath(t *testing.T) {
 				g.AddEdge("a", "b", math.MaxFloat32)
 				g.AddEdge("b", "c", math.MaxFloat32)
 				ShortestPathDirected(g, "a", "c", func(x float32) float32 { return x })
+			},
+		},
+		{
+			name: "undirected_negative_weight",
+			fn: func() {
+				g := NewUndirected[string, float64]()
+				g.AddEdge("a", "b", -1)
+				ShortestPathUndirected(g, "a", "b", w)
+			},
+		},
+		{
+			name: "undirected_nan_weight",
+			fn: func() {
+				g := NewUndirected[string, float64]()
+				g.AddEdge("a", "b", math.NaN())
+				ShortestPathUndirected(g, "a", "b", w)
+			},
+		},
+		{
+			name: "undirected_int_overflow",
+			fn: func() {
+				g := NewUndirected[string, int]()
+				g.AddEdge("a", "b", math.MaxInt)
+				g.AddEdge("b", "c", 1)
+				ShortestPathUndirected(g, "a", "c", func(x int) int { return x })
+			},
+		},
+		{
+			name: "undirected_float64_inf_weight",
+			fn: func() {
+				g := NewUndirected[string, float64]()
+				g.AddEdge("a", "b", math.Inf(1))
+				ShortestPathUndirected(g, "a", "b", w)
+			},
+		},
+		{
+			name: "undirected_float64_overflow_to_inf",
+			fn: func() {
+				g := NewUndirected[string, float64]()
+				g.AddEdge("a", "b", math.MaxFloat64)
+				g.AddEdge("b", "c", math.MaxFloat64)
+				ShortestPathUndirected(g, "a", "c", w)
 			},
 		},
 	}
