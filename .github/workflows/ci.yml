@@ -28,7 +28,7 @@ jobs:
           EVENT_NAME: ${{ github.event_name }}
           BASE_REF: ${{ github.base_ref }}
           BEFORE_SHA: ${{ github.event.before }}
-          ACTOR: ${{ github.actor }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
           REPO_OWNER: ${{ github.repository_owner }}
         run: |
           if [ "$EVENT_NAME" = "pull_request" ]; then
@@ -50,7 +50,7 @@ jobs:
               STATUS=1
             fi
 
-            if { [ "$EVENT_NAME" = "pull_request" ] && [ "$ACTOR" = "$REPO_OWNER" ]; } || \
+            if { [ "$EVENT_NAME" = "pull_request" ] && [ "$PR_AUTHOR" = "$REPO_OWNER" ]; } || \
                [[ "${name,,}" == "brian bechtel" ]] || [[ "${name,,}" == "${REPO_OWNER,,}" ]]; then
               if [[ ! "${domain,,}" =~ ^(users\.noreply\.github\.com|noreply\.github\.com|github\.com|gmail\.com|outlook\.com)$ ]]; then
                 echo "ERROR: Commit $sha uses unapproved maintainer $role email '$email'."
