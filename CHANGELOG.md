@@ -3,6 +3,51 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2027-01-01
+
+### Added
+
+- **Indexing, byte-slice reads, I/O interfaces, and capacity options**:
+  - `arraydeque`: Added `Get` and `Set` for constant-time indexed access.
+  - `trie`: Added zero-allocation byte-slice reads on `StringMap` and `StringSet` (`GetBytes`, `HasBytes`,
+    `HasPrefixBytes`, and longest or shortest prefix lookups).
+  - `rope`: Implemented `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.ReaderAt`, and `io.WriterTo`.
+  - `graph` and `labeledgraph`: Added `WithCapacity` pre-allocation options.
+  - **Serialization**: Implemented standard `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and
+    `encoding.BinaryAppender` across serializable types.
+- **Automated verification and API guardrails**:
+  - Added `api/api.txt` public API golden snapshot, pinned `tools.mod`, monotonic CI gate checks, and
+    human-verifiable `Example*` output rules.
+
+### Changed
+
+- **Data-structure and memory-layout upgrades**:
+  - Migrated `rope` and `intervaltree` from AVL trees to B+ trees and moved `treemap` and `treeset` to a shared
+    inline B-tree (`internal/btree`).
+  - Replaced `linkedhashmap` and `linkedhashset` node allocations with paged arenas and moved `graph` and
+    `labeledgraph` to flat edge arenas.
+  - Compiled `ahocorasick` to a flat byte-class DFA, upgraded `heap` and `prioritymap` to 4-ary hole-sifting, and
+    compacted `disjointset` and deque iterators.
+  - Upgraded `hll` to sparse-to-dense representation with Ertl cardinality estimation and wire format v2, converted
+    `hashring` and `trie` edges to structure-of-arrays layouts, and moved `bloom` and `countmin` to single-pass
+    hashing with reclaiming `Clear` semantics.
+- **Standard-library-idiomatic APIs and documentation**:
+  - Exposed concrete generic types directly, harmonized iterator and predicate helpers, and updated documentation
+    across `README.md`, `CONTRIBUTING.md`, `llms.txt`, and `skills/go-collections/SKILL.md`.
+
+### Removed
+
+- **Custom root collection interface hierarchy**: Removed `collections.Set`, `collections.Map`, `collections.Deque`,
+  `collections.Queue`, and sibling interfaces in favor of concrete generic types and standard library interfaces.
+
+### Fixed
+
+- **Audit correctness, NaN, overflow, and lifecycle hardening**:
+  - Fixed `NaN` comparator ordering, second-argument `NaN` guards, and strict-`<` `Difference` semantics across
+    ordered sets, maps, graphs, and disjoint sets.
+  - Added overflow guards in `bitset`, `hll`, and `countmin`, zeroed drained slots for GC reclamation, fixed
+    read-path races and containment bugs, and hardened compaction edge cases.
+
 ## [0.3.0] - 2026-12-30
 
 ### Added
@@ -168,6 +213,7 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.4.0]: https://github.com/lock14/collections/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lock14/collections/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/lock14/collections/compare/v0.2.1...v0.2.2
 [0.2.1]: https://github.com/lock14/collections/compare/v0.2.0...v0.2.1
