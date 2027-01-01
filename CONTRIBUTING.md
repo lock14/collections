@@ -24,8 +24,8 @@ Every package follows consistent Go-idiomatic invariants:
 - **Standard iteration**:
   - Expose Go 1.24+ iterators using `iter.Seq[T]` or `iter.Seq2[K, V]`. Stop immediately when `yield` returns `false`
     without leaking resources.
-    - Single-value `iter.Seq[T]` covers `All()`, `Keys()`, and `Values()`.
-    - Pairwise `iter.Seq2[K, V]` covers map `All()`, `Backward()`, `Edges()`, and `Counts()`.
+    - Single-value `iter.Seq[T]` covers `All()`, `Keys()`, `Values()`, and `labeledgraph` `Edges()`.
+    - Pairwise `iter.Seq2[K, V]` covers map `All()`, map `Backward()`, `graph` `Edges()`, and `Counts()`.
   - Support safe self-iteration such as `c.AddAll(c.All())`, `m.SetAll(m.All())`, and `Backward()`.
   - Use panic-safe `inBulk` or `selfIter` flags or bounds snapshots so loops retain `0 allocs/op`. Place `defer` in
     `AddAll` or `SetAll`, never inside iterator closures.
@@ -222,8 +222,9 @@ Use these practices when deepening test confidence without overfitting:
   - **Runtime contract suites and 32-bit execution**:
     - `internal/workload` runs `TestGC_SlotRetention` (using `weak.Pointer`) and non-race `TestZeroAlloc_ReadPaths`.
     - CI executes `CGO_ENABLED=0 GOARCH=386 go test ./...` and a nightly `fuzz-sweep` job in `property-stress.yml`.
-  - **CI gate protection**: Pull requests fail if `.gremlins.yaml` thresholds decrease, enabled linters are removed
-    from `.golangci.yml`, or new `//nolint` or `//testlint:ignore` directives appear unless labeled `allow-gate-change`.
+  - **CI gate protection**: Pull requests fail if `.gremlins.yaml` thresholds decrease or enabled linters are removed
+    from `.golangci.yml`. They also fail if new suppression directives appear unless labeled `allow-gate-change` (such
+    as `//nolint`, `//lint:ignore`, `//revive:disable`, or `//testlint:ignore`).
 
   - Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
 - **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification

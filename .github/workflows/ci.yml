@@ -285,14 +285,14 @@ jobs:
           sys.exit(bad)
           PY
 
-          # 2. Fail if any newly added Go line introduces nolint, lint:ignore, or testlint:ignore
-          # (excluding testlint unit-test fixture files).
+          # 2. Fail if any newly added Go line introduces suppression directives
+          # or fake generated headers (excluding testlint unit-test fixture files).
           ADDED_SUPPRESS=$(git diff -U0 "$BASE...HEAD" -- '*.go' \
             ':!internal/testlint/testlint_test.go' \
             ':!internal/testlint/codelint_test.go' \
             | grep -E '^\+' \
             | grep -Ev '^\+\+\+ ' \
-            | grep -E '(//|/\*)\s*(nolint|lint:(file-)?ignore)|\btestlint:ignore\b' || true)
+            | grep -E '(//|/\*)\s*(nolint|lint:(file-)?ignore|revive:disable)|\btestlint:ignore\b|//\s*Code generated .* DO NOT EDIT\.' || true)
           if [ -n "$ADDED_SUPPRESS" ]; then
             echo "ERROR: Newly added lint/testlint suppression directive(s):"
             echo "$ADDED_SUPPRESS"
@@ -364,10 +364,20 @@ jobs:
           if old_rv_set - new_rv_set:
               print("ERROR: .golangci.yml removed or modified existing revive rule(s)")
               bad = 1
+          seen_rv = set()
           for r in new_rv:
+              if not isinstance(r, dict) or not r.get('name'):
+                  print(f"ERROR: .golangci.yml has invalid revive rule entry: {r}")
+                  bad = 1
+                  continue
+              rname = str(r['name']).lower()
+              if rname in seen_rv:
+                  print(f"ERROR: .golangci.yml has duplicate revive rule name: {r['name']}")
+                  bad = 1
+              seen_rv.add(rname)
               if json.dumps(r, sort_keys=True) in old_rv_set:
                   continue
-              if not isinstance(r, dict) or r.get('disabled') is True or r.get('severity') == 'warning':
+              if r.get('disabled') is True or r.get('severity') == 'warning' or r.get('exclude'):
                   print(f"ERROR: .golangci.yml added invalid/weakened revive rule: {r}")
                   bad = 1
 
