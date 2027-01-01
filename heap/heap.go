@@ -1,4 +1,4 @@
-// Package heap provides a generic binary heap priority queue.
+// Package heap provides a generic 4-ary heap priority queue.
 //
 // [Heap] implements [fmt.Stringer] over a contiguous slice. Choose heap when
 // repeatedly extracting the minimum or maximum element according to natural
@@ -60,7 +60,7 @@ func WithCapacity(capacity int) Option {
 	}
 }
 
-// Heap is a binary heap priority queue. Zero-value reads behave safely as an
+// Heap is a 4-ary heap priority queue. Zero-value reads behave safely as an
 // empty heap; construct with New, NewMax, or NewFunc before pushing elements.
 type Heap[T any] struct {
 	elements   []T
@@ -240,7 +240,7 @@ func (h *Heap[T]) siftUp(cur int) {
 	elements := h.elements
 	item := elements[cur]
 	for cur > 0 {
-		p := (cur - 1) >> 1
+		p := (cur - 1) >> 2
 		if h.comparator(item, elements[p]) < 0 {
 			elements[cur] = elements[p]
 			cur = p
@@ -255,25 +255,31 @@ func (h *Heap[T]) siftDown(cur int) {
 	elements := h.elements
 	n := len(elements)
 	item := elements[cur]
-	half := n >> 1
-	for cur < half {
-		child := 2*cur + 1
-		right := child + 1
-		if right < n && h.comparator(elements[right], elements[child]) <= 0 {
-			child = right
-		}
-		if h.comparator(item, elements[child]) <= 0 {
+	cmpFn := h.comparator
+	for {
+		child := cur<<2 + 1
+		if child >= n {
 			break
 		}
-		elements[cur] = elements[child]
-		cur = child
+		best := child
+		end := min(child+4, n)
+		for i := child + 1; i < end; i++ {
+			if cmpFn(elements[i], elements[best]) < 0 {
+				best = i
+			}
+		}
+		if cmpFn(item, elements[best]) <= 0 {
+			break
+		}
+		elements[cur] = elements[best]
+		cur = best
 	}
 	elements[cur] = item
 }
 
 func (h *Heap[T]) heapify() {
 	if len(h.elements) > 1 {
-		for i := (len(h.elements) >> 1) - 1; i >= 0; i-- {
+		for i := (len(h.elements) - 2) >> 2; i >= 0; i-- {
 			h.siftDown(i)
 		}
 	}

@@ -20,7 +20,7 @@ func assertPriorityMapInvariants[K comparable, P comparable](t *rapid.T, p *Prio
 		proptest.True(t, "entry key present in index", ok)
 		proptest.Equal(t, "index bijection", idx, i)
 		if i > 0 {
-			parent := (i - 1) >> 1
+			parent := (i - 1) >> 2
 			proptest.True(t, "parent <= child", p.cmp(p.entries[parent].priority, e.priority) <= 0)
 		}
 	}
@@ -268,23 +268,23 @@ func TestPriorityMap_Complexity(t *testing.T) {
 	for i := range n {
 		p.Set(i, i*2)
 	}
-	logN := int64(math.Log2(float64(n + 1)))
+	log4N := int64(math.Ceil(math.Log2(float64(n+1)) / 2))
 
 	*calls = 0
 	p.Set(-1, -10)
-	proptest.AssertCallsInRange(t, "Set_Insert_WorstCaseSiftUp", *calls, 1, logN+1)
+	proptest.AssertCallsInRange(t, "Set_Insert_WorstCaseSiftUp", *calls, 1, log4N+1)
 
 	*calls = 0
 	p.Set(-1, n*10)
-	proptest.AssertCallsInRange(t, "Set_Update_WorstCaseSiftDown", *calls, 1, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Set_Update_WorstCaseSiftDown", *calls, 1, 4*log4N+1)
 
 	*calls = 0
 	_, _, _ = p.Pop()
-	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Pop_WorstCaseSiftDown", *calls, 1, 4*log4N+1)
 
 	*calls = 0
 	p.Delete(n / 2)
-	proptest.AssertCallsInRange(t, "Delete_MidKey", *calls, 1, 2*logN+2)
+	proptest.AssertCallsInRange(t, "Delete_MidKey", *calls, 1, 4*log4N+1)
 
 	var sinkK, sinkP int
 	var sinkOK bool
@@ -395,4 +395,70 @@ func TestPriorityMap_EmpiricalComplexity(t *testing.T) {
 		}
 	})
 	_, _, _ = sinkK, sinkP, sinkOK
+}
+
+func TestPriorityMap_EqualPriorityAndDeleteFix(t *testing.T) {
+	t.Parallel()
+	var calls int
+	p := NewFunc[int, int](func(a, b int) int {
+		calls++
+		return cmp.Compare(a, b)
+	})
+	for i := range 25 {
+		p.Set(i, 5)
+	}
+
+	// Updating the root or an interior node to the exact same priority must
+	// perform only 1 comparison.
+	calls = 0
+	p.Set(0, 5)
+	if calls != 1 {
+		t.Fatalf("equal-priority root Set made %d comparisons, want 1", calls)
+	}
+	calls = 0
+	p.Set(10, 5)
+	if calls != 1 {
+		t.Fatalf("equal-priority interior Set made %d comparisons, want 1", calls)
+	}
+
+	// Pushing an equal priority should stop after 1 parent comparison.
+	calls = 0
+	p.Set(100, 5)
+	if calls != 1 {
+		t.Fatalf("equal-priority insert made %d comparisons, want 1", calls)
+	}
+
+	// Pop on equal priorities compares the 4 children (3 calls) plus 1 call
+	// against item, then stops at the root without descending further.
+	calls = 0
+	if _, _, ok := p.Pop(); !ok {
+		t.Fatal("expected non-empty Pop")
+	}
+	if calls != 4 {
+		t.Fatalf("equal-priority Pop made %d comparisons, want 4", calls)
+	}
+
+	// Delete where the last element has strictly smaller priority than the
+	// deleted slot's parent must sift up and preserve heap order.
+	p3 := New[int, int]()
+	p3.Set(0, 0)
+	p3.Set(1, 100)
+	p3.Set(2, 2)
+	p3.Set(3, 3)
+	p3.Set(4, 4)
+	p3.Set(5, 101)
+	p3.Set(6, 1)
+	p3.Set(7, 102)
+	p3.Set(8, 103)
+	p3.Set(9, 104)
+	p3.Set(10, 5)
+	p3.Delete(5)
+	prev := -1
+	for p3.Len() > 0 {
+		_, pr, _ := p3.Pop()
+		if pr < prev {
+			t.Fatalf("heap order broken after Delete: %d after %d", pr, prev)
+		}
+		prev = pr
+	}
 }

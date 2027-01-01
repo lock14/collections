@@ -1,4 +1,4 @@
-// Package prioritymap provides a generic indexed binary heap priority queue.
+// Package prioritymap provides a generic indexed 4-ary heap priority queue.
 //
 // [PriorityMap] maps unique comparable keys to priorities with O(log n)
 // insertion, arbitrary-key reprioritization, and arbitrary-key deletion. It
@@ -65,7 +65,7 @@ type entry[K comparable, P any] struct {
 	priority P
 }
 
-// PriorityMap is an indexed binary heap mapping unique comparable keys to
+// PriorityMap is an indexed 4-ary heap mapping unique comparable keys to
 // priorities. Zero-value reads behave safely as an empty map; construct with
 // New, NewMax, or NewFunc before inserting entries.
 type PriorityMap[K comparable, P any] struct {
@@ -119,8 +119,13 @@ func (p *PriorityMap[K, P]) Set(key K, priority P) {
 		panic("prioritymap: comparator is nil; construct with New, NewMax, or NewFunc")
 	}
 	if i, ok := p.index[key]; ok {
+		oldPriority := p.entries[i].priority
 		p.entries[i].priority = priority
-		p.fix(i)
+		if c := p.cmp(priority, oldPriority); c < 0 {
+			p.siftUp(i)
+		} else if c > 0 {
+			p.siftDown(i)
+		}
 		return
 	}
 	i := len(p.entries)
@@ -303,46 +308,58 @@ func (p *PriorityMap[K, P]) removeAt(i int) {
 }
 
 func (p *PriorityMap[K, P]) fix(i int) {
-	if !p.siftDown(i) {
+	if i > 0 && p.cmp(p.entries[i].priority, p.entries[(i-1)>>2].priority) < 0 {
 		p.siftUp(i)
+		return
 	}
+	p.siftDown(i)
 }
 
-func (p *PriorityMap[K, P]) siftUp(i int) {
-	for i > 0 {
-		parent := (i - 1) / 2
-		if p.cmp(p.entries[i].priority, p.entries[parent].priority) >= 0 {
-			return
+func (p *PriorityMap[K, P]) siftUp(cur int) {
+	entries := p.entries
+	index := p.index
+	cmpFn := p.cmp
+	item := entries[cur]
+	for cur > 0 {
+		parent := (cur - 1) >> 2
+		if cmpFn(item.priority, entries[parent].priority) >= 0 {
+			break
 		}
-		p.swap(i, parent)
-		i = parent
+		moved := entries[parent]
+		entries[cur] = moved
+		index[moved.key] = cur
+		cur = parent
 	}
+	entries[cur] = item
+	index[item.key] = cur
 }
 
-func (p *PriorityMap[K, P]) siftDown(i int) bool {
-	start := i
-	n := len(p.entries)
+func (p *PriorityMap[K, P]) siftDown(cur int) {
+	entries := p.entries
+	index := p.index
+	cmpFn := p.cmp
+	n := len(entries)
+	item := entries[cur]
 	for {
-		left := 2*i + 1
-		if left >= n {
+		child := cur<<2 + 1
+		if child >= n {
 			break
 		}
-		best := left
-		right := left + 1
-		if right < n && p.cmp(p.entries[right].priority, p.entries[left].priority) < 0 {
-			best = right
+		best := child
+		end := min(child+4, n)
+		for i := child + 1; i < end; i++ {
+			if cmpFn(entries[i].priority, entries[best].priority) < 0 {
+				best = i
+			}
 		}
-		if p.cmp(p.entries[best].priority, p.entries[i].priority) >= 0 {
+		if cmpFn(item.priority, entries[best].priority) <= 0 {
 			break
 		}
-		p.swap(i, best)
-		i = best
+		moved := entries[best]
+		entries[cur] = moved
+		index[moved.key] = cur
+		cur = best
 	}
-	return i > start
-}
-
-func (p *PriorityMap[K, P]) swap(i, j int) {
-	p.entries[i], p.entries[j] = p.entries[j], p.entries[i]
-	p.index[p.entries[i].key] = i
-	p.index[p.entries[j].key] = j
+	entries[cur] = item
+	index[item.key] = cur
 }

@@ -31,7 +31,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
   with DAG, SCC, and BFS path algorithms.
 - [hashring](https://pkg.go.dev/github.com/lock14/collections/hashring): Deterministic weighted consistent hash ring.
 - [hashset](https://pkg.go.dev/github.com/lock14/collections/hashset): Hash-backed unique element set.
-- [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap priority queue.
+- [heap](https://pkg.go.dev/github.com/lock14/collections/heap): 4-ary heap priority queue.
 - [hll](https://pkg.go.dev/github.com/lock14/collections/hll): Mergeable serializable HyperLogLog cardinality
   estimator.
 - [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented B+ interval tree for
@@ -44,7 +44,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
   and LRU set.
 - [multiset](https://pkg.go.dev/github.com/lock14/collections/multiset): Hash-backed bag tracking positive element
   counts.
-- [prioritymap](https://pkg.go.dev/github.com/lock14/collections/prioritymap): Indexed binary heap with key
+- [prioritymap](https://pkg.go.dev/github.com/lock14/collections/prioritymap): Indexed 4-ary heap with key
   reprioritization and deletion.
 - [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular
   buffer.
