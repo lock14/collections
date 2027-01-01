@@ -10,48 +10,91 @@ import (
 	"pgregory.net/rapid"
 )
 
-func checkNodeInvariants[K, V any](t *rapid.T, tr *Tree[K, V], n *node[K, V]) (int, int, K) {
-	if n == nil {
-		var zero K
-		return 0, 0, zero
+func checkLeafInvariants[K, V any](t *rapid.T, tr *Tree[K, V], lf *leafNode[K, V], isRoot bool) (int, K) {
+	if isRoot {
+		proptest.True(t, "root leaf count in [1, maxEntries]", lf.count >= 1 && lf.count <= maxEntries)
+	} else {
+		proptest.True(t, "leaf count in [minEntries, maxEntries]", lf.count >= minEntries && lf.count <= maxEntries)
 	}
-	proptest.True(t, "start < end", tr.cmp(n.start, n.end) < 0)
-
-	lh, lcnt, lmax := checkNodeInvariants(t, tr, n.left)
-	rh, rcnt, rmax := checkNodeInvariants(t, tr, n.right)
-
-	if n.left != nil {
-		proptest.True(t, "BST left < node", tr.compareKey(n.left.start, n.left.end, n.start, n.end) < 0)
+	wantMax := lf.ends[0]
+	for i := range lf.count {
+		proptest.True(t, "start < end", tr.cmp(lf.starts[i], lf.ends[i]) < 0)
+		if i > 0 {
+			proptest.True(t, "strict leaf order", tr.compareKey(lf.starts[i-1], lf.ends[i-1], lf.starts[i], lf.ends[i]) < 0)
+		}
+		if tr.cmp(lf.ends[i], wantMax) > 0 {
+			wantMax = lf.ends[i]
+		}
 	}
-	if n.right != nil {
-		proptest.True(t, "BST right > node", tr.compareKey(n.right.start, n.right.end, n.start, n.end) > 0)
-	}
+	proptest.True(t, "leaf maxEnd accurate", tr.cmp(lf.maxEnd, wantMax) == 0)
+	return lf.count, lf.maxEnd
+}
 
-	diff := lh - rh
-	proptest.True(t, "AVL balance in [-1, 1]", diff >= -1 && diff <= 1)
-
-	wantH := lh
-	if rh > wantH {
-		wantH = rh
+func checkBranchInvariants[K, V any](t *rapid.T, tr *Tree[K, V], b *branchNode[K, V], isRoot bool) (int, int, K) {
+	if isRoot {
+		proptest.True(t, "root branch count in [2, maxChildren]", b.count >= 2 && b.count <= maxChildren)
+	} else {
+		proptest.True(t, "branch count in [minChildren, maxChildren]", b.count >= minChildren && b.count <= maxChildren)
 	}
-	proptest.Equal(t, "height accurate", n.height, wantH+1)
-
-	wantMax := n.end
-	if n.left != nil && tr.cmp(lmax, wantMax) > 0 {
-		wantMax = lmax
+	proptest.True(t, "branch height >= 1", b.height >= 1)
+	total := 0
+	var wantMax K
+	var prevFirstS, prevFirstE K
+	for i := range b.count {
+		var childMax K
+		var childCount int
+		var fS, fE K
+		if b.height == 1 {
+			lf := b.leaves[i]
+			proptest.True(t, "non-nil leaf", lf != nil)
+			proptest.True(t, "nil branch slot at height 1", b.children[i] == nil)
+			childCount, childMax = checkLeafInvariants(t, tr, lf, false)
+			fS, fE = lf.starts[0], lf.ends[0]
+		} else {
+			ch := b.children[i]
+			proptest.True(t, "non-nil child branch", ch != nil)
+			proptest.True(t, "nil leaf slot at height >= 2", b.leaves[i] == nil)
+			proptest.Equal(t, "child height consistent", ch.height, b.height-1)
+			var chH int
+			chH, childCount, childMax = checkBranchInvariants(t, tr, ch, false)
+			proptest.Equal(t, "subtree height matches", chH, b.height-1)
+			fS, fE = ch.firstStart[0], ch.firstEnd[0]
+		}
+		proptest.True(t, "firstStart accurate", tr.cmp(b.firstStart[i], fS) == 0)
+		proptest.True(t, "firstEnd accurate", tr.cmp(b.firstEnd[i], fE) == 0)
+		proptest.True(t, "childMaxEnd accurate", tr.cmp(b.childMaxEnd[i], childMax) == 0)
+		if i > 0 {
+			proptest.True(t, "strict child separation", tr.compareKey(prevFirstS, prevFirstE, fS, fE) < 0)
+		}
+		prevFirstS, prevFirstE = fS, fE
+		if i == 0 || tr.cmp(childMax, wantMax) > 0 {
+			wantMax = childMax
+		}
+		total += childCount
 	}
-	if n.right != nil && tr.cmp(rmax, wantMax) > 0 {
-		wantMax = rmax
+	for i := b.count; i < maxChildren; i++ {
+		proptest.True(t, "tail leaf nil", b.leaves[i] == nil)
+		proptest.True(t, "tail child nil", b.children[i] == nil)
 	}
-	proptest.True(t, "maxEnd accurate", tr.cmp(n.maxEnd, wantMax) == 0)
-
-	return n.height, lcnt + rcnt + 1, n.maxEnd
+	proptest.True(t, "branch maxEnd accurate", tr.cmp(b.maxEnd, wantMax) == 0)
+	return b.height, total, b.maxEnd
 }
 
 func assertTreeInvariants[K, V any](t *rapid.T, tr *Tree[K, V]) {
 	t.Helper()
-	_, cnt, _ := checkNodeInvariants(t, tr, tr.root)
-	proptest.Equal(t, "Len matches node count", tr.size, cnt)
+	if tr.size == 0 {
+		proptest.True(t, "empty rootLeaf nil", tr.rootLeaf == nil)
+		proptest.True(t, "empty rootBranch nil", tr.rootBranch == nil)
+		return
+	}
+	proptest.True(t, "rootLeaf and rootBranch mutually exclusive", (tr.rootLeaf == nil) != (tr.rootBranch == nil))
+	var cnt int
+	if tr.rootLeaf != nil {
+		cnt, _ = checkLeafInvariants(t, tr, tr.rootLeaf, true)
+	} else {
+		_, cnt, _ = checkBranchInvariants(t, tr, tr.rootBranch, true)
+	}
+	proptest.Equal(t, "Len matches entry count", tr.size, cnt)
 }
 
 func TestTree_Properties(t *testing.T) {
@@ -253,8 +296,8 @@ func TestTree_Complexity(t *testing.T) {
 		tr.Set(i*10, i*10+5, i)
 	}
 	logN := int64(math.Log2(float64(n + 1)))
-	if h := nodeHeight(tr.root); h > 25 {
-		t.Fatalf("AVL height %d exceeds 25 for N=%d", h, n)
+	if h := tr.treeHeight(); h > 6 {
+		t.Fatalf("B+ tree height %d exceeds 6 for N=%d", h, n)
 	}
 
 	*calls = 0
@@ -395,30 +438,110 @@ func TestTree_EmpiricalComplexity(t *testing.T) {
 	_, _ = sinkVal, sinkBool
 }
 
-func checkIntervalAVLTest(t testing.TB, n *node[int, int]) (int, int, int) {
+func checkIntervalBTreeLeaf[K, V any](t testing.TB, tr *Tree[K, V], lf *leafNode[K, V], isRoot bool) (int, K) {
 	t.Helper()
-	if n == nil {
-		return 0, 0, 0
+	minAllowed := minEntries
+	if isRoot {
+		minAllowed = 1
 	}
-	if n.start >= n.end {
-		t.Fatalf("invalid interval [%d,%d)", n.start, n.end)
+	if lf.count < minAllowed || lf.count > maxEntries {
+		t.Fatalf("leaf count %d outside [%d, %d]", lf.count, minAllowed, maxEntries)
 	}
-	lh, lc, lmax := checkIntervalAVLTest(t, n.left)
-	rh, rc, rmax := checkIntervalAVLTest(t, n.right)
-	if lh-rh < -1 || lh-rh > 1 {
-		t.Fatalf("AVL balance out of range: %d", lh-rh)
+	wantMax := lf.ends[0]
+	for i := range lf.count {
+		if tr.cmp(lf.starts[i], lf.ends[i]) >= 0 {
+			t.Fatalf("invalid interval at slot %d", i)
+		}
+		if i > 0 && tr.compareKey(lf.starts[i-1], lf.ends[i-1], lf.starts[i], lf.ends[i]) >= 0 {
+			t.Fatalf("leaf out of order at slot %d", i)
+		}
+		if tr.cmp(lf.ends[i], wantMax) > 0 {
+			wantMax = lf.ends[i]
+		}
 	}
-	wantMax := n.end
-	if n.left != nil && lmax > wantMax {
-		wantMax = lmax
+	if tr.cmp(lf.maxEnd, wantMax) != 0 {
+		t.Fatal("invalid leaf maxEnd")
 	}
-	if n.right != nil && rmax > wantMax {
-		wantMax = rmax
+	return lf.count, lf.maxEnd
+}
+
+func checkIntervalBTreeBranch[K, V any](t testing.TB, tr *Tree[K, V], b *branchNode[K, V], isRoot bool) (int, K) {
+	t.Helper()
+	minAllowed := minChildren
+	if isRoot {
+		minAllowed = 2
 	}
-	if n.height != max(lh, rh)+1 || n.maxEnd != wantMax {
-		t.Fatal("invalid node height or maxEnd")
+	if b.count < minAllowed || b.count > maxChildren {
+		t.Fatalf("branch count %d outside [%d, %d]", b.count, minAllowed, maxChildren)
 	}
-	return n.height, lc + rc + 1, n.maxEnd
+	if b.height < 1 {
+		t.Fatalf("invalid branch height %d", b.height)
+	}
+	total := 0
+	var wantMax K
+	var prevS, prevE K
+	for i := range b.count {
+		var childCnt int
+		var childMax, fS, fE K
+		if b.height == 1 {
+			lf := b.leaves[i]
+			if lf == nil || b.children[i] != nil {
+				t.Fatalf("invalid leaf/branch pointers at height 1 slot %d", i)
+			}
+			childCnt, childMax = checkIntervalBTreeLeaf(t, tr, lf, false)
+			fS, fE = lf.starts[0], lf.ends[0]
+		} else {
+			ch := b.children[i]
+			if ch == nil || b.leaves[i] != nil || ch.height != b.height-1 {
+				t.Fatalf("invalid child branch at height %d slot %d", b.height, i)
+			}
+			childCnt, childMax = checkIntervalBTreeBranch(t, tr, ch, false)
+			fS, fE = ch.firstStart[0], ch.firstEnd[0]
+		}
+		if tr.cmp(b.firstStart[i], fS) != 0 || tr.cmp(b.firstEnd[i], fE) != 0 || tr.cmp(b.childMaxEnd[i], childMax) != 0 {
+			t.Fatalf("branch metadata mismatch at slot %d", i)
+		}
+		if i > 0 && tr.compareKey(prevS, prevE, fS, fE) >= 0 {
+			t.Fatalf("branch children out of order at slot %d", i)
+		}
+		prevS, prevE = fS, fE
+		if i == 0 || tr.cmp(childMax, wantMax) > 0 {
+			wantMax = childMax
+		}
+		total += childCnt
+	}
+	for i := b.count; i < maxChildren; i++ {
+		if b.leaves[i] != nil || b.children[i] != nil {
+			t.Fatalf("non-nil tail pointer at slot %d", i)
+		}
+	}
+	if tr.cmp(b.maxEnd, wantMax) != 0 {
+		t.Fatal("invalid branch maxEnd")
+	}
+	return total, b.maxEnd
+}
+
+func checkIntervalTreeTest[K, V any](t testing.TB, tr *Tree[K, V]) int {
+	t.Helper()
+	if tr.size == 0 {
+		if tr.rootLeaf != nil || tr.rootBranch != nil {
+			t.Fatal("empty tree has non-nil root")
+		}
+		return 0
+	}
+	if (tr.rootLeaf == nil) == (tr.rootBranch == nil) {
+		t.Fatal("rootLeaf and rootBranch must be mutually exclusive")
+	}
+	var cnt int
+	if tr.rootLeaf != nil {
+		cnt, _ = checkIntervalBTreeLeaf(t, tr, tr.rootLeaf, true)
+	} else {
+		cnt, _ = checkIntervalBTreeBranch(t, tr, tr.rootBranch, true)
+	}
+	if cnt != tr.size {
+		t.Fatalf("tree size mismatch: cnt=%d size=%d", cnt, tr.size)
+	}
+	return cnt
 }
 
 func intervalTreeFuzzSeeds() [][]byte {
@@ -488,7 +611,7 @@ func runIntervalTreeFuzzScript(t *testing.T, script []byte, opsSeen *[5]bool) {
 			tr.Clear()
 			clear(model)
 		}
-		_, cnt, _ := checkIntervalAVLTest(t, tr.root)
+		cnt := checkIntervalTreeTest(t, tr)
 		if cnt != len(model) || tr.Len() != len(model) {
 			t.Fatalf("size mismatch: cnt=%d Len=%d model=%d", cnt, tr.Len(), len(model))
 		}
