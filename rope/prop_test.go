@@ -1,6 +1,8 @@
 package rope
 
 import (
+	"errors"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -120,7 +122,43 @@ func TestRope_Properties(t *testing.T) {
 				r.Clear()
 				model = ""
 			},
+			"Write": func(t *rapid.T) {
+				s := textGen.Draw(t, "s")
+				n, err := r.Write([]byte(s))
+				proptest.True(t, "Write err nil", err == nil)
+				proptest.Equal(t, "Write n", n, len(s))
+				model += s
+			},
+			"WriteString": func(t *rapid.T) {
+				s := textGen.Draw(t, "s")
+				n, err := r.WriteString(s)
+				proptest.True(t, "WriteString err nil", err == nil)
+				proptest.Equal(t, "WriteString n", n, len(s))
+				model += s
+			},
+			"WriteByte": func(t *rapid.T) {
+				b := rapid.Byte().Draw(t, "b")
+				err := r.WriteByte(b)
+				proptest.True(t, "WriteByte err nil", err == nil)
+				model += string([]byte{b})
+			},
 		})
+	})
+
+	proptest.Check(t, "ReadAt_matches_strings_Reader", func(t *rapid.T) {
+		text := strings.Repeat("alpha\nbeta\ngamma\n", 120)
+		r := New(text)
+		ref := strings.NewReader(text)
+		off := int64(rapid.IntRange(-2, len(text)+2).Draw(t, "off"))
+		size := rapid.IntRange(0, 1200).Draw(t, "size")
+		gotBuf := make([]byte, size)
+		wantBuf := make([]byte, size)
+		gn, gerr := r.ReadAt(gotBuf, off)
+		wn, werr := ref.ReadAt(wantBuf, off)
+		proptest.Equal(t, "ReadAt n", gn, wn)
+		proptest.True(t, "ReadAt EOF match", errors.Is(gerr, io.EOF) == errors.Is(werr, io.EOF))
+		proptest.True(t, "ReadAt err nilness", (gerr == nil) == (werr == nil))
+		proptest.SliceEqual(t, "ReadAt bytes", gotBuf[:gn], wantBuf[:wn])
 	})
 
 	proptest.Check(t, "MultiLeaf_model_equivalence_and_index_operations", func(t *rapid.T) {

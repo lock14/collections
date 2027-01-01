@@ -59,7 +59,7 @@ go doc github.com/lock14/collections/<pkg>
 - **Concrete types and standard library interfaces**:
   - Packages expose concrete generic types with no custom collection interface hierarchy.
   - Serializers implement `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and `encoding.BinaryAppender`.
-  - `rope.Rope` implements `io.WriterTo`.
+  - `rope.Rope` implements `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.WriterTo`, and `io.ReaderAt`.
 - **Set operations**:
   - `AddAll`, `DeleteAll`, and `HasAll` take `iter.Seq[T]`.
   - `DeleteFunc` and `RetainFunc` take `func(T) bool` (panicking on `nil`).

@@ -237,12 +237,14 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "ringbuffer/PushOverwrite", func() { rb.Push(5) })
 
 	rp := rope.New("hello\nworld\n")
+	rpReadBuf := make([]byte, 5)
 	assertZeroAllocs(t, "rope/Len", func() { allocSinkInt = rp.Len() })
 	assertZeroAllocs(t, "rope/LineCount", func() { allocSinkInt = rp.LineCount() })
 	assertZeroAllocs(t, "rope/ByteAt", func() { allocSinkByte = rp.ByteAt(1) })
 	assertZeroAllocs(t, "rope/LineStart", func() { allocSinkInt = rp.LineStart(1) })
 	assertZeroAllocs(t, "rope/OffsetToLineCol", func() { allocSinkInt, allocSinkInt = rp.OffsetToLineCol(6) })
 	assertZeroAllocs(t, "rope/LineColToOffset", func() { allocSinkInt = rp.LineColToOffset(1, 2) })
+	assertZeroAllocs(t, "rope/ReadAt", func() { allocSinkInt, _ = rp.ReadAt(rpReadBuf, 3) })
 
 	tm := treemap.New[string, int]()
 	tm.Set("a", 1)

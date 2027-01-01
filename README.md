@@ -95,7 +95,8 @@ Additional specialized packages follow consistent patterns:
 The root [`collections`](https://pkg.go.dev/github.com/lock14/collections) package documents shared conventions across
 the concrete subpackages. Every type uses consistent method names and Go standard library interfaces where applicable:
 
-- Formatting and streaming: `fmt.Stringer` and `io.WriterTo`
+- Formatting and streaming: `fmt.Stringer`, `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.WriterTo`, and
+  `io.ReaderAt`
 - Iteration: `iter.Seq` and `iter.Seq2`
 - Binary encoding: `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and `encoding.BinaryAppender`
 
@@ -122,7 +123,7 @@ Concrete implementations live in dedicated subpackages:
 | [`multiset`](https://pkg.go.dev/github.com/lock14/collections/multiset) | Multiset | `MultiSet[T]` | Hash-backed bag tracking positive element multiplicities (`New`) |
 | [`prioritymap`](https://pkg.go.dev/github.com/lock14/collections/prioritymap) | Priority queue | `PriorityMap[K, P]` | Indexed binary heap with reprioritization and deletion by key (`New`, `NewMax`, and `NewFunc`) |
 | [`ringbuffer`](https://pkg.go.dev/github.com/lock14/collections/ringbuffer) | Circular buffer | `RingBuffer[T]` | Fixed-capacity overwriting ring buffer (`New`) |
-| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing plus `io.WriterTo` (`New`) |
+| [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing plus `io` interfaces (`New`) |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map (`New` and `NewFunc`) |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set (`New` and `NewFunc`) |
 | [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
