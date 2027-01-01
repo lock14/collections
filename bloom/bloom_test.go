@@ -235,3 +235,35 @@ func TestFilter_CompatibilityAndZeroClone(t *testing.T) {
 		})
 	}
 }
+
+func TestProbeDistribution_NoClustering(t *testing.T) {
+	t.Parallel()
+	const (
+		numBits   = 10000
+		numHashes = 10
+		h1        = 0x123456789abcdef0
+	)
+	cases := []struct {
+		name string
+		h2   uint64
+	}{
+		{name: "zero", h2: 0},
+		{name: "one", h2: 1},
+		{name: "half_ring", h2: 1 << 63},
+		{name: "third_ring", h2: math.MaxUint64 / 3},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			f := NewWithParams[int](numBits, numHashes)
+			addProbeHashes(f.words, f.numBits, f.numHashes, h1, tc.h2)
+			if got := f.SetBits(); got < 9 {
+				t.Fatalf("SetBits() = %d for h2=%#x, want >= 9", got, tc.h2)
+			}
+			if !hasProbeHashes(f.words, f.numBits, f.numHashes, h1, tc.h2) {
+				t.Fatalf("hasProbeHashes returned false for inserted probe h2=%#x", tc.h2)
+			}
+		})
+	}
+}

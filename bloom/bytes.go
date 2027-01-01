@@ -153,7 +153,7 @@ func (f *BytesFilter) Add(item []byte) {
 		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or UnmarshalBinary")
 	}
 	h1, h2 := dethash.Sum128(item)
-	f.addHashes(h1, h2|1)
+	addProbeHashes(f.words, f.numBits, f.numHashes, h1, h2)
 }
 
 // AddString inserts item into the filter without allocating. It panics if the
@@ -163,14 +163,7 @@ func (f *BytesFilter) AddString(item string) {
 		panic("bloom: filter is uninitialized; construct with NewBytes, NewBytesWithParams, or UnmarshalBinary")
 	}
 	h1, h2 := dethash.Sum128String(item)
-	f.addHashes(h1, h2|1)
-}
-
-func (f *BytesFilter) addHashes(h1, h2 uint64) {
-	for i := range f.numHashes {
-		idx, _ := bits.Mul64(h1+uint64(i)*h2, f.numBits)
-		f.words[idx>>6] |= 1 << (idx & 63)
-	}
+	addProbeHashes(f.words, f.numBits, f.numHashes, h1, h2)
 }
 
 // AddAll inserts all byte slices from seq into the filter. It panics if the
@@ -188,7 +181,7 @@ func (f *BytesFilter) Has(item []byte) bool {
 		return false
 	}
 	h1, h2 := dethash.Sum128(item)
-	return f.hasHashes(h1, h2|1)
+	return hasProbeHashes(f.words, f.numBits, f.numHashes, h1, h2)
 }
 
 // HasString reports whether item may be a member of the filter without
@@ -199,17 +192,7 @@ func (f *BytesFilter) HasString(item string) bool {
 		return false
 	}
 	h1, h2 := dethash.Sum128String(item)
-	return f.hasHashes(h1, h2|1)
-}
-
-func (f *BytesFilter) hasHashes(h1, h2 uint64) bool {
-	for i := range f.numHashes {
-		idx, _ := bits.Mul64(h1+uint64(i)*h2, f.numBits)
-		if f.words[idx>>6]&(1<<(idx&63)) == 0 {
-			return false
-		}
-	}
-	return true
+	return hasProbeHashes(f.words, f.numBits, f.numHashes, h1, h2)
 }
 
 // Union merges other into f via bitwise OR. It panics if the filters are not
