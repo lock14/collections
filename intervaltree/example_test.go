@@ -63,9 +63,10 @@ func ExampleNewFunc() {
 	base := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
 	tr.Set(base, base.Add(time.Hour), "morning-sync")
 
-	fmt.Println(tr.HasOverlap(base.Add(30*time.Minute), base.Add(2*time.Hour)))
+	overlap := tr.HasOverlap(base.Add(30*time.Minute), base.Add(2*time.Hour))
+	fmt.Println("overlap 09:30-11:00:", overlap)
 	// Output:
-	// true
+	// overlap 09:30-11:00: true
 }
 
 func ExampleTree_Set() {
@@ -88,9 +89,9 @@ func ExampleTree_Get() {
 func ExampleTree_Has() {
 	tr := intervaltree.New[int, string]()
 	tr.Set(1, 5, "slot")
-	fmt.Println(tr.Has(1, 5), tr.Has(1, 6))
+	fmt.Printf("[1,5): %v, [1,6): %v\n", tr.Has(1, 5), tr.Has(1, 6))
 	// Output:
-	// true false
+	// [1,5): true, [1,6): false
 }
 
 func ExampleTree_Delete() {
@@ -123,9 +124,9 @@ func ExampleTree_HasOverlap() {
 	tr := intervaltree.New[int, string]()
 	tr.Set(10, 20, "busy")
 
-	fmt.Println(tr.HasOverlap(5, 10), tr.HasOverlap(15, 25))
+	fmt.Printf("[5,10): %v, [15,25): %v\n", tr.HasOverlap(5, 10), tr.HasOverlap(15, 25))
 	// Output:
-	// false true
+	// [5,10): false, [15,25): true
 }
 
 func ExampleTree_Containing() {

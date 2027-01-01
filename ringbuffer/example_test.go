@@ -53,9 +53,9 @@ func ExampleRingBuffer_Push() {
 	_, over2 := rb.Push(20)
 	evicted, over3 := rb.Push(30)
 
-	fmt.Println(over1, over2, evicted, over3)
+	fmt.Printf("over1=%v over2=%v evicted=%d over3=%v\n", over1, over2, evicted, over3)
 	// Output:
-	// false false 10 true
+	// over1=false over2=false evicted=10 over3=true
 }
 
 func ExampleRingBuffer_PushAll() {

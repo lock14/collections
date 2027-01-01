@@ -131,12 +131,10 @@ func ExampleTreeMap_Delete() {
 	m.Set(2, "B")
 
 	m.Delete(1)
-	fmt.Println(m.Has(1))
-	fmt.Println(m.Len())
+	fmt.Printf("has 1: %v, len: %d\n", m.Has(1), m.Len())
 
 	// Output:
-	// false
-	// 1
+	// has 1: false, len: 1
 }
 
 func ExampleTreeMap_Len() {
@@ -166,12 +164,10 @@ func ExampleTreeMap_Has() {
 	m := treemap.New[int, string]()
 	m.Set(1, "A")
 
-	fmt.Println(m.Has(1))
-	fmt.Println(m.Has(2))
+	fmt.Printf("has 1: %v, has 2: %v\n", m.Has(1), m.Has(2))
 
 	// Output:
-	// true
-	// false
+	// has 1: true, has 2: false
 }
 
 func ExampleTreeMap_All() {

@@ -135,9 +135,9 @@ func ExamplePriorityMap_Get() {
 func ExamplePriorityMap_Has() {
 	p := prioritymap.New[string, int]()
 	p.Set("task-1", 42)
-	fmt.Println(p.Has("task-1"), p.Has("missing"))
+	fmt.Printf("task-1: %v, missing: %v\n", p.Has("task-1"), p.Has("missing"))
 	// Output:
-	// true false
+	// task-1: true, missing: false
 }
 
 func ExamplePriorityMap_Peek() {

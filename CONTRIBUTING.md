@@ -181,6 +181,8 @@ Use these practices when deepening test confidence without overfitting:
 - **Test hygiene gate**:
   - Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all Go files.
   - It enforces `example-coverage` for every exported constructor, function, and method in non-`internal/` packages.
+  - It enforces `example-opaque-output`, requiring labeled or state-based `Example*` outputs verifiable by inspection
+    rather than bare booleans or unlabeled boolean expressions.
   - It rejects assertion-free `Test*` functions, discarded `recover()`, and `Example*` functions without `// Output:`.
   - It rejects constant `rapid.Check` or `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, and unread
     table-driven struct fields.

@@ -86,9 +86,9 @@ func ExampleStringMap_Get() {
 func ExampleStringMap_Has() {
 	m := trie.NewMap[int]()
 	m.Set("k", 1)
-	fmt.Println(m.Has("k"), m.Has("x"))
+	fmt.Printf("has k: %v, has x: %v\n", m.Has("k"), m.Has("x"))
 	// Output:
-	// true false
+	// has k: true, has x: false
 }
 
 func ExampleStringMap_Delete() {
@@ -163,9 +163,9 @@ func ExampleStringMap_Values() {
 func ExampleStringMap_HasPrefix() {
 	m := trie.NewMap[int]()
 	m.Set("alpha", 1)
-	fmt.Println(m.HasPrefix("al"), m.HasPrefix("ga"))
+	fmt.Printf("prefix al: %v, prefix ga: %v\n", m.HasPrefix("al"), m.HasPrefix("ga"))
 	// Output:
-	// true false
+	// prefix al: true, prefix ga: false
 }
 
 func ExampleStringMap_KeysWithPrefix() {
@@ -329,9 +329,11 @@ func ExampleStringSet_Equal() {
 	a.AddAll(slices.Values([]string{"a", "b"}))
 	b := trie.NewSet()
 	b.AddAll(slices.Values([]string{"b", "a"}))
-	fmt.Println(a.Equal(b))
+	c := trie.NewSet()
+	c.Add("a")
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleStringSet_DeletePrefix() {
@@ -356,17 +358,19 @@ func ExampleStringSet_Clear() {
 func ExampleStringSet_Has() {
 	s := trie.NewSet()
 	s.Add("a")
-	fmt.Println(s.Has("a"), s.Has("b"))
+	fmt.Printf("has a: %v, has b: %v\n", s.Has("a"), s.Has("b"))
 	// Output:
-	// true false
+	// has a: true, has b: false
 }
 
 func ExampleStringSet_HasAll() {
 	s := trie.NewSet()
 	s.AddAll(slices.Values([]string{"a", "b", "c"}))
-	fmt.Println(s.HasAll(slices.Values([]string{"a", "c"})))
+	fmt.Printf("has {a,c}: %v, has {a,d}: %v\n",
+		s.HasAll(slices.Values([]string{"a", "c"})),
+		s.HasAll(slices.Values([]string{"a", "d"})))
 	// Output:
-	// true
+	// has {a,c}: true, has {a,d}: false
 }
 
 func ExampleStringSet_Len() {
@@ -388,9 +392,9 @@ func ExampleStringSet_All() {
 func ExampleStringSet_HasPrefix() {
 	s := trie.NewSet()
 	s.Add("alpha")
-	fmt.Println(s.HasPrefix("al"), s.HasPrefix("zz"))
+	fmt.Printf("prefix al: %v, prefix zz: %v\n", s.HasPrefix("al"), s.HasPrefix("zz"))
 	// Output:
-	// true false
+	// prefix al: true, prefix zz: false
 }
 
 func ExampleStringSet_ElementsWithPrefix() {
@@ -462,9 +466,9 @@ func ExampleSliceMap_Get() {
 func ExampleSliceMap_Has() {
 	m := trie.NewSliceMap[int, int]()
 	m.Set([]int{1}, 1)
-	fmt.Println(m.Has([]int{1}), m.Has([]int{2}))
+	fmt.Printf("has [1]: %v, has [2]: %v\n", m.Has([]int{1}), m.Has([]int{2}))
 	// Output:
-	// true false
+	// has [1]: true, has [2]: false
 }
 
 func ExampleSliceMap_Delete() {
@@ -542,9 +546,9 @@ func ExampleSliceMap_Values() {
 func ExampleSliceMap_HasPrefix() {
 	m := trie.NewSliceMap[int, int]()
 	m.Set([]int{1, 2}, 1)
-	fmt.Println(m.HasPrefix([]int{1}), m.HasPrefix([]int{9}))
+	fmt.Printf("prefix [1]: %v, prefix [9]: %v\n", m.HasPrefix([]int{1}), m.HasPrefix([]int{9}))
 	// Output:
-	// true false
+	// prefix [1]: true, prefix [9]: false
 }
 
 func ExampleSliceMap_KeysWithPrefix() {
@@ -712,9 +716,11 @@ func ExampleSliceSet_Equal() {
 	a.AddAll(slices.Values([][]int{{1}, {2}}))
 	b := trie.NewSliceSet[int]()
 	b.AddAll(slices.Values([][]int{{2}, {1}}))
-	fmt.Println(a.Equal(b))
+	c := trie.NewSliceSet[int]()
+	c.Add([]int{1})
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleSliceSet_DeletePrefix() {
@@ -739,17 +745,19 @@ func ExampleSliceSet_Clear() {
 func ExampleSliceSet_Has() {
 	s := trie.NewSliceSet[int]()
 	s.Add([]int{1})
-	fmt.Println(s.Has([]int{1}), s.Has([]int{2}))
+	fmt.Printf("has [1]: %v, has [2]: %v\n", s.Has([]int{1}), s.Has([]int{2}))
 	// Output:
-	// true false
+	// has [1]: true, has [2]: false
 }
 
 func ExampleSliceSet_HasAll() {
 	s := trie.NewSliceSet[int]()
 	s.AddAll(slices.Values([][]int{{1}, {2}}))
-	fmt.Println(s.HasAll(slices.Values([][]int{{1}})))
+	fmt.Printf("has {[1]}: %v, has {[3]}: %v\n",
+		s.HasAll(slices.Values([][]int{{1}})),
+		s.HasAll(slices.Values([][]int{{3}})))
 	// Output:
-	// true
+	// has {[1]}: true, has {[3]}: false
 }
 
 func ExampleSliceSet_Len() {
@@ -774,9 +782,9 @@ func ExampleSliceSet_All() {
 func ExampleSliceSet_HasPrefix() {
 	s := trie.NewSliceSet[int]()
 	s.Add([]int{1, 2})
-	fmt.Println(s.HasPrefix([]int{1}), s.HasPrefix([]int{9}))
+	fmt.Printf("prefix [1]: %v, prefix [9]: %v\n", s.HasPrefix([]int{1}), s.HasPrefix([]int{9}))
 	// Output:
-	// true false
+	// prefix [1]: true, prefix [9]: false
 }
 
 func ExampleSliceSet_ElementsWithPrefix() {

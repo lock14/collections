@@ -22,9 +22,9 @@ func ExampleDirected_FindCycle() {
 	g.AddEdge("a", "b")
 	g.AddEdge("b", "a")
 	cycle, ok := g.FindCycle()
-	fmt.Println(ok, len(cycle) == 3, cycle[0] == cycle[2])
+	fmt.Printf("found: %v, len: %d, closed: %v\n", ok, len(cycle), cycle[0] == cycle[len(cycle)-1])
 	// Output:
-	// true true true
+	// found: true, len: 3, closed: true
 }
 
 func ExampleDirected_ShortestPath() {

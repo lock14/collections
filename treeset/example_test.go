@@ -92,11 +92,9 @@ func ExampleTreeSet_Add() {
 	set := treeset.New[int]()
 	set.Add(1)
 	set.Add(2)
-	fmt.Println(set.Has(1))
-	fmt.Println(set.Has(3))
+	fmt.Printf("set: %s, has 1: %v, has 3: %v\n", set, set.Has(1), set.Has(3))
 	// Output:
-	// true
-	// false
+	// set: [1 2], has 1: true, has 3: false
 }
 
 func ExampleTreeSet_Delete() {
@@ -104,21 +102,17 @@ func ExampleTreeSet_Delete() {
 	set.Add(1)
 	set.Add(2)
 	set.Delete(1)
-	fmt.Println(set.Has(1))
-	fmt.Println(set.Has(2))
+	fmt.Printf("set: %s, has 1: %v, has 2: %v\n", set, set.Has(1), set.Has(2))
 	// Output:
-	// false
-	// true
+	// set: [2], has 1: false, has 2: true
 }
 
 func ExampleTreeSet_Has() {
 	set := treeset.New[int]()
 	set.Add(1)
-	fmt.Println(set.Has(1))
-	fmt.Println(set.Has(2))
+	fmt.Printf("has 1: %v, has 2: %v\n", set.Has(1), set.Has(2))
 	// Output:
-	// true
-	// false
+	// has 1: true, has 2: false
 }
 
 func ExampleTreeSet_HasAll() {
@@ -127,21 +121,19 @@ func ExampleTreeSet_HasAll() {
 	set1.Add(2)
 	set1.Add(3)
 
-	fmt.Println(set1.HasAll(slices.Values([]int{1, 2})))
-	fmt.Println(set1.HasAll(slices.Values([]int{1, 4})))
+	fmt.Printf("has {1,2}: %v, has {1,4}: %v\n",
+		set1.HasAll(slices.Values([]int{1, 2})),
+		set1.HasAll(slices.Values([]int{1, 4})))
 	// Output:
-	// true
-	// false
+	// has {1,2}: true, has {1,4}: false
 }
 
 func ExampleTreeSet_AddAll() {
 	set := treeset.New[int]()
 	set.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(set.Len())
-	fmt.Println(set.Has(2))
+	fmt.Printf("set: %s, len: %d\n", set, set.Len())
 	// Output:
-	// 3
-	// true
+	// set: [1 2 3], len: 3
 }
 
 func ExampleTreeSet_DeleteAll() {
@@ -151,11 +143,9 @@ func ExampleTreeSet_DeleteAll() {
 	set1.Add(3)
 
 	set1.DeleteAll(slices.Values([]int{2, 3}))
-	fmt.Println(set1.Has(1))
-	fmt.Println(set1.Has(2))
+	fmt.Printf("set: %s, has 1: %v, has 2: %v\n", set1, set1.Has(1), set1.Has(2))
 	// Output:
-	// true
-	// false
+	// set: [1], has 1: true, has 2: false
 }
 
 func ExampleTreeSet_DeleteFunc() {
@@ -199,15 +189,9 @@ func ExampleTreeSet_Intersect() {
 	set2.Add(4)
 
 	set1.Intersect(set2)
-	fmt.Println(set1.Has(1))
-	fmt.Println(set1.Has(2))
-	fmt.Println(set1.Has(3))
-	fmt.Println(set1.Len())
+	fmt.Println(set1)
 	// Output:
-	// false
-	// true
-	// true
-	// 2
+	// [2 3]
 }
 
 func ExampleTreeSet_Difference() {
@@ -226,9 +210,11 @@ func ExampleTreeSet_Equal() {
 	a.AddAll(slices.Values([]int{1, 2}))
 	b := treeset.New[int]()
 	b.AddAll(slices.Values([]int{2, 1}))
-	fmt.Println(a.Equal(b))
+	c := treeset.New[int]()
+	c.Add(1)
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleTreeSet_Clear() {

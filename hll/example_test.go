@@ -18,10 +18,9 @@ func ExampleNew() {
 		shardB.AddString(fmt.Sprintf("user-%d", i))
 	}
 	shardA.Union(shardB)
-	est := shardA.Count()
-	fmt.Println(est > 600 && est < 900)
+	fmt.Printf("estimated distinct: %d\n", shardA.Count())
 	// Output:
-	// true
+	// estimated distinct: 740
 }
 
 func ExampleWithPrecision() {
@@ -37,9 +36,10 @@ func ExampleSketch_UnmarshalBinary() {
 	raw, _ := src.MarshalBinary()
 	var dst hll.Sketch
 	err := dst.UnmarshalBinary(raw)
-	fmt.Println(err == nil, dst.Compatible(src))
+	fmt.Printf("err: %v, precision: %d, compatible: %v\n",
+		err, dst.Precision(), dst.Compatible(src))
 	// Output:
-	// true true
+	// err: <nil>, precision: 8, compatible: true
 }
 
 func ExampleSketch_MarshalBinary() {
@@ -61,33 +61,33 @@ func ExampleSketch_AppendBinary() {
 func ExampleSketch_Add() {
 	h := hll.New(hll.WithPrecision(8))
 	h.Add([]byte("alpha"))
-	fmt.Println(h.Count() > 0)
+	fmt.Printf("count: %d\n", h.Count())
 	// Output:
-	// true
+	// count: 1
 }
 
 func ExampleSketch_AddString() {
 	h := hll.New(hll.WithPrecision(8))
 	h.AddString("alpha")
-	fmt.Println(h.Count() > 0)
+	fmt.Printf("count: %d\n", h.Count())
 	// Output:
-	// true
+	// count: 1
 }
 
 func ExampleSketch_AddHash() {
 	h := hll.New(hll.WithPrecision(8))
 	h.AddHash(0x123456789abcdef0)
-	fmt.Println(h.Count() > 0)
+	fmt.Printf("count: %d\n", h.Count())
 	// Output:
-	// true
+	// count: 1
 }
 
 func ExampleSketch_AddAll() {
 	h := hll.New(hll.WithPrecision(8))
 	h.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b")}))
-	fmt.Println(h.Count() > 0)
+	fmt.Printf("count: %d\n", h.Count())
 	// Output:
-	// true
+	// count: 2
 }
 
 func ExampleSketch_Count() {
@@ -103,17 +103,18 @@ func ExampleSketch_Union() {
 	a.AddString("a")
 	b.AddString("b")
 	a.Union(b)
-	fmt.Println(a.Count() > 0)
+	fmt.Printf("count: %d\n", a.Count())
 	// Output:
-	// true
+	// count: 2
 }
 
 func ExampleSketch_Compatible() {
 	a := hll.New(hll.WithPrecision(8))
 	b := hll.New(hll.WithPrecision(8))
-	fmt.Println(a.Compatible(b))
+	c := hll.New(hll.WithPrecision(10))
+	fmt.Printf("same p: %v, diff p: %v\n", a.Compatible(b), a.Compatible(c))
 	// Output:
-	// true
+	// same p: true, diff p: false
 }
 
 func ExampleSketch_Precision() {
@@ -136,9 +137,9 @@ func ExampleSketch_Clone() {
 	a := hll.New(hll.WithPrecision(8))
 	a.AddString("x")
 	b := a.Clone()
-	fmt.Println(a.Compatible(b))
+	fmt.Printf("compatible: %v, precision: %d\n", a.Compatible(b), b.Precision())
 	// Output:
-	// true
+	// compatible: true, precision: 8
 }
 
 func ExampleSketch_String() {

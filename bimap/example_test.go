@@ -61,9 +61,9 @@ func ExampleBiMap_Set() {
 	m.Set(1, "alpha")
 	m.Set(2, "alpha") // displaces (1, "alpha")
 
-	fmt.Println(m.Len(), m.Has(1), m.Has(2))
+	fmt.Printf("len=%d has1=%v has2=%v\n", m.Len(), m.Has(1), m.Has(2))
 	// Output:
-	// 1 false true
+	// len=1 has1=false has2=true
 }
 
 func ExampleBiMap_SetAll() {
@@ -95,17 +95,17 @@ func ExampleBiMap_GetKey() {
 func ExampleBiMap_Has() {
 	m := bimap.New[string, int]()
 	m.Set("ok", 200)
-	fmt.Println(m.Has("ok"), m.Has("missing"))
+	fmt.Printf("ok: %v, missing: %v\n", m.Has("ok"), m.Has("missing"))
 	// Output:
-	// true false
+	// ok: true, missing: false
 }
 
 func ExampleBiMap_HasValue() {
 	m := bimap.New[string, int]()
 	m.Set("ok", 200)
-	fmt.Println(m.HasValue(200), m.HasValue(404))
+	fmt.Printf("200: %v, 404: %v\n", m.HasValue(200), m.HasValue(404))
 	// Output:
-	// true false
+	// 200: true, 404: false
 }
 
 func ExampleBiMap_Delete() {

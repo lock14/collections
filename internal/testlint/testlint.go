@@ -7,6 +7,7 @@ import (
 	"go/token"
 	"io/fs"
 	"path/filepath"
+	"strconv"
 	"strings"
 )
 
@@ -235,8 +236,11 @@ func checkFile(fset *token.FileSet, rel string, file *ast.File) []Finding {
 		name := fn.Name.Name
 
 		if strings.HasPrefix(name, "Example") {
-			if !exampleHasOutput(fset, fn, file.Comments) {
+			lines, hasOut := exampleOutputLines(fset, fn, file.Comments)
+			if !hasOut {
 				addFinding(fn.Pos(), "example-missing-output", fmt.Sprintf("%s is missing a // Output: or // Unordered output: comment", name))
+			} else {
+				checkExampleOpaqueOutput(fn, lines, addFinding)
 			}
 			continue
 		}
@@ -296,20 +300,125 @@ func parseIgnores(fset *token.FileSet, groups []*ast.CommentGroup, rel string, f
 	return out
 }
 
-func exampleHasOutput(fset *token.FileSet, fn *ast.FuncDecl, groups []*ast.CommentGroup) bool {
+type exampleOutputLine struct {
+	pos  token.Pos
+	text string
+}
+
+func exampleOutputLines(fset *token.FileSet, fn *ast.FuncDecl, groups []*ast.CommentGroup) ([]exampleOutputLine, bool) {
 	start := fset.Position(fn.Body.Lbrace).Offset
 	end := fset.Position(fn.Body.Rbrace).Offset
 	for _, cg := range groups {
-		for _, c := range cg.List {
+		for i, c := range cg.List {
 			off := fset.Position(c.Pos()).Offset
 			if off < start || off > end {
 				continue
 			}
 			txt := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
 			lower := strings.ToLower(txt)
-			if strings.HasPrefix(lower, "output:") || strings.HasPrefix(lower, "unordered output:") {
-				return true
+			var inline string
+			switch {
+			case strings.HasPrefix(lower, "output:"):
+				inline = strings.TrimSpace(txt[len("output:"):])
+			case strings.HasPrefix(lower, "unordered output:"):
+				inline = strings.TrimSpace(txt[len("unordered output:"):])
+			default:
+				continue
 			}
+			var lines []exampleOutputLine
+			if inline != "" {
+				lines = append(lines, exampleOutputLine{pos: c.Pos(), text: inline})
+			}
+			for _, next := range cg.List[i+1:] {
+				nOff := fset.Position(next.Pos()).Offset
+				if nOff > end {
+					break
+				}
+				lineText := strings.TrimSpace(strings.TrimPrefix(next.Text, "//"))
+				if lineText != "" {
+					lines = append(lines, exampleOutputLine{pos: next.Pos(), text: lineText})
+				}
+			}
+			return lines, true
+		}
+	}
+	return nil, false
+}
+
+func checkExampleOpaqueOutput(fn *ast.FuncDecl, lines []exampleOutputLine, addFinding func(token.Pos, string, string)) {
+	for _, ln := range lines {
+		toks := strings.Fields(ln.text)
+		if len(toks) == 0 {
+			continue
+		}
+		opaqueCount := 0
+		for _, tok := range toks {
+			if tok == "true" || tok == "false" || tok == "<nil>" {
+				opaqueCount++
+			}
+		}
+		labeled := strings.ContainsAny(ln.text, ":=") || strings.Contains(ln.text, "->")
+		if opaqueCount == len(toks) || (opaqueCount >= 2 && !labeled) {
+			addFinding(ln.pos, "example-opaque-output",
+				fmt.Sprintf("%s has opaque output %q; print labeled values or resulting state verifiable by inspection", fn.Name.Name, ln.text))
+		}
+	}
+
+	ast.Inspect(fn.Body, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		sel, ok := call.Fun.(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		pkg, ok := sel.X.(*ast.Ident)
+		if !ok || pkg.Name != "fmt" {
+			return true
+		}
+		switch sel.Sel.Name {
+		case "Print", "Println", "Printf":
+		default:
+			return true
+		}
+		hasBoolExpr := false
+		hasLabel := false
+		for _, arg := range call.Args {
+			if isBoolBinaryExpr(arg) {
+				hasBoolExpr = true
+			}
+			if lit, ok := arg.(*ast.BasicLit); ok && lit.Kind == token.STRING {
+				if unq, err := strconv.Unquote(lit.Value); err == nil && hasASCIILetter(unq) {
+					hasLabel = true
+				}
+			}
+		}
+		if hasBoolExpr && !hasLabel {
+			addFinding(call.Pos(), "example-opaque-output",
+				fmt.Sprintf("%s prints a raw boolean expression without a descriptive label", fn.Name.Name))
+		}
+		return true
+	})
+}
+
+func isBoolBinaryExpr(expr ast.Expr) bool {
+	bin, ok := expr.(*ast.BinaryExpr)
+	if !ok {
+		return false
+	}
+	switch bin.Op {
+	case token.EQL, token.NEQ, token.LSS, token.LEQ, token.GTR, token.GEQ, token.LAND, token.LOR:
+		return true
+	}
+	return false
+}
+
+func hasASCIILetter(s string) bool {
+	for i := range len(s) {
+		c := s[i]
+		if (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') {
+			return true
 		}
 	}
 	return false

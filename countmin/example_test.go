@@ -11,9 +11,12 @@ func ExampleNew() {
 	s := countmin.New(0.01, 0.01)
 	s.AddString("hot-key", 100)
 	s.AddString("cold-key", 2)
-	fmt.Println(s.EstimateString("hot-key") >= 100, s.EstimateString("cold-key") >= 2)
+	fmt.Printf("hot-key: %d, cold-key: %d, total: %d\n",
+		s.EstimateString("hot-key"),
+		s.EstimateString("cold-key"),
+		s.Total())
 	// Output:
-	// true true
+	// hot-key: 100, cold-key: 2, total: 102
 }
 
 func ExampleNewWithParams() {
@@ -29,9 +32,10 @@ func ExampleSketch_UnmarshalBinary() {
 	raw, _ := src.MarshalBinary()
 	var dst countmin.Sketch
 	err := dst.UnmarshalBinary(raw)
-	fmt.Println(err == nil, dst.EstimateString("k") >= 5)
+	fmt.Printf("err: %v, k: %d, total: %d\n",
+		err, dst.EstimateString("k"), dst.Total())
 	// Output:
-	// true true
+	// err: <nil>, k: 5, total: 5
 }
 
 func ExampleSketch_MarshalBinary() {
@@ -53,33 +57,35 @@ func ExampleSketch_AppendBinary() {
 func ExampleSketch_Add() {
 	s := countmin.New(0.01, 0.01)
 	s.Add([]byte("k"), 3)
-	fmt.Println(s.Estimate([]byte("k")) >= 3)
+	fmt.Printf("k: %d, total: %d\n", s.Estimate([]byte("k")), s.Total())
 	// Output:
-	// true
+	// k: 3, total: 3
 }
 
 func ExampleSketch_AddString() {
 	s := countmin.New(0.01, 0.01)
 	s.AddString("k", 3)
-	fmt.Println(s.EstimateString("k") >= 3)
+	fmt.Printf("k: %d, total: %d\n", s.EstimateString("k"), s.Total())
 	// Output:
-	// true
+	// k: 3, total: 3
 }
 
 func ExampleSketch_Estimate() {
 	s := countmin.New(0.01, 0.01)
 	s.Add([]byte("k"), 7)
-	fmt.Println(s.Estimate([]byte("k")) >= 7)
+	fmt.Printf("k: %d, missing: %d\n",
+		s.Estimate([]byte("k")), s.Estimate([]byte("missing")))
 	// Output:
-	// true
+	// k: 7, missing: 0
 }
 
 func ExampleSketch_EstimateString() {
 	s := countmin.New(0.01, 0.01)
 	s.AddString("k", 7)
-	fmt.Println(s.EstimateString("k") >= 7)
+	fmt.Printf("k: %d, missing: %d\n",
+		s.EstimateString("k"), s.EstimateString("missing"))
 	// Output:
-	// true
+	// k: 7, missing: 0
 }
 
 func ExampleSketch_Total() {
@@ -111,17 +117,18 @@ func ExampleSketch_Union() {
 	a.AddString("x", 3)
 	b.AddString("x", 4)
 	a.Union(b)
-	fmt.Println(a.Total(), a.EstimateString("x") >= 7)
+	fmt.Printf("x: %d, total: %d\n", a.EstimateString("x"), a.Total())
 	// Output:
-	// 7 true
+	// x: 7, total: 7
 }
 
 func ExampleSketch_Compatible() {
 	a := countmin.NewWithParams(32, 4)
 	b := countmin.NewWithParams(32, 4)
-	fmt.Println(a.Compatible(b))
+	c := countmin.NewWithParams(64, 4)
+	fmt.Printf("same dims: %v, diff width: %v\n", a.Compatible(b), a.Compatible(c))
 	// Output:
-	// true
+	// same dims: true, diff width: false
 }
 
 func ExampleSketch_Clear() {
@@ -137,9 +144,9 @@ func ExampleSketch_Clone() {
 	a := countmin.NewWithParams(32, 4)
 	a.AddString("x", 10)
 	b := a.Clone()
-	fmt.Println(a.Compatible(b), b.Total())
+	fmt.Printf("compatible: %v, total: %d\n", a.Compatible(b), b.Total())
 	// Output:
-	// true 10
+	// compatible: true, total: 10
 }
 
 func ExampleSketch_String() {

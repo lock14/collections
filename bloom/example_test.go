@@ -32,52 +32,52 @@ func ExampleFilter() {
 	f.Add("apple")
 	f.Add("banana")
 
-	fmt.Println(f.Has("apple"), f.Has("banana"))
-	fmt.Println(f.BitLen() > 0, f.HashCount() > 0)
+	fmt.Printf("apple: %v, banana: %v\n", f.Has("apple"), f.Has("banana"))
+	fmt.Printf("bits: %d, hashes: %d\n", f.BitLen(), f.HashCount())
 	// Output:
-	// true true
-	// true true
+	// apple: true, banana: true
+	// bits: 9586, hashes: 7
 }
 
 func ExampleNew() {
 	f := bloom.New[int](100, 0.01)
 	f.AddAll(slices.Values([]int{10, 20, 30}))
 
-	fmt.Println(f.Has(10), f.Has(20), f.Has(30))
+	fmt.Printf("10: %v, 20: %v, 30: %v\n", f.Has(10), f.Has(20), f.Has(30))
 	// Output:
-	// true true true
+	// 10: true, 20: true, 30: true
 }
 
 func ExampleNewWithParams() {
 	f := bloom.NewWithParams[string](256, 4)
 	f.Add("go")
-	fmt.Println(f.String(), f.Has("go"))
+	fmt.Printf("%s, go: %v\n", f.String(), f.Has("go"))
 	// Output:
-	// bloom[bits=256 hashes=4] true
+	// bloom[bits=256 hashes=4], go: true
 }
 
 func ExampleFilter_Add() {
 	f := bloom.New[string](100, 0.01)
 	f.Add("alpha")
-	fmt.Println(f.Has("alpha"))
+	fmt.Printf("alpha: %v\n", f.Has("alpha"))
 	// Output:
-	// true
+	// alpha: true
 }
 
 func ExampleFilter_AddAll() {
 	f := bloom.New[string](100, 0.01)
 	f.AddAll(slices.Values([]string{"a", "b"}))
-	fmt.Println(f.Has("a"), f.Has("b"))
+	fmt.Printf("a: %v, b: %v\n", f.Has("a"), f.Has("b"))
 	// Output:
-	// true true
+	// a: true, b: true
 }
 
 func ExampleFilter_Has() {
 	f := bloom.New[string](100, 0.01)
 	f.Add("present")
-	fmt.Println(f.Has("present"), f.Has("absent"))
+	fmt.Printf("present: %v, absent: %v\n", f.Has("present"), f.Has("absent"))
 	// Output:
-	// true false
+	// present: true, absent: false
 }
 
 func ExampleFilter_Clone() {
@@ -86,18 +86,18 @@ func ExampleFilter_Clone() {
 	b := a.Clone()
 	b.Add("only-b")
 
-	fmt.Println(a.Compatible(b), b.Has("shared"))
+	fmt.Printf("compatible: %v, b has shared: %v\n", a.Compatible(b), b.Has("shared"))
 	// Output:
-	// true true
+	// compatible: true, b has shared: true
 }
 
 func ExampleFilter_Compatible() {
 	a := bloom.New[string](100, 0.01)
 	b := a.Clone()
 	c := bloom.New[string](100, 0.01)
-	fmt.Println(a.Compatible(b), a.Compatible(c))
+	fmt.Printf("cloned: %v, separate: %v\n", a.Compatible(b), a.Compatible(c))
 	// Output:
-	// true false
+	// cloned: true, separate: false
 }
 
 func ExampleFilter_Union() {
@@ -108,9 +108,9 @@ func ExampleFilter_Union() {
 	b.Add("shard-b")
 
 	a.Union(b)
-	fmt.Println(a.Has("shard-a"), a.Has("shard-b"))
+	fmt.Printf("shard-a: %v, shard-b: %v\n", a.Has("shard-a"), a.Has("shard-b"))
 	// Output:
-	// true true
+	// shard-a: true, shard-b: true
 }
 
 func ExampleFilter_BitLen() {
@@ -129,12 +129,12 @@ func ExampleFilter_HashCount() {
 
 func ExampleFilter_SetBits() {
 	f := bloom.NewWithParams[int](128, 3)
-	fmt.Println(f.SetBits())
+	fmt.Printf("empty: %d\n", f.SetBits())
 	f.Add(42)
-	fmt.Println(f.SetBits() > 0)
+	fmt.Printf("after add >0: %v\n", f.SetBits() > 0)
 	// Output:
-	// 0
-	// true
+	// empty: 0
+	// after add >0: true
 }
 
 func ExampleFilter_EstimatedCount() {
@@ -142,28 +142,28 @@ func ExampleFilter_EstimatedCount() {
 	for i := range 100 {
 		f.Add(i)
 	}
-	fmt.Println(f.EstimatedCount() > 80)
+	fmt.Printf("estimated>80: %v\n", f.EstimatedCount() > 80)
 	// Output:
-	// true
+	// estimated>80: true
 }
 
 func ExampleFilter_EstimatedFalsePositiveRate() {
 	f := bloom.New[int](1000, 0.01)
-	fmt.Println(f.EstimatedFalsePositiveRate() == 0)
+	fmt.Printf("empty fpr: %.1f\n", f.EstimatedFalsePositiveRate())
 	f.Add(1)
-	fmt.Println(f.EstimatedFalsePositiveRate() > 0)
+	fmt.Printf("after add >0: %v\n", f.EstimatedFalsePositiveRate() > 0)
 	// Output:
-	// true
-	// true
+	// empty fpr: 0.0
+	// after add >0: true
 }
 
 func ExampleFilter_Clear() {
 	f := bloom.New[string](100, 0.01)
 	f.Add("alpha")
 	f.Clear()
-	fmt.Println(f.SetBits(), f.Has("alpha"))
+	fmt.Printf("set bits: %d, has alpha: %v\n", f.SetBits(), f.Has("alpha"))
 	// Output:
-	// 0 false
+	// set bits: 0, has alpha: false
 }
 
 func ExampleFilter_String() {
@@ -187,9 +187,11 @@ func ExampleNewBytes() {
 	if err := consumer.UnmarshalBinary(wire); err != nil {
 		panic(err)
 	}
-	fmt.Println(consumer.Has([]byte("object/sha256:aaa")), consumer.HasString("object/sha256:ccc"))
+	fmt.Printf("aaa: %v, ccc: %v\n",
+		consumer.Has([]byte("object/sha256:aaa")),
+		consumer.HasString("object/sha256:ccc"))
 	// Output:
-	// true false
+	// aaa: true, ccc: false
 }
 
 func ExampleNewBytesWithParams() {
@@ -205,9 +207,9 @@ func ExampleBytesFilter_UnmarshalBinary() {
 	raw, _ := src.MarshalBinary()
 	var dst bloom.BytesFilter
 	err := dst.UnmarshalBinary(raw)
-	fmt.Println(err == nil, dst.HasString("alpha"))
+	fmt.Printf("err: %v, alpha: %v\n", err, dst.HasString("alpha"))
 	// Output:
-	// true true
+	// err: <nil>, alpha: true
 }
 
 func ExampleBytesFilter_MarshalBinary() {
@@ -231,41 +233,41 @@ func ExampleBytesFilter_AppendBinary() {
 func ExampleBytesFilter_Add() {
 	f := bloom.NewBytes(100, 0.01)
 	f.Add([]byte("entry"))
-	fmt.Println(f.Has([]byte("entry")))
+	fmt.Printf("entry: %v\n", f.Has([]byte("entry")))
 	// Output:
-	// true
+	// entry: true
 }
 
 func ExampleBytesFilter_AddString() {
 	f := bloom.NewBytes(100, 0.01)
 	f.AddString("entry")
-	fmt.Println(f.HasString("entry"))
+	fmt.Printf("entry: %v\n", f.HasString("entry"))
 	// Output:
-	// true
+	// entry: true
 }
 
 func ExampleBytesFilter_AddAll() {
 	f := bloom.NewBytes(100, 0.01)
 	f.AddAll(slices.Values([][]byte{[]byte("a"), []byte("b")}))
-	fmt.Println(f.HasString("a"), f.HasString("b"))
+	fmt.Printf("a: %v, b: %v\n", f.HasString("a"), f.HasString("b"))
 	// Output:
-	// true true
+	// a: true, b: true
 }
 
 func ExampleBytesFilter_Has() {
 	f := bloom.NewBytes(100, 0.01)
 	f.Add([]byte("present"))
-	fmt.Println(f.Has([]byte("present")), f.Has([]byte("absent")))
+	fmt.Printf("present: %v, absent: %v\n", f.Has([]byte("present")), f.Has([]byte("absent")))
 	// Output:
-	// true false
+	// present: true, absent: false
 }
 
 func ExampleBytesFilter_HasString() {
 	f := bloom.NewBytes(100, 0.01)
 	f.AddString("present")
-	fmt.Println(f.HasString("present"), f.HasString("absent"))
+	fmt.Printf("present: %v, absent: %v\n", f.HasString("present"), f.HasString("absent"))
 	// Output:
-	// true false
+	// present: true, absent: false
 }
 
 func ExampleBytesFilter_Union() {
@@ -274,18 +276,18 @@ func ExampleBytesFilter_Union() {
 	a.AddString("left")
 	b.AddString("right")
 	a.Union(b)
-	fmt.Println(a.HasString("left"), a.HasString("right"))
+	fmt.Printf("left: %v, right: %v\n", a.HasString("left"), a.HasString("right"))
 	// Output:
-	// true true
+	// left: true, right: true
 }
 
 func ExampleBytesFilter_Clear() {
 	f := bloom.NewBytes(100, 0.01)
 	f.AddString("alpha")
 	f.Clear()
-	fmt.Println(f.SetBits(), f.HasString("alpha"))
+	fmt.Printf("set bits: %d, has alpha: %v\n", f.SetBits(), f.HasString("alpha"))
 	// Output:
-	// 0 false
+	// set bits: 0, has alpha: false
 }
 
 func ExampleBytesFilter_BitLen() {
@@ -305,9 +307,9 @@ func ExampleBytesFilter_HashCount() {
 func ExampleBytesFilter_SetBits() {
 	f := bloom.NewBytesWithParams(128, 3)
 	f.AddString("item")
-	fmt.Println(f.SetBits() > 0)
+	fmt.Printf("set bits: %d\n", f.SetBits())
 	// Output:
-	// true
+	// set bits: 3
 }
 
 func ExampleBytesFilter_EstimatedCount() {
@@ -315,28 +317,29 @@ func ExampleBytesFilter_EstimatedCount() {
 	for i := range 100 {
 		f.AddString(fmt.Sprintf("k-%d", i))
 	}
-	fmt.Println(f.EstimatedCount() > 80)
+	fmt.Printf("estimated: %d\n", f.EstimatedCount())
 	// Output:
-	// true
+	// estimated: 101
 }
 
 func ExampleBytesFilter_EstimatedFalsePositiveRate() {
 	f := bloom.NewBytes(1000, 0.01)
-	fmt.Println(f.EstimatedFalsePositiveRate() == 0)
-	f.AddString("k")
-	fmt.Println(f.EstimatedFalsePositiveRate() > 0)
+	emptyFPR := f.EstimatedFalsePositiveRate()
+	for i := range 1000 {
+		f.AddString(fmt.Sprintf("k-%d", i))
+	}
+	fmt.Printf("empty fpr: %.2f, at 1000 items: %.2f\n", emptyFPR, f.EstimatedFalsePositiveRate())
 	// Output:
-	// true
-	// true
+	// empty fpr: 0.00, at 1000 items: 0.01
 }
 
 func ExampleBytesFilter_Compatible() {
 	a := bloom.NewBytesWithParams(128, 3)
 	b := bloom.NewBytesWithParams(128, 3)
 	c := bloom.NewBytesWithParams(256, 3)
-	fmt.Println(a.Compatible(b), a.Compatible(c))
+	fmt.Printf("same dims: %v, diff bits: %v\n", a.Compatible(b), a.Compatible(c))
 	// Output:
-	// true false
+	// same dims: true, diff bits: false
 }
 
 func ExampleBytesFilter_Clone() {
@@ -344,9 +347,9 @@ func ExampleBytesFilter_Clone() {
 	a.AddString("orig")
 	b := a.Clone()
 	b.AddString("copy")
-	fmt.Println(a.HasString("orig"), b.HasString("copy"))
+	fmt.Printf("a has orig: %v, b has copy: %v\n", a.HasString("orig"), b.HasString("copy"))
 	// Output:
-	// true true
+	// a has orig: true, b has copy: true
 }
 
 func ExampleBytesFilter_String() {
