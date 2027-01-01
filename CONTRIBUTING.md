@@ -225,6 +225,8 @@ Use these practices when deepening test confidence without overfitting:
   - **CI gate protection**: Pull requests fail if `.gremlins.yaml` thresholds decrease or enabled linters are removed
     from `.golangci.yml`. They also fail if new suppression directives appear unless labeled `allow-gate-change` (such
     as `//nolint`, `//lint:ignore`, `//revive:disable`, or `//testlint:ignore`).
+  - **External evaluation dispatch**: `.github/workflows/eval-dispatch.yml` dispatches post-merge evaluations on
+    `main` when the `COLLECTIONS_EVAL_DISPATCH_TOKEN` secret is configured.
 
   - Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
 - **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification
