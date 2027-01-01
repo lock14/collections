@@ -516,6 +516,9 @@ func TestBitSet_FuncPanicRecoveryAndNegativeIndices(t *testing.T) {
 		{"GetBit(-1)", func() { _ = s.GetBit(-1) }},
 		{"ClearBit(-1)", func() { s.ClearBit(-1) }},
 		{"FlipRange(-1,5)", func() { s.FlipRange(-1, 5) }},
+		{"New(MaxInt)", func() { _ = New(WithCapacity(math.MaxInt)) }},
+		{"SetBit(MaxInt)", func() { s.SetBit(math.MaxInt) }},
+		{"FlipRange(0,MaxInt)", func() { s.FlipRange(0, math.MaxInt) }},
 	} {
 		func() {
 			defer func() {
@@ -525,5 +528,32 @@ func TestBitSet_FuncPanicRecoveryAndNegativeIndices(t *testing.T) {
 			}()
 			tc.fn()
 		}()
+	}
+}
+
+func TestBitSet_OverflowLimits(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		got  bool
+		want bool
+	}{
+		{"bit_130_excl_at_cap", exceedsBitLimit(128, 130, false), false},
+		{"bit_130_excl_over_cap", exceedsBitLimit(129, 130, false), true},
+		{"bit_130_incl_at_last", exceedsBitLimit(127, 130, true), false},
+		{"bit_130_incl_at_cap", exceedsBitLimit(128, 130, true), true},
+		{"byte_130_at_limit", exceedsByteLimit(16, 130), false},
+		{"byte_130_over_limit", exceedsByteLimit(17, 130), true},
+		{"bit_i32_excl_at_cap", exceedsBitLimit((math.MaxInt32/64)*64, math.MaxInt32, false), false},
+		{"bit_i32_excl_over_cap", exceedsBitLimit((math.MaxInt32/64)*64+1, math.MaxInt32, false), true},
+		{"bit_i32_incl_at_last", exceedsBitLimit((math.MaxInt32/64)*64-1, math.MaxInt32, true), false},
+		{"bit_i32_incl_at_cap", exceedsBitLimit((math.MaxInt32/64)*64, math.MaxInt32, true), true},
+		{"byte_i32_at_limit", exceedsByteLimit((math.MaxInt32/64)*8, math.MaxInt32), false},
+		{"byte_i32_over_limit", exceedsByteLimit((math.MaxInt32/64)*8+1, math.MaxInt32), true},
+	}
+	for _, tc := range cases {
+		if tc.got != tc.want {
+			t.Errorf("%s: got %v, want %v", tc.name, tc.got, tc.want)
+		}
 	}
 }

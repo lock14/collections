@@ -221,3 +221,35 @@ func TestHashSet_NaNPanicAndIntersectReclaim(t *testing.T) {
 		New[float64]().Add(math.NaN())
 	})
 }
+
+func TestHashSet_DrainNilsMap(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		fn   func(*HashSet[int])
+	}{
+		{"Delete", func(s *HashSet[int]) { s.Delete(1) }},
+		{"DeleteAll", func(s *HashSet[int]) { s.DeleteAll(slices.Values([]int{1})) }},
+		{"DeleteFunc", func(s *HashSet[int]) { s.DeleteFunc(func(int) bool { return true }) }},
+		{"RetainFunc", func(s *HashSet[int]) { s.RetainFunc(func(int) bool { return false }) }},
+		{"Difference_Small", func(s *HashSet[int]) {
+			other := New[int]()
+			other.Add(1)
+			other.Add(2)
+			s.Difference(other)
+		}},
+		{"Difference_Large", func(s *HashSet[int]) {
+			other := New[int]()
+			other.Add(1)
+			s.Difference(other)
+		}},
+	}
+	for _, tc := range cases {
+		s := New[int]()
+		s.Add(1)
+		tc.fn(s)
+		if s.Len() != 0 || s.m != nil {
+			t.Errorf("%s: got len=%d m==nil:%v, want 0 and true", tc.name, s.Len(), s.m == nil)
+		}
+	}
+}

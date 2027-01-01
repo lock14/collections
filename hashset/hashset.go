@@ -105,6 +105,9 @@ func (s *HashSet[T]) AddAll(sequence iter.Seq[T]) {
 // Delete removes item from the set if present.
 func (s *HashSet[T]) Delete(item T) {
 	delete(s.m, item)
+	if len(s.m) == 0 {
+		s.m = nil
+	}
 }
 
 // DeleteAll removes every element yielded by sequence from this set.
@@ -114,6 +117,9 @@ func (s *HashSet[T]) DeleteAll(sequence iter.Seq[T]) {
 	}
 	for t := range sequence {
 		delete(s.m, t)
+	}
+	if len(s.m) == 0 {
+		s.m = nil
 	}
 }
 
@@ -128,6 +134,9 @@ func (s *HashSet[T]) DeleteFunc(del func(T) bool) {
 			delete(s.m, item)
 		}
 	}
+	if len(s.m) == 0 {
+		s.m = nil
+	}
 }
 
 // RetainFunc retains only elements for which keep returns true. It panics if
@@ -140,6 +149,9 @@ func (s *HashSet[T]) RetainFunc(keep func(T) bool) {
 		if !keep(item) {
 			delete(s.m, item)
 		}
+	}
+	if len(s.m) == 0 {
+		s.m = nil
 	}
 }
 
@@ -203,10 +215,16 @@ func (s *HashSet[T]) Difference(other *HashSet[T]) {
 				delete(s.m, item)
 			}
 		}
+		if len(s.m) == 0 {
+			s.m = nil
+		}
 		return
 	}
 	for item := range other.m {
 		delete(s.m, item)
+	}
+	if len(s.m) == 0 {
+		s.m = nil
 	}
 }
 

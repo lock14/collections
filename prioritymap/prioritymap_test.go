@@ -1,6 +1,7 @@
 package prioritymap
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -331,4 +332,14 @@ func TestPriorityMap_NestedSetAllSelfIteration(t *testing.T) {
 	if v, ok := p.Get("c"); !ok || v != 3 {
 		t.Fatalf("Get(c) = (%d, %v), want (3, true)", v, ok)
 	}
+}
+
+func TestPriorityMap_SetNaNPanics(t *testing.T) {
+	t.Parallel()
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatal("expected panic on NaN key")
+		}
+	}()
+	New[float64, int]().Set(math.NaN(), 1)
 }

@@ -38,7 +38,8 @@
 // # Behavior
 //
 // Zero values of [StringMap], [StringSet], [SliceMap], and [SliceSet] are empty
-// tries ready to use and initialize lazily on first write.
+// tries ready to use and initialize lazily on first write. Inserting a slice
+// key containing NaN into [SliceMap] or [SliceSet] panics.
 //
 // # Concurrency
 //

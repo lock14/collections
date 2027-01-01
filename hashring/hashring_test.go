@@ -208,4 +208,9 @@ func TestRing_AddWeightedOverflowAndGetNMapPath(t *testing.T) {
 	if w, ok := rn.Weight("a\x001"); !ok || w != 1 {
 		t.Fatalf("Weight after downward update = (%d, %v), want (1, true)", w, ok)
 	}
+	rn.Delete("a\x001")
+	rn.Delete("a\x002")
+	if rn.weights != nil || rn.nodes != nil {
+		t.Fatalf("expected nil weights and nodes after deleting all nodes")
+	}
 }

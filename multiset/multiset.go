@@ -170,6 +170,9 @@ func (s *MultiSet[T]) Delete(elem T) {
 		s.counts[elem] = c - 1
 	}
 	s.total--
+	if s.total == 0 {
+		s.counts = nil
+	}
 }
 
 // DeleteN decrements the count of elem by up to n, removing it if its count
@@ -188,6 +191,9 @@ func (s *MultiSet[T]) DeleteN(elem T, n int) {
 	if n >= c {
 		delete(s.counts, elem)
 		s.total -= c
+		if s.total == 0 {
+			s.counts = nil
+		}
 		return
 	}
 	s.counts[elem] = c - n
@@ -203,6 +209,9 @@ func (s *MultiSet[T]) DeleteAll(elem T) {
 	}
 	delete(s.counts, elem)
 	s.total -= c
+	if s.total == 0 {
+		s.counts = nil
+	}
 }
 
 // SetCount sets the multiplicity of elem to n. If n == 0, elem is removed. It
@@ -220,6 +229,9 @@ func (s *MultiSet[T]) SetCount(elem T, n int) {
 		if old > 0 {
 			delete(s.counts, elem)
 			s.total -= old
+			if s.total == 0 {
+				s.counts = nil
+			}
 		}
 		return
 	}

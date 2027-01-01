@@ -237,6 +237,7 @@ func (r *Ring) String() string {
 
 func (r *Ring) rebuild() {
 	if len(r.weights) == 0 {
+		r.weights = nil
 		r.nodes = nil
 		r.hashes = nil
 		r.owners = nil

@@ -326,3 +326,24 @@ func TestMultiSet_NaNAndTruncatedSelfAddAll(t *testing.T) {
 		t.Fatalf("after truncated self AddAll: count=%d len=%d", ms.Count(1), ms.Len())
 	}
 }
+
+func TestMultiSet_DrainNilsCounts(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		fn   func(*MultiSet[int])
+	}{
+		{"Delete", func(s *MultiSet[int]) { s.Delete(1) }},
+		{"DeleteN", func(s *MultiSet[int]) { s.DeleteN(1, 5) }},
+		{"DeleteAll", func(s *MultiSet[int]) { s.DeleteAll(1) }},
+		{"SetCountZero", func(s *MultiSet[int]) { s.SetCount(1, 0) }},
+	}
+	for _, tc := range cases {
+		s := New[int]()
+		s.Add(1)
+		tc.fn(s)
+		if s.Len() != 0 || s.counts != nil {
+			t.Errorf("%s: got len=%d counts==nil:%v, want 0 and true", tc.name, s.Len(), s.counts == nil)
+		}
+	}
+}

@@ -35,9 +35,10 @@
 // EstimatedFalsePositiveRate, Compatible, Clone, Clear, String) behave safely
 // as an empty filter. Two zero-value filters report Compatible == true because
 // their bit and hash counts match. Calling Add or non-empty AddAll on a
-// zero-value [Filter] panics. [New] and [NewWithParams] panic on non-positive
-// counts, rates outside (0, 1), or bit-count overflow. [Filter.Union] panics
-// if the two filters are incompatible.
+// zero-value [Filter] panics. [Filter.Add] panics if item is NaN. [New] and
+// [NewWithParams] panic on non-positive counts, rates outside (0, 1), or
+// bit-count overflow. [Filter.Union] panics if the two filters are
+// incompatible.
 //
 // # Concurrency
 //
@@ -144,10 +145,19 @@ func NewWithParams[T comparable](numBits, numHashes int) *Filter[T] {
 	}
 }
 
-// Add inserts item into the filter. It panics if the filter is uninitialized.
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
+// Add inserts item into the filter. It panics if the filter is uninitialized
+// or if item is NaN.
 func (f *Filter[T]) Add(item T) {
 	if f.numBits == 0 {
 		panic("bloom: filter is uninitialized; construct with New or NewWithParams")
+	}
+	if isNaN(item) {
+		panic("bloom: element cannot be NaN")
 	}
 	h1 := maphash.Comparable(f.seed, item)
 	addProbeHashes(f.words, f.numBits, f.numHashes, h1, splitMix64(h1))
@@ -179,9 +189,10 @@ func (f *Filter[T]) Clear() {
 }
 
 // Has reports whether item may be a member of the filter. A false result
-// guarantees absence; a true result may be a false positive.
+// guarantees absence; a true result may be a false positive. NaN always
+// returns false.
 func (f *Filter[T]) Has(item T) bool {
-	if f.numBits == 0 {
+	if f.numBits == 0 || isNaN(item) {
 		return false
 	}
 	h1 := maphash.Comparable(f.seed, item)
