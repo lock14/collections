@@ -28,6 +28,17 @@ func BenchmarkSketch_Count(b *testing.B) {
 	}
 }
 
+func BenchmarkSketch_CountDense(b *testing.B) {
+	h := hll.New()
+	for i := range 20000 {
+		h.AddHash(uint64(i) * 0x9e3779b97f4a7c15)
+	}
+	b.ReportAllocs()
+	for b.Loop() {
+		sinkU64 = h.Count()
+	}
+}
+
 func BenchmarkSketch_Add(b *testing.B) {
 	h := hll.New()
 	key := []byte("request:user:0123456789abcdef")

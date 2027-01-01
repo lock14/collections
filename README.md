@@ -137,7 +137,8 @@ handling, and concurrency:
   - Parameterless types work immediately at their zero value.
   - Initialized-only types treat zero-value reads as empty and panic on mutation. These include `treemap`, `treeset`,
     `heap`, `prioritymap`, and `intervaltree`.
-  - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, `hll`, and `countmin`.
+  - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, and `countmin`. Zero-value `hll.Sketch` is
+    ready to use at `DefaultPrecision`.
 - **Comma-OK empty returns**:
   - Empty extractions return `(zero, false)` or `(zero, zero, false)` instead of panicking.
   - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.
