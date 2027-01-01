@@ -221,6 +221,18 @@ func TestDirected_CloneEqualAndIterators(t *testing.T) {
 	if g5.Equal(g6, strEq) {
 		t.Fatalf("expected reversed directed edge to be unequal")
 	}
+	g7 := g2.Clone()
+	g7.AddVertex(99)
+	if g1.Equal(g7, strEq) {
+		t.Fatalf("expected vertex count mismatch with equal edge count to return false")
+	}
+	g8 := NewDirected[int, string]()
+	g8.AddVertex(10)
+	g9 := NewDirected[int, string]()
+	g9.AddVertex(20)
+	if g8.Equal(g9, strEq) {
+		t.Fatalf("expected disjoint single-vertex graphs to be unequal")
+	}
 
 	// Missing vertex iterators.
 	for range g1.Successors(99) {

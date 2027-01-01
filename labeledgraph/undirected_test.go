@@ -241,6 +241,11 @@ func TestUndirected_CloneEqualAndIterators(t *testing.T) {
 	if g1.Equal(g4, strEq) {
 		t.Fatalf("expected edge count mismatch to return false")
 	}
+	gExtraVert := g2.Clone()
+	gExtraVert.AddVertex(99)
+	if g1.Equal(gExtraVert, strEq) {
+		t.Fatalf("expected vertex count mismatch with equal edge count to return false")
+	}
 	g5 := NewUndirected[int, string]()
 	g5.AddVertex(1)
 	g6 := NewUndirected[int, string]()
