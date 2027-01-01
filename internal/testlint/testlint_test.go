@@ -549,6 +549,18 @@ func TestCheckDir_HardenedRules(t *testing.T) {
 			src:      "package workload\nimport \"testing\"\nfunc TestMem(t *testing.T) {\n\tpeak := 1\n\tif 0 < peak {\n\t\tt.Log(peak)\n\t}\n}\n",
 			wantRule: "raw-peak-guard",
 		},
+		{
+			name:     "same_multiset_only_fails_no_assertions",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport (\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc TestPred(t *testing.T) { _ = proptest.SameMultiset([]int(nil), nil) }\n",
+			wantRule: "no-assertions",
+		},
+		{
+			name:     "unrelated_len_does_not_mask_loop",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n)\ntype box struct{}\nfunc (box) Len() int { return 0 }\nfunc TestOrder(t *testing.T) {\n\tvar b box\n\tgot := slices.Collect(slices.Values([]int{1, 2}))\n\tif b.Len() != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n\tfor i := 1; i < len(got); i++ {\n\t\tif got[i] < got[i-1] {\n\t\t\tt.Fatal(\"unsorted\")\n\t\t}\n\t}\n}\n",
+			wantRule: "loop-only-order-assert",
+		},
 	}
 	for _, tc := range cases {
 		tc := tc
@@ -572,6 +584,97 @@ func TestCheckDir_HardenedRules(t *testing.T) {
 				}
 			}
 			t.Fatalf("expected rule %q, got %v", tc.wantRule, findings)
+		})
+	}
+}
+
+func TestCheckDir_HardenedRules_NoFindings(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		rel  string
+		src  string
+	}{
+		{
+			name: "proptest_slice_equal_marks_len_checked",
+			rel:  "p/p_test.go",
+			src:  "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc TestOrder(t *testing.T) {\n\tgot := slices.Collect(slices.Values([]int{1, 2}))\n\tproptest.SliceEqual(t, \"got\", got, []int{1, 2})\n\tfor i := 1; i < len(got); i++ {\n\t\tif got[i] < got[i-1] {\n\t\t\tt.Fatal(\"unsorted\")\n\t\t}\n\t}\n}\n",
+		},
+		{
+			name: "proptest_equal_marks_len_checked",
+			rel:  "p/p_test.go",
+			src:  "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc TestOrder(t *testing.T) {\n\tgot := slices.Collect(slices.Values([]int{1, 2}))\n\tproptest.Equal(t, \"got\", len(got), 2)\n\tfor i := 1; i < len(got); i++ {\n\t\tif got[i] < got[i-1] {\n\t\t\tt.Fatal(\"unsorted\")\n\t\t}\n\t}\n}\n",
+		},
+		{
+			name: "if_len_assert_marks_len_checked",
+			rel:  "p/p_test.go",
+			src:  "package p\nimport (\n\t\"slices\"\n\t\"testing\"\n)\nfunc TestOrder(t *testing.T) {\n\tgot := slices.Collect(slices.Values([]int{1, 2}))\n\tif len(got) != 2 {\n\t\tt.Fatal(\"bad\")\n\t}\n\tfor i := 1; i < len(got); i++ {\n\t\tif got[i] < got[i-1] {\n\t\t\tt.Fatal(\"unsorted\")\n\t\t}\n\t}\n}\n",
+		},
+		{
+			name: "proptest_witness_after_fuzz_loop_not_assert",
+			rel:  "p/p_test.go",
+			src:  "package p\nimport (\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc FuzzObs(f *testing.F) {\n\tf.Fuzz(func(t *testing.T, n int) {\n\t\tfor range n {\n\t\t\treturn\n\t\t}\n\t\t_ = proptest.NewWitness(t, \"a\")\n\t})\n}\n",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			full := filepath.Join(dir, tc.rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			findings, err := CheckDir(dir)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			if len(findings) != 0 {
+				t.Fatalf("expected 0 findings, got %v", findings)
+			}
+		})
+	}
+}
+
+func TestCheckDir_FuzzPostAssertHelpers(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name string
+		post string
+	}{
+		{"proptest_equal", "proptest.Equal(t, \"x\", 1, 1)"},
+		{"panic", "panic(\"boom\")"},
+		{"assert_helper", "assertOK()"},
+		{"check_helper", "checkOK()"},
+		{"verify_helper", "verifyOK()"},
+		{"must_helper", "mustOK()"},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			src := "package p\nimport (\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc assertOK() {}\nfunc checkOK() {}\nfunc verifyOK() {}\nfunc mustOK() {}\nfunc FuzzH(f *testing.F) {\n\tf.Fuzz(func(t *testing.T, n int) {\n\t\tfor range n {\n\t\t\treturn\n\t\t}\n\t\t" + tc.post + "\n\t})\n}\n"
+			dir := t.TempDir()
+			full := filepath.Join(dir, "p/p_test.go")
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			findings, err := CheckDir(dir)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			for _, f := range findings {
+				if f.Rule == "fuzz-early-return-before-assert" {
+					return
+				}
+			}
+			t.Fatalf("expected fuzz-early-return-before-assert for %s, got %v", tc.name, findings)
 		})
 	}
 }

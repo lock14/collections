@@ -186,7 +186,11 @@ func (s *HashSet[T]) Intersect(other *HashSet[T]) {
 				keep[item] = struct{}{}
 			}
 		}
-		s.m = keep
+		if len(keep) == 0 {
+			s.m = nil
+		} else {
+			s.m = keep
+		}
 		return
 	}
 	for item := range s.m {

@@ -462,4 +462,11 @@ func TestDirected_NaNVertexPanics(t *testing.T) {
 	assertPanicsWithValue(t, "labeledgraph: vertex cannot be NaN", func() {
 		NewDirected[float64, int]().AddVertex(math.NaN())
 	})
+	g := NewDirected[float64, int]()
+	assertPanicsWithValue(t, "labeledgraph: vertex cannot be NaN", func() {
+		g.AddEdge(1.0, math.NaN(), 7)
+	})
+	if g.VertexCount() != 0 || g.EdgeCount() != 0 {
+		t.Fatalf("AddEdge(1, NaN) mutated graph: V=%d E=%d", g.VertexCount(), g.EdgeCount())
+	}
 }

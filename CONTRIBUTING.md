@@ -22,8 +22,10 @@ Every package follows consistent Go-idiomatic invariants:
   ```
 
 - **Standard iteration**:
-  - Expose Go 1.24+ iterators using `iter.Seq[T]` (such as `All()`) or `iter.Seq2[K, V]` (such as `Keys()` and
-    `Values()`). Stop immediately when `yield` returns `false` without leaking resources.
+  - Expose Go 1.24+ iterators using `iter.Seq[T]` or `iter.Seq2[K, V]`. Stop immediately when `yield` returns `false`
+    without leaking resources.
+    - Single-value `iter.Seq[T]` covers `All()`, `Keys()`, and `Values()`.
+    - Pairwise `iter.Seq2[K, V]` covers map `All()`, `Backward()`, `Edges()`, and `Counts()`.
   - Support safe self-iteration such as `c.AddAll(c.All())`, `m.SetAll(m.All())`, and `Backward()`.
   - Use panic-safe `inBulk` or `selfIter` flags or bounds snapshots so loops retain `0 allocs/op`. Place `defer` in
     `AddAll` or `SetAll`, never inside iterator closures.

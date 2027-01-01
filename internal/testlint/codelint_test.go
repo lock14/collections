@@ -242,6 +242,13 @@ func TestCheckCodeDir_HardenedRules(t *testing.T) {
 			wantRule:  "no-any-boxing",
 		},
 		{
+			name:      "interface_method_signature_any",
+			rel:       "p/p.go",
+			src:       "package p\ntype I interface{ M(x any) interface{} }\n",
+			wantCount: 2,
+			wantRule:  "no-any-boxing",
+		},
+		{
 			name:      "single_finding_for_any_call",
 			rel:       "p/p.go",
 			src:       "package p\nfunc f() { _ = any(1) }\n",

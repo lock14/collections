@@ -14,7 +14,7 @@
 //
 //   - Set, Get, Has, Delete: O(log n)
 //   - HasOverlap: O(log n)
-//   - Overlapping, Containing: O(log n + k)
+//   - Overlapping, Containing: O(min(n, k log(n/k + 1)))
 //   - Len, Clear: O(1)
 //   - All: O(n)
 //

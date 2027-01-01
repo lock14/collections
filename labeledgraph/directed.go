@@ -203,6 +203,9 @@ func (g *Directed[V, L]) maybeCompact() {
 // AddEdge adds the directed edge from -> to with label, inserting missing
 // vertices if needed and overwriting any existing label.
 func (g *Directed[V, L]) AddEdge(from, to V, label L) {
+	if isNaN(to) {
+		panic("labeledgraph: vertex cannot be NaN")
+	}
 	u := g.ensureVertex(from)
 	v := g.ensureVertex(to)
 	if g.edgeIndex == nil {

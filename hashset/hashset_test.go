@@ -252,4 +252,16 @@ func TestHashSet_DrainNilsMap(t *testing.T) {
 			t.Errorf("%s: got len=%d m==nil:%v, want 0 and true", tc.name, s.Len(), s.m == nil)
 		}
 	}
+
+	// Small-other fast path in Intersect (len(other) <= (len(s)-1)/8) also nils map when disjoint.
+	big := New[int]()
+	for i := range 16 {
+		big.Add(i)
+	}
+	small := New[int]()
+	small.Add(99)
+	big.Intersect(small)
+	if big.Len() != 0 || big.m != nil {
+		t.Errorf("Intersect small-other disjoint: got len=%d m==nil:%v, want 0 and true", big.Len(), big.m == nil)
+	}
 }

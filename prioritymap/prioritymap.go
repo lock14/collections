@@ -24,7 +24,8 @@
 // Zero-value reads (Get, Has, Peek, Pop, Delete, Len, All, Keys, Values,
 // Clear, String) behave safely as an empty map. Mutating a zero-value
 // [PriorityMap] via Set or non-empty SetAll panics because no comparator is
-// configured. [PriorityMap.Peek] and [PriorityMap.Pop] return
+// configured. [PriorityMap.Set] and [PriorityMap.SetAll] also panic if a key
+// is NaN. [PriorityMap.Peek] and [PriorityMap.Pop] return
 // (zero, zero, false) when empty. [PriorityMap.Delete] is a silent no-op when
 // the key is absent. [PriorityMap.All], [PriorityMap.Keys], and
 // [PriorityMap.Values] yield items in internal heap order rather than priority
