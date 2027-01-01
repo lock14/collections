@@ -62,8 +62,7 @@ func WithCapacity(capacity int) Option {
 type DisjointSet[T comparable] struct {
 	index  map[T]int
 	elems  []T
-	parent []int
-	size   []int
+	parent []int // >= 0: parent index; < 0: root storing -size
 	sets   int
 }
 
@@ -84,8 +83,22 @@ func New[T comparable](opts ...Option) *DisjointSet[T] {
 		index:  make(map[T]int, cfg.capacity),
 		elems:  make([]T, 0, cfg.capacity),
 		parent: make([]int, 0, cfg.capacity),
-		size:   make([]int, 0, cfg.capacity),
 	}
+}
+
+func (d *DisjointSet[T]) ensureIdx(x T) int {
+	if id, ok := d.index[x]; ok {
+		return id
+	}
+	if d.index == nil {
+		d.index = make(map[T]int)
+	}
+	id := len(d.elems)
+	d.index[x] = id
+	d.elems = append(d.elems, x)
+	d.parent = append(d.parent, -1)
+	d.sets++
+	return id
 }
 
 // Add inserts x as a singleton set if it is not already present. It reports
@@ -94,15 +107,7 @@ func (d *DisjointSet[T]) Add(x T) bool {
 	if _, ok := d.index[x]; ok {
 		return false
 	}
-	if d.index == nil {
-		d.index = make(map[T]int)
-	}
-	id := len(d.elems)
-	d.index[x] = id
-	d.elems = append(d.elems, x)
-	d.parent = append(d.parent, id)
-	d.size = append(d.size, 1)
-	d.sets++
+	d.ensureIdx(x)
 	return true
 }
 
@@ -118,18 +123,16 @@ func (d *DisjointSet[T]) AddAll(seq iter.Seq[T]) {
 // singleton first if absent. It returns true if two distinct sets were merged,
 // and false if a and b were already in the same set.
 func (d *DisjointSet[T]) Union(a, b T) bool {
-	d.Add(a)
-	d.Add(b)
-	ra := d.findIdx(d.index[a])
-	rb := d.findIdx(d.index[b])
+	ra := d.findIdx(d.ensureIdx(a))
+	rb := d.findIdx(d.ensureIdx(b))
 	if ra == rb {
 		return false
 	}
-	if d.size[ra] < d.size[rb] {
+	if d.parent[ra] > d.parent[rb] {
 		ra, rb = rb, ra
 	}
+	d.parent[ra] += d.parent[rb]
 	d.parent[rb] = ra
-	d.size[ra] += d.size[rb]
 	d.sets--
 	return true
 }
@@ -166,7 +169,7 @@ func (d *DisjointSet[T]) SetSize(x T) (int, bool) {
 	if !ok {
 		return 0, false
 	}
-	return d.size[d.findIdx(id)], true
+	return -d.parent[d.findIdx(id)], true
 }
 
 // Has reports whether x is present in the disjoint set.
@@ -204,7 +207,6 @@ func (d *DisjointSet[T]) Clear() {
 	clear(d.elems)
 	d.elems = d.elems[:0]
 	d.parent = d.parent[:0]
-	d.size = d.size[:0]
 	d.sets = 0
 }
 
@@ -223,9 +225,16 @@ func (d *DisjointSet[T]) String() string {
 }
 
 func (d *DisjointSet[T]) findIdx(id int) int {
-	for d.parent[id] != id {
-		d.parent[id] = d.parent[d.parent[id]]
-		id = d.parent[id]
+	for {
+		p := d.parent[id]
+		if p < 0 {
+			return id
+		}
+		gp := d.parent[p]
+		if gp < 0 {
+			return p
+		}
+		d.parent[id] = gp
+		id = gp
 	}
-	return id
 }
