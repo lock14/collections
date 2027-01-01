@@ -60,7 +60,7 @@ func ExampleTreeMap() {
 }
 
 func ExampleNew() {
-	m := treemap.New[string, int](treemap.WithDegree(8))
+	m := treemap.New[string, int]()
 	m.Set("b", 2)
 	m.Set("a", 1)
 	fmt.Println(m.String())
@@ -68,19 +68,9 @@ func ExampleNew() {
 	// map[a:1 b:2]
 }
 
-func ExampleWithDegree() {
-	m := treemap.New[int, string](treemap.WithDegree(16))
-	m.Set(2, "two")
-	m.Set(1, "one")
-	fmt.Println(m.String())
-	// Output:
-	// map[1:one 2:two]
-}
-
 func ExampleNewFunc() {
 	m := treemap.NewFunc[int, string](
 		func(a, b int) int { return cmp.Compare(b, a) },
-		treemap.WithDegree(16),
 	)
 	m.Set(1, "one")
 	m.Set(2, "two")

@@ -54,7 +54,7 @@ built-in `[]T` and `map[K]V` unless you need specialized semantics.
 Preallocate capacity, bulk-populate collections, and configure custom ordering or B-tree degree via constructors:
 
 ```go
-m := treemap.New[string, int](treemap.WithDegree(16))
+m := treemap.New[string, int]()
 m.SetAll(pairs) // bulk-insert from iter.Seq2[string, int]
 
 // Or construct with a custom comparison function matching cmp.Compare:

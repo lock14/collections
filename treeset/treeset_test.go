@@ -23,20 +23,6 @@ func TestTreeSet_Constructors(t *testing.T) {
 			},
 		},
 		{
-			name:      "invalid_degree_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				New[int](WithDegree(1))
-			},
-		},
-		{
-			name:      "nil_option_panics",
-			wantPanic: true,
-			check: func(_ *testing.T) {
-				New[int](nil)
-			},
-		},
-		{
 			name:      "zero_value_add_panics",
 			wantPanic: true,
 			check: func(_ *testing.T) {
@@ -80,35 +66,16 @@ func TestTreeSet_Constructors(t *testing.T) {
 			},
 		},
 		{
-			name: "custom_degree_and_comparator",
+			name: "custom_comparator",
 			check: func(t *testing.T) {
 				s := NewFunc[int](
 					func(a, b int) int { return cmp.Compare(b, a) },
-					WithDegree(4),
 				)
 				s.Add(1)
 				s.Add(3)
 				s.Add(2)
 				if got := slices.Collect(s.All()); !slices.Equal(got, []int{3, 2, 1}) {
 					t.Errorf("expected [3 2 1], got %v", got)
-				}
-			},
-		},
-		{
-			name: "option_slice_non_aliasing",
-			check: func(t *testing.T) {
-				opts := make([]Option, 1, 4)
-				opts[0] = WithDegree(4)
-				sentinelCalled := false
-				fullSlice := opts[:2]
-				fullSlice[1] = func(*config) { sentinelCalled = true }
-
-				s := New[int](opts...)
-				if sentinelCalled {
-					t.Fatalf("New overwrote or read spare capacity of caller slice")
-				}
-				if s.degree != 4 {
-					t.Fatalf("degree = %d, want 4", s.degree)
 				}
 			},
 		},
@@ -171,7 +138,7 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				if got := slices.Collect(s.All()); !slices.Equal(got, []int{1, 2, 3}) {
 					t.Errorf("self AddAll = %v", got)
 				}
-				d2 := New[int](WithDegree(2))
+				d2 := New[int]()
 				d2.AddAll(slices.Values([]int{1, 2, 3, 4, 5, 6, 7}))
 				d2.AddAll(d2.All())
 				if got := slices.Collect(d2.All()); !slices.Equal(got, []int{1, 2, 3, 4, 5, 6, 7}) {
@@ -270,11 +237,11 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				byKey := func(a, b item) int {
 					return cmp.Compare(a.key, b.key)
 				}
-				s := NewFunc[item](byKey, WithDegree(2))
+				s := NewFunc[item](byKey)
 				s.Add(item{key: 1, tag: "orig"})
 				s.Add(item{key: 2, tag: "drop"})
 				s.Add(item{key: 3, tag: "drop2"})
-				probe := NewFunc[item](byKey, WithDegree(2))
+				probe := NewFunc[item](byKey)
 				probe.Add(item{key: 1, tag: "probe"})
 				s.Intersect(probe)
 				first, ok := s.First()
@@ -299,15 +266,15 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				if gotPanic != "boom" {
 					t.Fatalf("All panic = %v, want boom", gotPanic)
 				}
-				if s.inBulk || s.selfIter {
-					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				if s.tree.InBulk || s.tree.SelfIter {
+					t.Fatalf("flags leaked after range panic: inBulk=%v selfIter=%v", s.tree.InBulk, s.tree.SelfIter)
 				}
 				gotPanic = nil
 				func() {
 					defer func() { gotPanic = recover() }()
 					s.AddAll(func(yield func(int) bool) {
 						for v := range s.All() {
-							if !s.inBulk || !s.selfIter {
+							if !s.tree.InBulk || !s.tree.SelfIter {
 								t.Errorf("expected inBulk && selfIter during self-iter AddAll")
 							}
 							if v == 2 {
@@ -322,34 +289,34 @@ func TestTreeSet_OperationsAndBulk(t *testing.T) {
 				if gotPanic != "boom" {
 					t.Fatalf("AddAll panic = %v, want boom", gotPanic)
 				}
-				if s.inBulk || s.selfIter {
-					t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				if s.tree.InBulk || s.tree.SelfIter {
+					t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.tree.InBulk, s.tree.SelfIter)
 				}
 				s.AddAll(func(yield func(int) bool) {
 					for range s.From(1) {
 						break
 					}
-					if !s.selfIter {
+					if !s.tree.SelfIter {
 						t.Errorf("expected selfIter=true after From inside AddAll")
 					}
-					s.selfIter = false
+					s.tree.SelfIter = false
 					for range s.To(3) {
 						break
 					}
-					if !s.selfIter {
+					if !s.tree.SelfIter {
 						t.Errorf("expected selfIter=true after To inside AddAll")
 					}
-					s.selfIter = false
+					s.tree.SelfIter = false
 					for range s.Between(1, 3) {
 						break
 					}
-					if !s.selfIter {
+					if !s.tree.SelfIter {
 						t.Errorf("expected selfIter=true after Between inside AddAll")
 					}
 					_ = yield(99)
 				})
-				if s.inBulk || s.selfIter {
-					t.Fatalf("flags leaked after AddAll: inBulk=%v selfIter=%v", s.inBulk, s.selfIter)
+				if s.tree.InBulk || s.tree.SelfIter {
+					t.Fatalf("flags leaked after AddAll: inBulk=%v selfIter=%v", s.tree.InBulk, s.tree.SelfIter)
 				}
 				if !s.Has(99) {
 					t.Fatalf("expected 99 inserted by self-iter AddAll")
@@ -509,7 +476,7 @@ func TestTreeSet_SortedAndIterators(t *testing.T) {
 		tc := tc
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
-			s := New[int](WithDegree(2))
+			s := New[int]()
 			tc.check(t, s)
 		})
 	}
@@ -529,5 +496,56 @@ func TestTreeSet_EqualDifferentComparators(t *testing.T) {
 	}
 	if cs.Equal(ci) {
 		t.Fatal("expected cs.Equal(ci) to be false when case-sensitive set does not contain lowercase keys")
+	}
+}
+
+func TestTreeSet_IntersectAndAddAllBranches(t *testing.T) {
+	s := New[int]()
+	other := New[int]()
+	for i := 1; i <= 5; i++ {
+		s.Add(i)
+		other.Add(i)
+	}
+
+	// Equal-size matching Intersect should stay in-place without allocating a new tree.
+	sets := [2]*TreeSet[int]{s, other}
+	allocs := testing.AllocsPerRun(1, func() {
+		sets[0].Intersect(sets[1])
+	})
+	if allocs != 0 {
+		t.Fatalf("expected 0 allocs for equal-size matching Intersect, got %v", allocs)
+	}
+	if s.Len() != 5 {
+		t.Fatalf("expected Len() == 5 after Intersect, got %d", s.Len())
+	}
+
+	// Self-iterating AddAll must buffer so derived items added during iteration
+	// do not re-enter the active scan.
+	seen := 0
+	s.AddAll(func(yield func(int) bool) {
+		for x := range s.All() {
+			seen++
+			if seen > 10 {
+				return
+			}
+			if !yield(x + 10) {
+				return
+			}
+		}
+	})
+	if s.Len() != 10 {
+		t.Fatalf("expected Len() == 10 after self-iter AddAll, got %d", s.Len())
+	}
+
+	// Non-matching equal-size Intersect with nil and empty sets.
+	empty := New[int]()
+	s.Intersect(empty)
+	if s.Len() != 0 {
+		t.Fatalf("expected Len() == 0 after Intersect(empty), got %d", s.Len())
+	}
+	s.Add(1)
+	s.Intersect(nil)
+	if s.Len() != 0 {
+		t.Fatalf("expected Len() == 0 after Intersect(nil), got %d", s.Len())
 	}
 }

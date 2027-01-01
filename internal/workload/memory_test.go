@@ -473,13 +473,6 @@ func TestTreeMap_GCScanCost(t *testing.T) {
 		}
 		return m
 	})
-	measureVariant("degree_16", 96, func() any {
-		m := treemap.New[int, int](treemap.WithDegree(16))
-		for i := 0; i < elemCount; i++ {
-			m.Set(i, i)
-		}
-		return m
-	})
 	measureVariant("noscan_slice_baseline", 0, func() any {
 		type pair struct {
 			k int

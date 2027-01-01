@@ -12,87 +12,7 @@ import (
 
 func checkBTreeInvariants[K comparable, V comparable](t *rapid.T, m *TreeMap[K, V]) {
 	t.Helper()
-	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	proptest.True(t, "degree >= 2", m.degree >= 2)
-	if m.root == nil {
-		proptest.Equal(t, "nil root size", m.size, 0)
-		return
-	}
-
-	var zeroK K
-	var zeroV V
-	leafDepth := -1
-	totalKeys := 0
-
-	var walk func(n *node[K, V], depth int, hasLo bool, lo K, hasHi bool, hi K)
-	walk = func(n *node[K, V], depth int, hasLo bool, lo K, hasHi bool, hi K) {
-		proptest.True(t, "node non-nil", n != nil)
-		proptest.Equal(t, "len(keys)==len(values)", len(n.keys), len(n.values))
-
-		maxKeys := 2*m.degree - 1
-		if n == m.root {
-			proptest.True(t, "root keys <= 2t-1", len(n.keys) <= maxKeys)
-			if !n.leaf {
-				proptest.True(t, "internal root keys >= 1", len(n.keys) >= 1)
-			}
-		} else {
-			minKeys := m.degree - 1
-			proptest.True(t, "non-root key bounds", len(n.keys) >= minKeys && len(n.keys) <= maxKeys)
-		}
-
-		// Spare slice capacity must be zeroed for GC safety.
-		fullK := n.keys[:cap(n.keys)]
-		for i := len(n.keys); i < len(fullK); i++ {
-			proptest.Equal(t, "spare key zeroed", fullK[i], zeroK)
-		}
-		fullV := n.values[:cap(n.values)]
-		for i := len(n.values); i < len(fullV); i++ {
-			proptest.Equal(t, "spare val zeroed", fullV[i], zeroV)
-		}
-		fullC := n.children[:cap(n.children)]
-		for i := len(n.children); i < len(fullC); i++ {
-			proptest.True(t, "spare child nil", fullC[i] == nil)
-		}
-
-		for i, k := range n.keys {
-			if i > 0 {
-				proptest.True(t, "node keys strictly sorted", m.comparator(n.keys[i-1], k) < 0)
-			}
-			if hasLo {
-				proptest.True(t, "key > lo separator", m.comparator(lo, k) < 0)
-			}
-			if hasHi {
-				proptest.True(t, "key < hi separator", m.comparator(k, hi) < 0)
-			}
-		}
-		totalKeys += len(n.keys)
-
-		if n.leaf {
-			proptest.Equal(t, "leaf children len", len(n.children), 0)
-			if leafDepth == -1 {
-				leafDepth = depth
-			} else {
-				proptest.Equal(t, "uniform leaf depth", depth, leafDepth)
-			}
-			return
-		}
-
-		proptest.Equal(t, "internal children len", len(n.children), len(n.keys)+1)
-		for i, child := range n.children {
-			cHasLo, cLo := hasLo, lo
-			cHasHi, cHi := hasHi, hi
-			if i > 0 {
-				cHasLo, cLo = true, n.keys[i-1]
-			}
-			if i < len(n.keys) {
-				cHasHi, cHi = true, n.keys[i]
-			}
-			walk(child, depth+1, cHasLo, cLo, cHasHi, cHi)
-		}
-	}
-
-	walk(m.root, 0, false, zeroK, false, zeroK)
-	proptest.Equal(t, "total keys == size", totalKeys, m.size)
+	proptest.True(t, "bulk flags quiescent", !m.tree.InBulk && !m.tree.SelfIter)
 }
 
 func TestTreeMap_Properties(t *testing.T) {
@@ -111,13 +31,13 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 	})
 
-	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
+	t.Run("WideRange_MultiLeaf", func(t *testing.T) {
 		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
 			New: func() proptest.SortedMapContract[int, int] {
-				return New[int, int](WithDegree(2))
+				return New[int, int]()
 			},
-			Key:     rapid.IntRange(-40, 40),
-			Query:   rapid.IntRange(-50, 50),
+			Key:     rapid.IntRange(-300, 300),
+			Query:   rapid.IntRange(-320, 320),
 			Value:   rapid.IntRange(-100, 100),
 			Compare: cmp.Compare[int],
 			CheckInternal: func(t *rapid.T, m proptest.SortedMapContract[int, int]) {
@@ -126,11 +46,11 @@ func TestTreeMap_Properties(t *testing.T) {
 		})
 	})
 
-	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
+	t.Run("ReverseComparator", func(t *testing.T) {
 		rev := func(a, b int) int { return cmp.Compare(b, a) }
 		proptest.SortedMap(t, proptest.SortedMapSpec[int, int]{
 			New: func() proptest.SortedMapContract[int, int] {
-				return NewFunc[int, int](rev, WithDegree(3))
+				return NewFunc[int, int](rev)
 			},
 			Key:     rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
@@ -143,9 +63,8 @@ func TestTreeMap_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "BTree/Pointer_keys_and_values_GC_zeroing_stateful", func(t *rapid.T) {
-		deg := rapid.SampledFrom([]int{2, 3, 4}).Draw(t, "degree")
 		cmpPtr := func(a, b *int) int { return cmp.Compare(*a, *b) }
-		m := NewFunc[*int, *int](cmpPtr, WithDegree(deg))
+		m := NewFunc[*int, *int](cmpPtr)
 		model := make(map[int]*int)
 		keyGen := rapid.IntRange(-25, 25)
 
@@ -196,8 +115,7 @@ func TestTreeMap_Properties(t *testing.T) {
 			tag int
 		}
 		byID := func(a, b taggedKey) int { return cmp.Compare(a.id, b.id) }
-		deg := rapid.SampledFrom([]int{2, 3}).Draw(t, "degree")
-		m := NewFunc[taggedKey, int](byID, WithDegree(deg))
+		m := NewFunc[taggedKey, int](byID)
 
 		ks := rapid.SliceOfN(rapid.IntRange(-40, 40), 0, 45).Draw(t, "ks")
 		for i, k := range ks {
@@ -218,7 +136,7 @@ func TestTreeMap_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "NonComparable/Slice_keys_and_slice_values", func(t *rapid.T) {
-		m := NewFunc[[]int, []int](slices.Compare[[]int], WithDegree(2))
+		m := NewFunc[[]int, []int](slices.Compare[[]int])
 		type kv struct {
 			k []int
 			v []int
@@ -255,7 +173,7 @@ func TestTreeMap_Properties(t *testing.T) {
 			tag string
 		}
 		byID := func(a, b item) int { return cmp.Compare(a.id, b.id) }
-		m := NewFunc[item, int](byID, WithDegree(2))
+		m := NewFunc[item, int](byID)
 
 		id := rapid.IntRange(-20, 20).Draw(t, "id")
 		v1 := rapid.Int().Draw(t, "v1")
@@ -286,7 +204,7 @@ func TestTreeMap_Properties(t *testing.T) {
 			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
-		m := New[float64, int](WithDegree(2))
+		m := New[float64, int]()
 		type kv struct {
 			k float64
 			v int
@@ -309,27 +227,6 @@ func TestTreeMap_Properties(t *testing.T) {
 			proptest.Equal(t, "key matches model", cmp.Compare(gotK[i], want.k), 0)
 			proptest.Equal(t, "val matches model", gotV[i], want.v)
 		}
-	})
-
-	proptest.Check(t, "Options/Precedence_slice_isolation_and_panics", func(t *rapid.T) {
-		badDeg := rapid.IntRange(-100, 1).Draw(t, "badDeg")
-		proptest.Panics(t, "WithDegree(<2)", func() {
-			New[int, int](WithDegree(badDeg))
-		})
-		proptest.Panics(t, "NewFunc nil comparator", func() {
-			NewFunc[int, int](nil)
-		})
-
-		opts := make([]Option, 1, 4)
-		opts[0] = WithDegree(4)
-		opts[:2][1] = WithDegree(16)
-		m := New[int, int](opts...)
-		proptest.Equal(t, "degree applied", m.degree, 4)
-		mSentinel := New[int, int](opts[:2][1])
-		proptest.Equal(t, "caller opts backing array preserved", mSentinel.degree, 16)
-
-		mDeg := New[int, int](WithDegree(badDeg), WithDegree(4))
-		proptest.Equal(t, "last WithDegree wins", mDeg.degree, 4)
 	})
 }
 
@@ -367,20 +264,6 @@ func TestTreeMap_Complexity(t *testing.T) {
 		t.Fatalf("Between count = %d, want 20", count)
 	}
 	proptest.AssertCallsInRange(t, "Between_k20_of_100k_DefaultDegree", *callsDef, 1, 80)
-
-	cmpDeg2, callsDeg2 := proptest.CountingComparator(cmp.Compare[int])
-	m2 := NewFunc[int, int](cmpDeg2, WithDegree(2))
-	for i := range n {
-		m2.Set(i*2, i)
-	}
-	*callsDeg2 = 0
-	_, _ = m2.Get(n - 2)
-	proptest.AssertCallsInRange(t, "Get_Degree2_100k", *callsDeg2, 1, 85)
-
-	*callsDeg2 = 0
-	for range m2.Between(50_000, 50_040) {
-	}
-	proptest.AssertCallsInRange(t, "Between_k20_of_100k_Degree2", *callsDeg2, 1, 180)
 
 	*callsDef = 0
 	var sink int
