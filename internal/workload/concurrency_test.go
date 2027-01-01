@@ -254,8 +254,13 @@ func TestConcurrentFrozenReads(t *testing.T) {
 					return
 				}
 				buf.Reset()
+				var readAtBuf [5]byte
 				if _, err := rp.WriteTo(&buf); err != nil || rp.Line(0) != "hello" || rp.Slice(0, 5) != "hello" {
 					errs <- "rope mismatch"
+					return
+				}
+				if n, err := rp.ReadAt(readAtBuf[:], 0); err != nil || n != 5 || string(readAtBuf[:]) != "hello" {
+					errs <- "rope ReadAt mismatch"
 					return
 				}
 				if v, ok := tm.Get("a"); !ok || v != 1 || ts.Len() != 2 || !ts.Has("a") {

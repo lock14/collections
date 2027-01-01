@@ -12,9 +12,10 @@ Every package follows consistent Go-idiomatic invariants:
     boxing and runtime type assertions.
   - Ordered collections and heaps provide `New` for `cmp.Ordered` types and `NewFunc` accepting unnamed
     `func(a, b T) int` comparators matching `cmp.Compare`, with non-generic `Option` types.
-- **Standard library interfaces**: Expose concrete generic types with consistent method names and no custom
-  collection interface hierarchy. Declare compile-time assertions for standard library interfaces (`fmt.Stringer`,
-  `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, and `io.WriterTo`):
+- **Standard library interfaces**:
+  - Expose concrete generic types with consistent method names and no custom collection interface hierarchy.
+  - Declare compile-time assertions for `fmt.Stringer` and applicable `encoding.Binary*` interfaces.
+  - On `rope.Rope`, also assert `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.WriterTo`, and `io.ReaderAt`:
 
   ```go
   var _ fmt.Stringer = (*HashSet[int])(nil)

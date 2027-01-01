@@ -2,6 +2,7 @@ package rope_test
 
 import (
 	"fmt"
+	"io"
 	"slices"
 	"strings"
 
@@ -145,4 +146,43 @@ func ExampleRope_WriteTo() {
 	// Output:
 	// 11 <nil> hello
 	// world
+}
+
+func ExampleRope_Write() {
+	var r rope.Rope
+	n, err := r.Write([]byte("hello "))
+	fmt.Println("n:", n, "err:", err, "text:", r.String())
+	// Output:
+	// n: 6 err: <nil> text: hello
+}
+
+func ExampleRope_WriteString() {
+	var r rope.Rope
+	n, err := r.WriteString("world")
+	fmt.Println("n:", n, "err:", err, "text:", r.String())
+	// Output:
+	// n: 5 err: <nil> text: world
+}
+
+func ExampleRope_WriteByte() {
+	var r rope.Rope
+	_ = r.WriteByte('A')
+	_ = r.WriteByte('\n')
+	_ = r.WriteByte('B')
+	fmt.Println("len:", r.Len(), "lines:", r.LineCount())
+	// Output:
+	// len: 3 lines: 2
+}
+
+func ExampleRope_ReadAt() {
+	r := rope.New("hello world")
+	buf := make([]byte, 5)
+	n, err := r.ReadAt(buf, 6)
+	fmt.Println("n:", n, "err:", err, "data:", string(buf[:n]))
+	if _, err := r.ReadAt(buf, 11); err == io.EOF {
+		fmt.Println("at end: EOF")
+	}
+	// Output:
+	// n: 5 err: <nil> data: world
+	// at end: EOF
 }

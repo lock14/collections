@@ -497,9 +497,13 @@ pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/r
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) LineStart(line int) int
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Lines() iter.Seq[string]
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) OffsetToLineCol(offset int) (int, int)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) ReadAt(p []byte, off int64) (int, error)
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Replace(start int, end int, text string)
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Slice(start int, end int) string
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) String() string
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Write(p []byte) (int, error)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) WriteByte(c byte) error
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) WriteString(s string) (int, error)
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) WriteTo(w io.Writer) (int64, error)
 pkg github.com/lock14/collections/rope, type Rope struct
 pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.NewFunc[K, V any](cmpFunc func(a K, b K) int) *github.com/lock14/collections/treemap.TreeMap[K, V]

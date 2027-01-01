@@ -2,8 +2,9 @@
 // line-offset indexing of large strings.
 //
 // [Rope] stores immutable byte-string chunks inside a B+ tree augmented with
-// inline child byte lengths and newline counts. It implements [fmt.Stringer]
-// and [io.WriterTo]. Choose rope when applying many non-contiguous insertions,
+// inline child byte lengths and newline counts. It implements [fmt.Stringer],
+// [io.Writer], [io.StringWriter], [io.ByteWriter], [io.WriterTo], and
+// [io.ReaderAt]. Choose rope when applying many non-contiguous insertions,
 // deletions, or replacements to large text buffers, or when querying byte
 // offsets and line/column coordinates without rescanning the document.
 //
@@ -15,7 +16,8 @@
 //   - Len, LineCount, Clear: O(1), 0 allocs/op
 //   - ByteAt, LineStart, OffsetToLineCol, LineColToOffset: O(log n),
 //     0 allocs/op
-//   - Insert, Replace: O(log n + k)
+//   - ReadAt: O(log n + len(p)), 0 allocs/op
+//   - Insert, Replace, Write, WriteString, WriteByte: O(log n + k)
 //   - Delete: O(log n)
 //   - Slice, Line: O(log n + k) (0 allocs/op when contained in one chunk)
 //   - Chunks, Lines, String, WriteTo: O(n)
@@ -37,6 +39,7 @@
 package rope
 
 import (
+	"errors"
 	"fmt"
 	"io"
 	"iter"
@@ -54,8 +57,12 @@ const (
 )
 
 var (
-	_ fmt.Stringer = (*Rope)(nil)
-	_ io.WriterTo  = (*Rope)(nil)
+	_ fmt.Stringer    = (*Rope)(nil)
+	_ io.Writer       = (*Rope)(nil)
+	_ io.StringWriter = (*Rope)(nil)
+	_ io.ByteWriter   = (*Rope)(nil)
+	_ io.WriterTo     = (*Rope)(nil)
+	_ io.ReaderAt     = (*Rope)(nil)
 )
 
 type leaf struct {
@@ -348,6 +355,30 @@ func (r *Rope) String() string {
 	return sb.String()
 }
 
+// Write appends the contents of p to the rope, implementing [io.Writer].
+// It does not retain p.
+func (r *Rope) Write(p []byte) (int, error) {
+	if len(p) == 0 {
+		return 0, nil
+	}
+	r.Insert(r.Len(), string(p))
+	return len(p), nil
+}
+
+// WriteString appends s to the rope, implementing [io.StringWriter].
+func (r *Rope) WriteString(s string) (int, error) {
+	r.Insert(r.Len(), s)
+	return len(s), nil
+}
+
+// WriteByte appends the raw byte c to the rope, implementing [io.ByteWriter].
+func (r *Rope) WriteByte(c byte) error {
+	var b [1]byte
+	b[0] = c
+	r.Insert(r.Len(), string(b[:]))
+	return nil
+}
+
 // WriteTo writes the full contents of the rope to w by streaming immutable
 // chunks directly. It stops on the first write error and returns the total
 // bytes written so far.
@@ -364,6 +395,23 @@ func (r *Rope) WriteTo(w io.Writer) (int64, error) {
 		return true
 	})
 	return total, writeErr
+}
+
+// ReadAt reads len(p) bytes from the rope starting at byte offset off,
+// implementing [io.ReaderAt]. It returns a non-nil error if off is negative
+// and io.EOF when fewer than len(p) bytes remain.
+func (r *Rope) ReadAt(p []byte, off int64) (int, error) {
+	if off < 0 {
+		return 0, errors.New("rope: ReadAt negative offset")
+	}
+	if off >= int64(r.Len()) {
+		return 0, io.EOF
+	}
+	n := copyFrom(r.root, int(off), p)
+	if n < len(p) {
+		return n, io.EOF
+	}
+	return n, nil
 }
 
 func (t tree) empty() bool {
@@ -768,6 +816,44 @@ func writeRange(t tree, start, end int, sb *strings.Builder) {
 			return
 		}
 	}
+}
+
+func copyFrom(t tree, start int, dst []byte) int {
+	if len(dst) == 0 {
+		return 0
+	}
+	if t.leaf != nil {
+		lf := t.leaf
+		written := 0
+		for i := range lf.count {
+			c := lf.chunks[i]
+			if start >= len(c) {
+				start -= len(c)
+				continue
+			}
+			written += copy(dst[written:], c[start:])
+			start = 0
+			if written == len(dst) {
+				return written
+			}
+		}
+		return written
+	}
+	b := t.branch
+	written := 0
+	for i := range b.count {
+		clen := b.childLen[i]
+		if start >= clen {
+			start -= clen
+			continue
+		}
+		written += copyFrom(b.child(i), start, dst[written:])
+		start = 0
+		if written == len(dst) {
+			return written
+		}
+	}
+	return written
 }
 
 func yieldChunks(t tree, yield func(string) bool) bool {

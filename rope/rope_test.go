@@ -2,6 +2,8 @@ package rope
 
 import (
 	"errors"
+	"fmt"
+	"io"
 	"slices"
 	"strings"
 	"testing"
@@ -649,5 +651,80 @@ func TestRope_WriteTo(t *testing.T) {
 	n, err = r.WriteTo(ew)
 	if !errors.Is(err, sentinel) || n != 1000 {
 		t.Fatalf("failing WriteTo = (%d, %v), want (1000, %v)", n, err, sentinel)
+	}
+}
+
+func TestRope_IOInterfaces(t *testing.T) {
+	t.Parallel()
+
+	// Zero-value Rope accepts Write, WriteString, and WriteByte.
+	var r Rope
+	if n, err := r.Write(nil); err != nil || n != 0 || r.Len() != 0 {
+		t.Fatalf("empty Write = (%d, %v), len=%d", n, err, r.Len())
+	}
+	buf := []byte("hello")
+	if n, err := r.Write(buf); err != nil || n != 5 {
+		t.Fatalf("Write = (%d, %v)", n, err)
+	}
+	// Mutating caller slice must not mutate the rope.
+	buf[0] = 'X'
+	if r.String() != "hello" {
+		t.Fatalf("Write retained caller buffer: got %q", r.String())
+	}
+	if n, err := r.WriteString(" world"); err != nil || n != 6 {
+		t.Fatalf("WriteString = (%d, %v)", n, err)
+	}
+	if err := r.WriteByte('\n'); err != nil || r.LineCount() != 2 {
+		t.Fatalf("WriteByte newline: err=%v lines=%d", err, r.LineCount())
+	}
+	// Raw non-ASCII bytes must occupy exactly 1 byte each.
+	for _, b := range []byte{0x00, 0xff} {
+		before := r.Len()
+		if err := r.WriteByte(b); err != nil {
+			t.Fatalf("WriteByte(%#x) err=%v", b, err)
+		}
+		if r.Len() != before+1 || r.ByteAt(before) != b {
+			t.Fatalf("WriteByte(%#x) len=%d/%d got=%#x", b, r.Len(), before+1, r.ByteAt(before))
+		}
+	}
+	if _, err := fmt.Fprintf(&r, ":%d", 42); err != nil {
+		t.Fatalf("Fprintf err=%v", err)
+	}
+	// Large Write (> maxLeafBytes * maxLeafChunks) splits across multiple leaves and branches.
+	large := []byte(strings.Repeat("0123456789abcdef", 600))
+	if n, err := r.Write(large); err != nil || n != len(large) {
+		t.Fatalf("large Write = (%d, %v)", n, err)
+	}
+
+	// ReadAt edge cases.
+	var empty Rope
+	dst := make([]byte, 4)
+	if n, err := empty.ReadAt(dst, 0); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("empty ReadAt = (%d, %v), want (0, EOF)", n, err)
+	}
+	if n, err := r.ReadAt(dst, -1); n != 0 || err == nil {
+		t.Fatalf("negative ReadAt = (%d, %v), want error", n, err)
+	}
+	if n, err := r.ReadAt(dst, int64(r.Len())); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("EOF ReadAt = (%d, %v), want (0, EOF)", n, err)
+	}
+	if n, err := r.ReadAt(dst, int64(r.Len())+10); n != 0 || !errors.Is(err, io.EOF) {
+		t.Fatalf("past-EOF ReadAt = (%d, %v), want (0, EOF)", n, err)
+	}
+	if n, err := r.ReadAt(nil, 0); n != 0 || err != nil {
+		t.Fatalf("zero-len ReadAt = (%d, %v), want (0, nil)", n, err)
+	}
+
+	// Full, short, and multi-leaf SectionReader reads match String().
+	full := r.String()
+	short := make([]byte, 8)
+	n, err := r.ReadAt(short, int64(len(full)-3))
+	if n != 3 || !errors.Is(err, io.EOF) || string(short[:n]) != full[len(full)-3:] {
+		t.Fatalf("short ReadAt = (%d, %v, %q)", n, err, string(short[:n]))
+	}
+	sr := io.NewSectionReader(&r, 0, int64(r.Len()))
+	gotAll, err := io.ReadAll(sr)
+	if err != nil || string(gotAll) != full {
+		t.Fatalf("SectionReader ReadAll mismatch: err=%v len=%d/%d", err, len(gotAll), len(full))
 	}
 }

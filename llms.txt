@@ -49,7 +49,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - [ringbuffer](https://pkg.go.dev/github.com/lock14/collections/ringbuffer): Fixed-capacity overwriting circular
   buffer.
 - [rope](https://pkg.go.dev/github.com/lock14/collections/rope): B-tree text rope with line and column indexing and
-  `io.WriterTo`.
+  `io` streaming interfaces.
 - [treemap](https://pkg.go.dev/github.com/lock14/collections/treemap): B-tree sorted map with range and proximity
   queries.
 - [treeset](https://pkg.go.dev/github.com/lock14/collections/treeset): B-tree sorted set with range and proximity
@@ -60,7 +60,8 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 
 - **Zero-allocation reads**: `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
 - **Standard library interfaces**: Concrete types implement `fmt.Stringer`, `encoding.BinaryMarshaler`,
-  `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, and `io.WriterTo` where applicable.
+  `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, `io.Writer`, `io.StringWriter`, `io.ByteWriter`,
+  `io.WriterTo`, and `io.ReaderAt` where applicable.
 - **Non-concurrent**: Single-threaded by contract; callers manage synchronization.
 - **Idiomatic Go semantics**: Unnamed `func(a, b T) int` comparators, `iter.Seq` set ops, comma-OK empty returns,
   silent no-op `Delete`, and panic on out-of-bounds indexing or invalid options.
