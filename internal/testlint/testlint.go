@@ -262,7 +262,7 @@ func checkFile(fset *token.FileSet, rel string, file *ast.File) []Finding {
 		if strings.HasSuffix(rel, "prop_test.go") {
 			checkUnguardedOkIfInProp(fn.Body, addFinding)
 		}
-		if strings.HasPrefix(rel, "internal/workload/") && name != "assertMemoryReclaimed" {
+		if (strings.HasPrefix(rel, "internal/workload/") || filepath.Base(filepath.Dir(rel)) == "workload") && name != "assertMemoryReclaimed" {
 			checkRawPeakGuard(fn.Body, addFinding)
 		}
 	}
@@ -275,8 +275,10 @@ func parseIgnores(fset *token.FileSet, groups []*ast.CommentGroup, rel string, f
 	const prefix = "testlint:ignore"
 	for _, cg := range groups {
 		for _, c := range cg.List {
+			if !strings.HasPrefix(c.Text, "//") {
+				continue
+			}
 			text := strings.TrimSpace(strings.TrimPrefix(c.Text, "//"))
-			text = strings.TrimSpace(strings.TrimSuffix(strings.TrimPrefix(text, "/*"), "*/"))
 			if !strings.HasPrefix(text, prefix) {
 				continue
 			}
@@ -437,11 +439,29 @@ func bodyHasAssertion(block *ast.BlockStmt, helpers map[string]*ast.BlockStmt, v
 		switch fun := call.Fun.(type) {
 		case *ast.SelectorExpr:
 			sel := fun.Sel.Name
+			if sel == "Run" {
+				if len(call.Args) >= 2 {
+					switch cb := call.Args[1].(type) {
+					case *ast.FuncLit:
+						if cb.Body != nil && bodyHasAssertion(cb.Body, helpers, visited) {
+							found = true
+						}
+					case *ast.Ident:
+						if body, ok := helpers[cb.Name]; ok && !visited[cb.Name] {
+							visited[cb.Name] = true
+							if bodyHasAssertion(body, helpers, visited) {
+								found = true
+							}
+						}
+					}
+				}
+				return false
+			}
 			if isAssertionMethod(sel) {
 				found = true
 				return false
 			}
-			if pkg, ok := fun.X.(*ast.Ident); ok && pkg.Name == "proptest" {
+			if pkg, ok := fun.X.(*ast.Ident); ok && pkg.Name == "proptest" && isProptestAssertion(sel) {
 				found = true
 				return false
 			}
@@ -472,10 +492,21 @@ func bodyHasAssertion(block *ast.BlockStmt, helpers map[string]*ast.BlockStmt, v
 
 func isAssertionMethod(name string) bool {
 	switch name {
-	case "Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow", "Run", "Check", "Skip", "Skipf", "SkipNow":
+	case "Error", "Errorf", "Fatal", "Fatalf", "Fail", "FailNow", "Check":
 		return true
 	}
 	return false
+}
+
+func isProptestAssertion(name string) bool {
+	switch name {
+	case "Check", "Equal", "SliceEqual", "True", "False", "Panics", "SameMultiset",
+		"Map", "SequencedMap", "SortedMap", "Set", "SequencedSet", "SortedSet",
+		"Deque", "Queue", "Monoid", "CommutativeMonoid", "JoinSemilattice",
+		"DistributiveLattice", "MonoidHomomorphism":
+		return true
+	}
+	return strings.HasPrefix(name, "Assert")
 }
 
 func checkDiscardedRecover(block *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
@@ -679,38 +710,71 @@ func checkFuzzEarlyReturnBeforeAssert(block *ast.BlockStmt, addFinding func(toke
 		if !ok || cb.Body == nil {
 			return true
 		}
-		stmts := cb.Body.List
-		for idx, st := range stmts {
-			var loopBody *ast.BlockStmt
-			switch s := st.(type) {
-			case *ast.ForStmt:
-				loopBody = s.Body
-			case *ast.RangeStmt:
-				loopBody = s.Body
-			}
-			if loopBody == nil || idx+1 >= len(stmts) {
-				continue
-			}
-			// Check if any statement after the loop contains an assertion.
-			hasPostAssert := false
+		walkFuzzStatements(cb.Body.List, false, addFinding)
+		return true
+	})
+}
+
+func walkFuzzStatements(stmts []ast.Stmt, outerHasPostAssert bool, addFinding func(token.Pos, string, string)) {
+	for idx, st := range stmts {
+		hasPostAssert := outerHasPostAssert
+		if !hasPostAssert {
 			for _, after := range stmts[idx+1:] {
 				if stmtHasAssert(after) {
 					hasPostAssert = true
 					break
 				}
 			}
-			if !hasPostAssert {
-				continue
+		}
+		switch s := st.(type) {
+		case *ast.ForStmt:
+			if hasPostAssert && s.Body != nil {
+				flagLoopReturns(s.Body, addFinding)
+			} else if s.Body != nil {
+				walkFuzzStatements(s.Body.List, false, addFinding)
 			}
-			ast.Inspect(loopBody, func(inner ast.Node) bool {
-				if _, isLit := inner.(*ast.FuncLit); isLit {
-					return false
+		case *ast.RangeStmt:
+			if hasPostAssert && s.Body != nil {
+				flagLoopReturns(s.Body, addFinding)
+			} else if s.Body != nil {
+				walkFuzzStatements(s.Body.List, false, addFinding)
+			}
+		case *ast.BlockStmt:
+			walkFuzzStatements(s.List, hasPostAssert, addFinding)
+		case *ast.IfStmt:
+			if s.Body != nil {
+				walkFuzzStatements(s.Body.List, hasPostAssert, addFinding)
+			}
+			if s.Else != nil {
+				walkFuzzStatements([]ast.Stmt{s.Else}, hasPostAssert, addFinding)
+			}
+		case *ast.SwitchStmt:
+			if s.Body != nil {
+				for _, cc := range s.Body.List {
+					if c, ok := cc.(*ast.CaseClause); ok {
+						walkFuzzStatements(c.Body, hasPostAssert, addFinding)
+					}
 				}
-				if ret, isRet := inner.(*ast.ReturnStmt); isRet {
-					addFinding(ret.Pos(), "fuzz-early-return-before-assert", "return inside f.Fuzz loop skips post-loop assertions; use break or continue")
+			}
+		case *ast.TypeSwitchStmt:
+			if s.Body != nil {
+				for _, cc := range s.Body.List {
+					if c, ok := cc.(*ast.CaseClause); ok {
+						walkFuzzStatements(c.Body, hasPostAssert, addFinding)
+					}
 				}
-				return true
-			})
+			}
+		}
+	}
+}
+
+func flagLoopReturns(loopBody *ast.BlockStmt, addFinding func(token.Pos, string, string)) {
+	ast.Inspect(loopBody, func(inner ast.Node) bool {
+		if _, isLit := inner.(*ast.FuncLit); isLit {
+			return false
+		}
+		if ret, isRet := inner.(*ast.ReturnStmt); isRet {
+			addFinding(ret.Pos(), "fuzz-early-return-before-assert", "return inside f.Fuzz loop skips post-loop assertions; use break or continue")
 		}
 		return true
 	})
@@ -1015,12 +1079,14 @@ func checkRawPeakGuard(block *ast.BlockStmt, addFinding func(token.Pos, string, 
 		switch node := n.(type) {
 		case *ast.IfStmt:
 			ast.Inspect(node.Cond, func(inner ast.Node) bool {
-				if bin, ok := inner.(*ast.BinaryExpr); ok && bin.Op == token.GTR {
-					if id, ok := bin.X.(*ast.Ident); ok && id.Name == "peak" {
-						if lit, ok := bin.Y.(*ast.BasicLit); ok && lit.Value == "0" {
-							addFinding(bin.Pos(), "raw-peak-guard", "use assertMemoryReclaimed or measureRetention instead of guarding with peak > 0")
-						}
-					}
+				bin, ok := inner.(*ast.BinaryExpr)
+				if !ok {
+					return true
+				}
+				if bin.Op == token.GTR && isIdentName(bin.X, "peak") && isIntLitZero(bin.Y) {
+					addFinding(bin.Pos(), "raw-peak-guard", "use assertMemoryReclaimed or measureRetention instead of guarding with peak > 0")
+				} else if bin.Op == token.LSS && isIntLitZero(bin.X) && isIdentName(bin.Y, "peak") {
+					addFinding(bin.Pos(), "raw-peak-guard", "use assertMemoryReclaimed or measureRetention instead of guarding with 0 < peak")
 				}
 				return true
 			})
@@ -1037,4 +1103,14 @@ func checkRawPeakGuard(block *ast.BlockStmt, addFinding func(token.Pos, string, 
 		}
 		return true
 	})
+}
+
+func isIdentName(expr ast.Expr, name string) bool {
+	id, ok := expr.(*ast.Ident)
+	return ok && id.Name == name
+}
+
+func isIntLitZero(expr ast.Expr) bool {
+	lit, ok := expr.(*ast.BasicLit)
+	return ok && lit.Kind == token.INT && lit.Value == "0"
 }

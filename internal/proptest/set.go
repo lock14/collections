@@ -279,19 +279,35 @@ func Set[S SetContract[T, S], T comparable](t *testing.T, spec SetSpec[S, T]) {
 		zs := rapid.SliceOfN(spec.Elem, 0, 14).Draw(t, "zs")
 
 		b := buildSet(spec, ys)
+		bSnap := toSetMap(ys)
 		c := buildSet(spec, zs)
 
 		uAB := buildSet(spec, xs)
 		uAB.Union(b)
+		assertSetMatchesMap(t, b, bSnap)
 		uBA := buildSet(spec, ys)
 		uBA.Union(buildSet(spec, xs))
 		True(t, "A ∪ B == B ∪ A", uAB.Equal(uBA))
 
+		uABC1 := buildSet(spec, xs)
+		uABC1.Union(b)
+		uABC1.Union(c)
+		bUnionC := buildSet(spec, ys)
+		bUnionC.Union(c)
+		uABC2 := buildSet(spec, xs)
+		uABC2.Union(bUnionC)
+		True(t, "(A ∪ B) ∪ C == A ∪ (B ∪ C)", uABC1.Equal(uABC2))
+
 		iAB := buildSet(spec, xs)
 		iAB.Intersect(b)
+		assertSetMatchesMap(t, b, bSnap)
 		iBA := buildSet(spec, ys)
 		iBA.Intersect(buildSet(spec, xs))
 		True(t, "A ∩ B == B ∩ A", iAB.Equal(iBA))
+
+		dAB := buildSet(spec, xs)
+		dAB.Difference(b)
+		assertSetMatchesMap(t, b, bSnap)
 
 		iABC1 := buildSet(spec, xs)
 		iABC1.Intersect(b)
@@ -302,8 +318,6 @@ func Set[S SetContract[T, S], T comparable](t *testing.T, spec SetSpec[S, T]) {
 		iABC2.Intersect(bc)
 		True(t, "(A ∩ B) ∩ C == A ∩ (B ∩ C)", iABC1.Equal(iABC2))
 
-		bUnionC := buildSet(spec, ys)
-		bUnionC.Union(c)
 		lhsDist := buildSet(spec, xs)
 		lhsDist.Intersect(bUnionC)
 		iAC := buildSet(spec, xs)
@@ -312,6 +326,15 @@ func Set[S SetContract[T, S], T comparable](t *testing.T, spec SetSpec[S, T]) {
 		rhsDist.Union(iAB)
 		rhsDist.Union(iAC)
 		True(t, "A ∩ (B ∪ C) == (A ∩ B) ∪ (A ∩ C)", lhsDist.Equal(rhsDist))
+
+		lhsUDist := buildSet(spec, xs)
+		lhsUDist.Union(bc)
+		uAC := buildSet(spec, xs)
+		uAC.Union(c)
+		rhsUDist := buildSet(spec, xs)
+		rhsUDist.Union(b)
+		rhsUDist.Intersect(uAC)
+		True(t, "A ∪ (B ∩ C) == (A ∪ B) ∩ (A ∪ C)", lhsUDist.Equal(rhsUDist))
 
 		abs1 := buildSet(spec, xs)
 		abs1.Union(iAB)
@@ -691,6 +714,18 @@ func SequencedSet[S SequencedSetContract[T, S], T comparable](t *testing.T, spec
 					return ok
 				})
 			},
+			"DeleteFunc": func(t *rapid.T) {
+				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
+				drop := toSetMap(xs)
+				s.DeleteFunc(func(v T) bool {
+					_, ok := drop[v]
+					return ok
+				})
+				order = slices.DeleteFunc(order, func(v T) bool {
+					_, ok := drop[v]
+					return ok
+				})
+			},
 			"RetainFunc": func(t *rapid.T) {
 				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
 				keep := toSetMap(xs)
@@ -949,6 +984,17 @@ func SortedSet[S SortedSetContract[T, S], T comparable](t *testing.T, spec Sorte
 				s.DeleteAll(slices.Values(xs))
 				for _, x := range xs {
 					delete(model, x)
+				}
+			},
+			"DeleteFunc": func(t *rapid.T) {
+				xs := rapid.SliceOfN(spec.Elem, 0, 8).Draw(t, "xs")
+				drop := toSetMap(xs)
+				s.DeleteFunc(func(v T) bool {
+					_, ok := drop[v]
+					return ok
+				})
+				for k := range drop {
+					delete(model, k)
 				}
 			},
 			"RetainFunc": func(t *rapid.T) {

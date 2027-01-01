@@ -18,6 +18,7 @@ import (
 	"github.com/lock14/collections/intervaltree"
 	"github.com/lock14/collections/labeledgraph"
 	"github.com/lock14/collections/linkedhashmap"
+	"github.com/lock14/collections/linkedhashset"
 	"github.com/lock14/collections/multiset"
 	"github.com/lock14/collections/prioritymap"
 	"github.com/lock14/collections/ringbuffer"
@@ -763,4 +764,55 @@ func TestHLL_And_CountMin_Accuracy(t *testing.T) {
 	if coldEst > maxOverEst {
 		t.Errorf("CountMin overestimated unseen key: got %d, want <= %d", coldEst, maxOverEst)
 	}
+}
+
+func TestLinkedHashSet_SpikeAndDrain(t *testing.T) {
+	const (
+		peakCount = 20000
+		keepCount = 200
+	)
+	measureRetention(t, func() *linkedhashset.LinkedHashSet[int] {
+		s := linkedhashset.New[int]()
+		for i := range peakCount {
+			s.Add(i)
+		}
+		return s
+	}, func(s *linkedhashset.LinkedHashSet[int]) {
+		for range peakCount - keepCount {
+			_, _ = s.PopFirst()
+		}
+	}, 15.0)
+}
+
+func TestLabeledGraph_CompactionReclamation(t *testing.T) {
+	const (
+		peakVerts = 10000
+		keepVerts = 100
+	)
+	t.Run("Directed", func(t *testing.T) {
+		measureRetention(t, func() *labeledgraph.Directed[int, int] {
+			g := labeledgraph.NewDirected[int, int]()
+			for i := range peakVerts {
+				g.AddEdge(i, (i+1)%peakVerts, i)
+			}
+			return g
+		}, func(g *labeledgraph.Directed[int, int]) {
+			for i := keepVerts; i < peakVerts; i++ {
+				g.DeleteVertex(i)
+			}
+		}, 15.0)
+	})
+	t.Run("Undirected", func(t *testing.T) {
+		measureRetention(t, func() *labeledgraph.Undirected[int, int] {
+			g := labeledgraph.NewUndirected[int, int]()
+			for i := range peakVerts {
+				g.AddEdge(i, (i+1)%peakVerts, i)
+			}
+			return g
+		}, func(g *labeledgraph.Undirected[int, int]) {
+			for i := keepVerts; i < peakVerts; i++ {
+				g.DeleteVertex(i)
+			}
+		}, 15.0)
+	})
 }

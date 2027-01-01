@@ -53,7 +53,7 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PeekFront`, `PeekBack`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types without required parameters (including `hll.Sketch` at `DefaultPrecision`) usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `countmin`) read empty and panic on mutation |
-| NaN keys and elements | `hashset`, `bimap`, `multiset`, `linkedhashmap`, `linkedhashset` | Panic on `NaN` insertion or update to prevent unremovable map entries and invariant corruption |
+| NaN keys and elements | `hashset`, `bimap`, `multiset`, `linkedhashmap`, `linkedhashset`, `bloom`, `disjointset`, `graph`, `labeledgraph`, `prioritymap`, `trie` slice variants | Panic on `NaN` insertion or update to prevent unremovable entries and invariant corruption (`bloom.Filter.Has` returns `false`) |
 | Invalid options | `WithCapacity`, `WithMaxElements`, `WithReplicas`, `WithPrecision`, `NewFunc(nil)` | Panic on negative capacity, non-positive limits, out-of-range precision, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
@@ -188,8 +188,9 @@ Use these practices when deepening test confidence without overfitting:
   - It rejects assertion-free `Test*` functions, discarded `recover()`, and `Example*` functions without `// Output:`.
   - It rejects constant `rapid.Check` or `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, and unread
     table-driven struct fields.
-  - It also enforces `fuzz-early-return-before-assert`, `unguarded-ok-if-in-prop`, `loop-only-order-assert`, and
-    `slice-len-after-variadic`. It checks `unchecked-map-lookup-in-assert` and `raw-peak-guard` in `internal/workload`.
+  - It also enforces `fuzz-early-return-before-assert`, `unguarded-ok-if-in-prop`, `loop-only-order-assert`,
+    `slice-len-after-variadic`, and `unchecked-map-lookup-in-assert` across test files. It checks `raw-peak-guard` in
+    `internal/workload`.
 - **Witnesses, snapshot algebra, and canary tests**:
   - In `internal/proptest`, `Witness` enforces that required regimes and branches execute across `rapid` trials.
   - `AlgebraSpec` takes an independent `Observe` snapshot function instead of reusing `Clone` or equality methods.
@@ -272,7 +273,7 @@ Write consumer examples in `example_test.go` (`package <pkg>_test`) following th
 - End deterministic examples with `// Output:`.
 - End unordered examples with `// Unordered output:`.
   - Applies to `hashset`, `bimap`, `graph`, `labeledgraph`, and `multiset`.
-  - Also applies to `prioritymap`, `disjointset`, and `trie` slice variants.
+  - Also applies to `heap`, `prioritymap`, and `trie` slice variants.
 - Keep helper structs local to each `Example*` body for `pkg.go.dev`.
 
 ## Verification checklist and reference
@@ -304,7 +305,7 @@ When intentionally changing public APIs, regenerate `api/api.txt` with
 | `-rapid.shrinktime=<d>` | `Test*_Properties` | Caps time spent minimizing a failing counterexample (default `30s`) |
 | `-rapid.seed=<uint>` | `Test*_Properties` | Replays a specific deterministic pseudorandom seed |
 | `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>` | `Fuzz*` in `prop_test.go` | Runs coverage-guided fuzzing on binary decoders and complex invariants |
-| `gremlins unleash ./<pkg>` | Algorithmic packages | Measures mutation test efficacy to spot weak assertions |
+| `go tool -modfile=tools.mod gremlins unleash ./<pkg>` | Algorithmic packages | Measures mutation test efficacy to spot weak assertions |
 | `RUN_EMPIRICAL_COMPLEXITY=1` | `Test*_EmpiricalComplexity` | Enables multi-scale Big-O curve-fitting tests across `N = 256..65536` |
 | `go test -race -v ./internal/workload` | `internal/workload` | Runs memory-lifecycle, pointer-reclamation, and GC scan tests |
 | `benchdiff -base-ref origin/main` | `bench_test.go`, `internal/workload` | Compares latency, allocations, and custom memory metrics against `origin/main` |

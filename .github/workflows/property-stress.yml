@@ -35,6 +35,7 @@ jobs:
     runs-on: ubuntu-latest
     outputs:
       packages: ${{ steps.discover.outputs.packages }}
+      mutation_packages: ${{ steps.discover.outputs.mutation_packages }}
     env:
       CHECKS_INPUT: ${{ inputs.checks || '50000' }}
       STEPS_INPUT: ${{ inputs.steps || '100' }}
@@ -79,7 +80,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        pkg: ${{ fromJson(needs.discover-packages.outputs.mutation_packages) }}
+        pkg: ${{ fromJson(needs.discover-packages.outputs.packages) }}
     env:
       PKG: ${{ matrix.pkg }}
       CHECKS_INPUT: ${{ inputs.checks || '50000' }}
@@ -349,8 +350,27 @@ jobs:
             done
           fi
 
-          # Cap combined excerpt output well below GitHub's 65,536-character issue limit.
-          COMBINED_EXCERPT=$(head -c 40000 "$COMBINED_FILE")
+          # Cap combined excerpt output well below GitHub's 65,536-character issue limit
+          # without splitting UTF-8 characters or leaving an unclosed code fence.
+          COMBINED_EXCERPT=$(python3 - "$COMBINED_FILE" <<'PY'
+          import sys
+          limit = 40000
+          text = open(sys.argv[1], encoding='utf-8', errors='replace').read()
+          if len(text) <= limit:
+              sys.stdout.write(text)
+              raise SystemExit(0)
+          cut = text[:limit]
+          nl = cut.rfind('\n')
+          if nl > 0:
+              cut = cut[:nl]
+          cut = cut.rstrip('\n')
+          fences = sum(1 for line in cut.splitlines() if line.lstrip().startswith('```'))
+          if fences % 2 == 1:
+              cut += '\n```'
+          cut += '\n\n*(Excerpt truncated.)*'
+          sys.stdout.write(cut)
+          PY
+          )
 
           EXISTING_ISSUE=$(gh issue list \
             --repo "$GITHUB_REPOSITORY" \
