@@ -81,8 +81,8 @@ go doc github.com/lock14/collections/<pkg>
   - Initialized-only types treat zero-value reads as empty and panic on mutation until constructed.
   - This applies to `treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `prioritymap.PriorityMap`, and
     `intervaltree.Tree`.
-  - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, `hll.Sketch`, and
-    `countmin.Sketch`.
+  - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, and `countmin.Sketch`.
+  - Zero-value `hll.Sketch` is ready to use at `DefaultPrecision`.
 - **Non-generic options**: Pass `WithCapacity(n)` and `WithMaxElements(n)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**:

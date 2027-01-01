@@ -47,7 +47,7 @@ func ExampleSketch_MarshalBinary() {
 	raw, _ := h.MarshalBinary()
 	fmt.Println(len(raw))
 	// Output:
-	// 24
+	// 8
 }
 
 func ExampleSketch_AppendBinary() {
@@ -55,7 +55,7 @@ func ExampleSketch_AppendBinary() {
 	out, _ := h.AppendBinary([]byte("hdr:"))
 	fmt.Println(string(out[:4]), len(out))
 	// Output:
-	// hdr: 28
+	// hdr: 12
 }
 
 func ExampleSketch_Add() {
