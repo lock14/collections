@@ -200,3 +200,245 @@ func TestLinkedHashSet_MidIterationClear(t *testing.T) {
 		t.Fatalf("Backward mid-iter Clear: seen=%d len=%d", seen, s.Len())
 	}
 }
+
+func TestLinkedHashSet_ArenaCompactAndLRUPrecedence(t *testing.T) {
+	t.Parallel()
+	s := New[int]()
+	s.Clear()
+	if s.hashtable != nil || s.pages != nil {
+		t.Fatal("expected nil storage after empty Clear")
+	}
+
+	// Fragmented compaction across 8 pages.
+	const total = 8 * pageSize
+	for i := range total {
+		s.Add(i)
+	}
+	for i := range total {
+		if i%pageSize != 0 {
+			s.Delete(i)
+		}
+	}
+	if s.Len() != 8 || s.activePages > 2 {
+		t.Fatalf("expected compaction: len=%d activePages=%d", s.Len(), s.activePages)
+	}
+	for i := 0; i < total; i += pageSize {
+		if !s.Has(i) {
+			t.Fatalf("missing %d after compaction", i)
+		}
+	}
+
+	// Map-only shrink via FIFO page draining.
+	s.Clear()
+	for i := range 600 {
+		s.Add(i)
+	}
+	for range 576 {
+		s.PopFirst()
+	}
+	if s.Len() != 24 || s.activePages != 1 || s.peakMapLen > 75 {
+		t.Fatalf("expected map-only shrink: len=%d active=%d peak=%d", s.Len(), s.activePages, s.peakMapLen)
+	}
+
+	// DeleteFunc triggering compaction mid-iteration must visit all live elements.
+	s.Clear()
+	for i := range total {
+		s.Add(i)
+	}
+	s.DeleteFunc(func(v int) bool { return v%pageSize != 0 })
+	if s.Len() != 8 {
+		t.Fatalf("DeleteFunc after compaction: len=%d, want 8", s.Len())
+	}
+
+	// Intersect triggering compaction mid-iteration.
+	s.Clear()
+	keep := New[int]()
+	for i := range total {
+		s.Add(i)
+		if i%pageSize == 0 {
+			keep.Add(i)
+		}
+	}
+	s.Intersect(keep)
+	if s.Len() != 8 {
+		t.Fatalf("Intersect after compaction: len=%d, want 8", s.Len())
+	}
+
+	// Draining a large set resets storage.
+	big := New[int](WithCapacity(256))
+	for i := range 256 {
+		big.Add(i)
+	}
+	for big.Len() > 0 {
+		big.PopLast()
+	}
+	if big.hashtable != nil || big.pages != nil || big.head != 0 || big.tail != 0 {
+		t.Fatal("expected nil arena after draining large set")
+	}
+
+	// NewLRU option precedence.
+	lru := NewLRU[string](2, WithMaxElements(10), WithInsertionOrder())
+	lru.Add("a")
+	lru.Add("b")
+	lru.Add("a") // promotes "a" under access order
+	lru.Add("c") // evicts "b" under maxElements=2
+	if lru.Len() != 2 || lru.Has("b") || !lru.Has("a") || !lru.Has("c") {
+		t.Fatalf("NewLRU options were overridden: %s", lru.String())
+	}
+	lru.AddLast("a")
+	if last, ok := lru.Last(); !ok || last != "a" {
+		t.Fatalf("Last() = (%q, %v), want (a, true)", last, ok)
+	}
+	lru.AddLast("d")
+	if lru.Len() != 2 || lru.Has("c") || !lru.Has("d") {
+		t.Fatalf("AddLast evict failed: %s", lru.String())
+	}
+}
+
+func TestLinkedHashSet_MultiPageIteratorsAndNilPageReuse(t *testing.T) {
+	t.Parallel()
+	const count = 130
+	s := New[int]()
+	for i := range count {
+		s.Add(i)
+	}
+
+	idx := 0
+	for v := range s.All() {
+		if v != idx {
+			t.Fatalf("All[%d] = %d", idx, v)
+		}
+		idx++
+	}
+	if idx != count {
+		t.Fatalf("All count = %d, want %d", idx, count)
+	}
+
+	idx = count - 1
+	for v := range s.Backward() {
+		if v != idx {
+			t.Fatalf("Backward[%d] = %d", idx, v)
+		}
+		idx--
+	}
+	if idx != -1 {
+		t.Fatalf("Backward stopped at %d", idx)
+	}
+
+	// Nil page slot reuse.
+	s2 := New[int]()
+	for i := range 3 * pageSize {
+		s2.Add(i)
+	}
+	s2.Delete(0)
+	s2.Delete(2 * pageSize)
+	for i := pageSize; i < 2*pageSize; i++ {
+		s2.Delete(i)
+	}
+	if s2.pages[1] != nil {
+		t.Fatalf("expected middle page 1 to be released")
+	}
+	for i := range 70 {
+		s2.Add(1000 + i)
+	}
+	if s2.pages[1] == nil || s2.Len() != 2*pageSize-2+70 {
+		t.Fatalf("expected page 1 reused: nil=%v len=%d", s2.pages[1] == nil, s2.Len())
+	}
+}
+
+func TestLinkedHashSet_MaybeShrinkBoundaries(t *testing.T) {
+	t.Parallel()
+
+	// Empty 1-page drain keeps storage.
+	single := New[int]()
+	single.Add(1)
+	single.Delete(1)
+	if len(single.pages) != 1 || single.hashtable == nil {
+		t.Fatalf("1-page drain cleared prematurely: pages=%d htNil=%v", len(single.pages), single.hashtable == nil)
+	}
+
+	// Empty 2-page drain clears storage.
+	two := New[int]()
+	for i := range pageSize + 1 {
+		two.Add(i)
+	}
+	for i := range pageSize + 1 {
+		two.Delete(i)
+	}
+	if len(two.pages) != 0 || two.hashtable != nil {
+		t.Fatalf("2-page drain did not clear: pages=%d htNil=%v", len(two.pages), two.hashtable == nil)
+	}
+
+	// activePages == 3 with 3 live must not compact.
+	three := New[int]()
+	for i := range 3 * pageSize {
+		three.Add(i)
+	}
+	for i := range 3 * pageSize {
+		if i%pageSize != 0 {
+			three.Delete(i)
+		}
+	}
+	if three.activePages != 3 {
+		t.Fatalf("activePages == 3 compacted prematurely: got %d", three.activePages)
+	}
+
+	// activePages == 4: 65 live does not compact; 64 live compacts to 1 full page.
+	four := New[int]()
+	for i := range 4 * pageSize {
+		four.Add(i)
+	}
+	for i := 62; i < 4*pageSize; i++ {
+		if i != pageSize && i != 2*pageSize && i != 3*pageSize {
+			four.Delete(i)
+		}
+	}
+	if four.Len() != 65 || four.activePages != 4 {
+		t.Fatalf("65 live across 4 pages compacted prematurely: len=%d active=%d", four.Len(), four.activePages)
+	}
+	four.Delete(0)
+	if four.Len() != 64 || four.activePages != 1 || len(four.freePages) != 0 {
+		t.Fatalf("64 live compact failed: len=%d active=%d free=%d", four.Len(), four.activePages, len(four.freePages))
+	}
+
+	// Partial compact (63 live) leaves 1 free page.
+	partial := New[int]()
+	for i := range 4 * pageSize {
+		partial.Add(i)
+	}
+	for i := 60; i < 4*pageSize; i++ {
+		if i != pageSize && i != 2*pageSize && i != 3*pageSize {
+			partial.Delete(i)
+		}
+	}
+	if partial.Len() != 63 || partial.activePages != 1 || len(partial.freePages) != 1 {
+		t.Fatalf("partial compact failed: len=%d active=%d free=%d", partial.Len(), partial.activePages, len(partial.freePages))
+	}
+
+	// Map-only shrink boundaries.
+	p511 := New[int]()
+	for i := range 511 {
+		p511.Add(i)
+	}
+	for range 511 - 63 {
+		p511.PopFirst()
+	}
+	if p511.Len() != 63 || p511.peakMapLen != 511 {
+		t.Fatalf("peakMapLen=511 shrunk prematurely: len=%d peak=%d", p511.Len(), p511.peakMapLen)
+	}
+
+	p512 := New[int]()
+	for i := range 512 {
+		p512.Add(i)
+	}
+	for range 512 - 65 {
+		p512.PopFirst()
+	}
+	if p512.Len() != 65 || p512.peakMapLen != 512 {
+		t.Fatalf("peakMapLen=512 shrunk at 65: len=%d peak=%d", p512.Len(), p512.peakMapLen)
+	}
+	p512.PopFirst()
+	if p512.Len() != 64 || p512.peakMapLen != 64 {
+		t.Fatalf("peakMapLen=512 did not shrink at 64: len=%d peak=%d", p512.Len(), p512.peakMapLen)
+	}
+}

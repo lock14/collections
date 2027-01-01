@@ -11,21 +11,72 @@ import (
 func assertLinkedHashMapInvariants[K comparable, V any](t *rapid.T, m *LinkedHashMap[K, V]) {
 	t.Helper()
 	proptest.True(t, "bulk flags quiescent", !m.inBulk && !m.selfIter)
-	if m.list == nil {
-		proptest.Equal(t, "nil list has 0 len", len(m.hashtable), 0)
-		return
+	if m.head == 0 || m.tail == 0 {
+		proptest.Equal(t, "empty head == 0", m.head, int32(0))
+		proptest.Equal(t, "empty tail == 0", m.tail, int32(0))
+		proptest.Equal(t, "empty len == 0", len(m.hashtable), 0)
 	}
-	proptest.True(t, "sentinel links non-nil", m.list.next != nil && m.list.prev != nil)
-	count := 0
-	for cur := m.list.next; cur != m.list; cur = cur.next {
-		proptest.True(t, "hashtable points to node", m.hashtable[cur.key] == cur)
-		proptest.True(t, "prev back-link", cur.next.prev == cur)
-		count++
-		if count > len(m.hashtable) {
-			t.Fatal("cycle detected in doubly linked list")
+	seen := make([][pageSize]bool, len(m.pages))
+	pageLive := make([]int, len(m.pages))
+	live := 0
+	var prev int32
+	for cur := m.head; cur != 0; {
+		raw := cur - 1
+		pid := int(raw >> pageShift)
+		slot := int(raw & pageMask)
+		proptest.True(t, "live pid in range", pid >= 0 && pid < len(m.pages))
+		p := m.pages[pid]
+		proptest.True(t, "live page non-nil", p != nil)
+		proptest.True(t, "live slot < used", slot < int(p.used))
+		proptest.False(t, "no cycle in live list", seen[pid][slot])
+		seen[pid][slot] = true
+		pageLive[pid]++
+		e := p.entries[slot]
+		proptest.Equal(t, "prev back-link", e.prev, prev)
+		proptest.Equal(t, "hashtable points to slot", m.hashtable[e.key], cur)
+		prev = cur
+		cur = e.next
+		live++
+	}
+	proptest.Equal(t, "tail matches last live slot", prev, m.tail)
+	proptest.Equal(t, "live count == len(hashtable)", live, len(m.hashtable))
+
+	active := 0
+	for pid, p := range m.pages {
+		if p == nil {
+			continue
+		}
+		active++
+		proptest.Equal(t, "page live matches walk", int(p.live), pageLive[pid])
+		pageFree := 0
+		for cur := p.freeHead; cur != 0; {
+			slot := int(cur - 1)
+			proptest.True(t, "free slot < used", slot >= 0 && slot < int(p.used))
+			proptest.False(t, "free slot disjoint and acyclic", seen[pid][slot])
+			seen[pid][slot] = true
+			cur = uint8(p.entries[slot].next)
+			pageFree++
+		}
+		proptest.Equal(t, "page live + free == used", int(p.live)+pageFree, int(p.used))
+	}
+	proptest.Equal(t, "activePages matches non-nil pages", m.activePages, active)
+
+	inFreeQueue := make([]bool, len(m.pages))
+	for _, pid := range m.freePages {
+		proptest.True(t, "freePages pid in range", pid >= 0 && int(pid) < len(m.pages))
+		proptest.False(t, "freePages no duplicates", inFreeQueue[pid])
+		inFreeQueue[pid] = true
+		if p := m.pages[pid]; p != nil {
+			proptest.True(t, "queued non-nil page marked inFree", p.inFree)
 		}
 	}
-	proptest.Equal(t, "list count == len(hashtable)", count, len(m.hashtable))
+	for pid, p := range m.pages {
+		if p == nil || p.used < pageSize || p.freeHead != 0 {
+			proptest.True(t, "reusable page is in freePages", inFreeQueue[pid])
+		} else {
+			proptest.False(t, "full page not marked inFree", p.inFree)
+		}
+	}
 }
 
 func TestLinkedHashMap_Properties(t *testing.T) {
@@ -94,14 +145,15 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"Set": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, int]
+				var evictedIdx int32
+				prevActive := m.activePages
 				if bounded && len(order) == limit && findIdx(k) < 0 {
-					evictedNode = m.list.next
+					evictedIdx = m.head
 				}
 				m.Set(k, v)
-				if evictedNode != nil {
+				if evictedIdx != 0 {
 					wModes.Hit("reused_node")
-					proptest.True(t, "evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
+					proptest.True(t, "evicted slot reused", m.hashtable[k] == evictedIdx && m.entryPtr(evictedIdx).key == k && m.activePages == prevActive)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					if access {
@@ -119,13 +171,14 @@ func TestLinkedHashMap_Properties(t *testing.T) {
 			"SetFirst": func(t *rapid.T) {
 				k := keyGen.Draw(t, "k")
 				v := valGen.Draw(t, "v")
-				var evictedNode *node[int, int]
+				var evictedIdx int32
+				prevActive := m.activePages
 				if bounded && len(order) == limit && findIdx(k) < 0 {
-					evictedNode = m.list.prev
+					evictedIdx = m.tail
 				}
 				m.SetFirst(k, v)
-				if evictedNode != nil {
-					proptest.True(t, "SetFirst evicted node reused", evictedNode.key == k && m.hashtable[k] == evictedNode)
+				if evictedIdx != 0 {
+					proptest.True(t, "SetFirst evicted slot reused", m.hashtable[k] == evictedIdx && m.entryPtr(evictedIdx).key == k && m.activePages == prevActive)
 				}
 				if idx := findIdx(k); idx >= 0 {
 					order = slices.Delete(order, idx, idx+1)
