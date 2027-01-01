@@ -24,7 +24,8 @@
 //     avoid heap allocations.
 //   - Comma-OK empty semantics: Empty extractions and peeks (Pop, Peek,
 //     PopFront, PopBack, PeekFront, PeekBack, First, Last, PopFirst, and
-//     PopLast) return (zero, false) instead of panicking.
+//     PopLast) return (zero, false) or (zero, zero, false) instead of
+//     panicking.
 //   - Zero-value safety: Concrete types without a required comparator or
 //     initialization parameters (including hll.Sketch at DefaultPrecision) are
 //     usable at their zero value. Comparator-backed and initialized-only types
@@ -45,5 +46,6 @@
 // # Concurrency
 //
 // Implementations are single-threaded by contract and are not safe for
-// concurrent use without external synchronization.
+// concurrent use without external synchronization. Immutable
+// ahocorasick.Matcher is safe for concurrent read-only use.
 package collections

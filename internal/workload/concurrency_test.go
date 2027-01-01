@@ -33,10 +33,10 @@ import (
 
 // TestConcurrentFrozenReads verifies that read-only methods on populated
 // instances across all 23 public packages are safe for concurrent reads under
-// -race. Mutating-on-read APIs (access-order LinkedHashMap.Get /
-// LinkedHashSet.Has and path-halving DisjointSet.Find / Connected / SetSize)
-// are intentionally excluded; their non-mutating counterparts (Peek, Has, Len,
-// SetCount, All) are exercised instead.
+// -race. Mutating-on-read APIs (access-order LinkedHashMap.Get and
+// path-halving DisjointSet.Find / Connected / SetSize) are intentionally
+// excluded; their non-mutating counterparts (Peek, Has, Len, SetCount, All)
+// are exercised instead.
 func TestConcurrentFrozenReads(t *testing.T) {
 	t.Parallel()
 

@@ -56,13 +56,15 @@ Run all checks and confirm zero errors or warnings before completing any code ch
 
 ```bash
 gofmt -s -w .
+go mod verify
 go mod tidy && git diff --exit-code go.mod go.sum
 go test -race ./...
 go test -v -run 'TestZeroAlloc|TestGC' ./internal/workload
 CGO_ENABLED=0 GOARCH=386 go test ./...
+GOOS=wasip1 GOARCH=wasm go build ./...
 go tool -modfile=tools.mod golangci-lint run ./...
 go tool -modfile=tools.mod govulncheck ./...
 ```
 
-When intentionally changing public APIs, update `api/api.txt` with
-`UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden`.
+Library code supports Go 1.24+; local pinned tooling in `tools.mod` requires Go 1.27+. When intentionally changing
+public APIs, update `api/api.txt` with `UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden`.

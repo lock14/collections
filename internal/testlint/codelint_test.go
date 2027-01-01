@@ -90,6 +90,51 @@ func f(x int) bool {
 			wantRule: "no-any-boxing",
 		},
 		{
+			name: "forbids_any_slice_literal",
+			src: `package p
+func f(x int) {
+	_ = []any{x}
+}
+`,
+			wantRule: "no-any-boxing",
+		},
+		{
+			name: "forbids_any_map_literal",
+			src: `package p
+func f() {
+	_ = map[string]any{}
+}
+`,
+			wantRule: "no-any-boxing",
+		},
+		{
+			name: "forbids_make_any_slice",
+			src: `package p
+func f() {
+	_ = make([]any, 1)
+}
+`,
+			wantRule: "no-any-boxing",
+		},
+		{
+			name: "forbids_empty_interface_conversion",
+			src: `package p
+func f(x int) {
+	_ = interface{}(x)
+}
+`,
+			wantRule: "no-any-boxing",
+		},
+		{
+			name: "forbids_new_empty_interface",
+			src: `package p
+func f() {
+	_ = new(interface{})
+}
+`,
+			wantRule: "no-any-boxing",
+		},
+		{
 			name: "requires_stringer_assert",
 			src: `package p
 type S struct{}

@@ -366,7 +366,7 @@ pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] s
 pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] struct, To V
 pkg github.com/lock14/collections/labeledgraph, type Option func(c *github.com/lock14/collections/labeledgraph.config)
 pkg github.com/lock14/collections/labeledgraph, type Undirected[V comparable, L any] struct
-pkg github.com/lock14/collections/labeledgraph, type Weight interface
+pkg github.com/lock14/collections/labeledgraph, type Weight interface{~int | ~int8 | ~int16 | ~int32 | ~int64 | ~uint | ~uint8 | ~uint16 | ~uint32 | ~uint64 | ~uintptr | ~float32 | ~float64}
 pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.NewLRU[K comparable, V any](maxElements int, opts ...github.com/lock14/collections/linkedhashmap.Option) *github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]
 pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.New[K comparable, V any](opts ...github.com/lock14/collections/linkedhashmap.Option) *github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]
 pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.WithAccessOrder() github.com/lock14/collections/linkedhashmap.Option

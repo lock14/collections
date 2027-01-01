@@ -2,8 +2,8 @@
 // assertion helpers built on pgregory.net/rapid for collections in this
 // repository.
 //
-// Each suite maps directly to a generic interface in package collections and
-// runs every mathematical law as a named subtest so go test -v reads like a
+// Each suite maps directly to an internal/proptest contract interface and runs
+// every mathematical law as a named subtest so go test -v reads like a
 // specification. White-box packages can attach a CheckInternal callback to
 // verify private structural invariants after every state-machine step.
 package proptest

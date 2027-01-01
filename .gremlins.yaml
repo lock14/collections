@@ -48,6 +48,9 @@ unleash:
       github.com/lock14/collections/hll:
         efficacy: 73
         mutant-coverage: 98
+      github.com/lock14/collections/internal/btree:
+        efficacy: 78
+        mutant-coverage: 95
       github.com/lock14/collections/internal/dethash:
         efficacy: 91
         mutant-coverage: 98

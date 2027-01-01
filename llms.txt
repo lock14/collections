@@ -62,6 +62,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - **Standard library interfaces**: Concrete types implement `fmt.Stringer`, `encoding.BinaryMarshaler`,
   `encoding.BinaryUnmarshaler`, `encoding.BinaryAppender`, `io.Writer`, `io.StringWriter`, `io.ByteWriter`,
   `io.WriterTo`, and `io.ReaderAt` where applicable.
-- **Non-concurrent**: Single-threaded by contract; callers manage synchronization.
+- **Non-concurrent**: Single-threaded by contract; callers manage synchronization (immutable `ahocorasick.Matcher` is
+  safe for concurrent read-only use).
 - **Idiomatic Go semantics**: Unnamed `func(a, b T) int` comparators, `iter.Seq` set ops, comma-OK empty returns,
   silent no-op `Delete`, and panic on out-of-bounds indexing or invalid options.

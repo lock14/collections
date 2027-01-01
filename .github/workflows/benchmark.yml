@@ -28,9 +28,15 @@ jobs:
 
       - name: Determine changed packages
         id: set-matrix
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
         run: |
-          if [ "${{ github.event_name }}" == "pull_request" ]; then
-            BASE="origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="origin/${BASE_REF}"
+          elif [ -n "$BEFORE_SHA" ] && ! [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            BASE="$BEFORE_SHA"
           else
             BASE="HEAD~1"
           fi
@@ -53,11 +59,19 @@ jobs:
 
           PKGS=()
           for dir in $(echo "$GO_FILES" | xargs -n1 dirname | sort -u); do
-            # Trigger workload benchmarks when internal/dethash changes.
+            # Trigger workload (and dependent package) benchmarks for internal engines.
             if [ "$dir" = "internal/dethash" ]; then
               if [ -d "internal/workload" ]; then
                 PKGS+=("./internal/workload")
               fi
+              continue
+            fi
+            if [ "$dir" = "internal/btree" ]; then
+              for dep in ./treemap ./treeset ./internal/workload; do
+                if [ -d "$dep" ]; then
+                  PKGS+=("$dep")
+                fi
+              done
               continue
             fi
             # Skip directories without benchmark files (such as root or internal/proptest)
@@ -95,6 +109,7 @@ jobs:
                [ -f "internal/workload/bench_test.go" ]; then
               PKGS+=("./internal/workload")
             fi
+            mapfile -t PKGS < <(printf '%s\n' "${PKGS[@]}" | sort -u)
             JSON=$(printf "%s\n" "${PKGS[@]}" | jq -R . | jq -s -c .)
             echo "Detected packages for benchmark matrix: $JSON"
             {
@@ -134,20 +149,27 @@ jobs:
           go install filippo.io/mostly-harmless/benchdiff@v0.0.0-20261229161507-d814715e66b1
 
       - name: Run benchdiff (Performance Regression Check)
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+          BEFORE_SHA: ${{ github.event.before }}
+          PKG: ${{ matrix.pkg }}
         run: |
-          if [ "${{ github.event_name }}" == "pull_request" ]; then
-            BASE="origin/${{ github.base_ref }}"
+          if [ "$EVENT_NAME" = "pull_request" ]; then
+            BASE="origin/${BASE_REF}"
+          elif [ -n "$BEFORE_SHA" ] && ! [[ "$BEFORE_SHA" =~ ^0+$ ]]; then
+            BASE="$BEFORE_SHA"
           else
             BASE="HEAD~1"
           fi
 
-          echo "Running benchdiff against $BASE on: ${{ matrix.pkg }}"
+          echo "Running benchdiff against $BASE on: $PKG"
 
           # -count=6 allows benchstat to compute valid 95% confidence intervals
           ERR_FILE=$(mktemp)
           set +e
           OUTPUT=$(benchdiff -base-ref "$BASE" -- \
-            -run '^$' -bench . -benchmem -count=6 -benchtime=500ms -timeout=15m "${{ matrix.pkg }}" 2>"$ERR_FILE")
+            -run '^$' -bench . -benchmem -count=6 -benchtime=500ms -timeout=15m "$PKG" 2>"$ERR_FILE")
           EXIT_CODE=$?
           set -e
 
@@ -163,10 +185,10 @@ jobs:
 
           # Write Markdown summary to GitHub Actions Step Summary UI
           {
-            echo "## Benchmark regression check: \`${{ matrix.pkg }}\`"
+            echo "## Benchmark regression check: \`$PKG\`"
             echo ""
             echo "- **Base reference**: \`$BASE\`"
-            echo "- **Tested package**: \`${{ matrix.pkg }}\`"
+            echo "- **Tested package**: \`$PKG\`"
             echo ""
             echo "<details open><summary><b>Benchmark diff report</b></summary>"
             echo ""

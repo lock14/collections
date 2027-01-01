@@ -227,7 +227,7 @@ func formatUnderlyingKind(u types.Type, qual types.Qualifier) string {
 	case *types.Struct:
 		return "struct"
 	case *types.Interface:
-		return "interface"
+		return types.TypeString(u, qual)
 	default:
 		return types.TypeString(u, qual)
 	}

@@ -47,7 +47,21 @@ func CheckCodeDir(root string) ([]Finding, error) {
 			continue
 		}
 		name := e.Name()
-		if name == "internal" || name == "api" || name == "skills" || strings.HasPrefix(name, ".") {
+		if name == "internal" {
+			for _, sub := range []string{"btree", "dethash"} {
+				subDir := filepath.Join(absRoot, "internal", sub)
+				if _, err := os.Stat(subDir); err != nil {
+					continue
+				}
+				pkgFindings, err := checkCodePackage(fset, absRoot, subDir)
+				if err != nil {
+					return nil, err
+				}
+				findings = append(findings, pkgFindings...)
+			}
+			continue
+		}
+		if name == "api" || name == "skills" || strings.HasPrefix(name, ".") {
 			continue
 		}
 		dir := filepath.Join(absRoot, name)
@@ -290,9 +304,22 @@ func checkAnyBoxing(file *ast.File, add func(token.Pos, string, string)) {
 					walk(d.Body)
 				}
 				return false
+			case *ast.CompositeLit:
+				checkNoAnyType(d.Type, add)
 			case *ast.CallExpr:
-				if id, ok := d.Fun.(*ast.Ident); ok && id.Name == "any" && len(d.Args) == 1 {
-					add(id.Pos(), "no-any-boxing", "avoid any(...) boxing conversion")
+				checkNoAnyType(d.Fun, add)
+				if id, ok := d.Fun.(*ast.Ident); ok {
+					if id.Name == "any" && len(d.Args) == 1 {
+						add(id.Pos(), "no-any-boxing", "avoid any(...) boxing conversion")
+					} else if (id.Name == "make" || id.Name == "new") && len(d.Args) >= 1 {
+						checkNoAnyType(d.Args[0], add)
+					}
+				}
+			case *ast.IndexExpr:
+				checkNoAnyType(d.Index, add)
+			case *ast.IndexListExpr:
+				for _, ix := range d.Indices {
+					checkNoAnyType(ix, add)
 				}
 			case *ast.TypeAssertExpr:
 				checkNoAnyType(d.Type, add)
