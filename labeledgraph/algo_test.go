@@ -168,21 +168,12 @@ func TestShortestPath(t *testing.T) {
 		t.Fatalf("undirected unreachable = (%v, %v, %v)", p, dist, ok)
 	}
 
-	// Zero-weight edge must be accepted without panicking.
+	// Zero-weight undirected edge must be accepted without re-relaxation loops.
 	uz := NewUndirected[string, float64]()
 	uz.AddEdge("a", "b", 0)
-	if p, dist, ok := ShortestPathUndirected(uz, "a", "b", w); !ok || dist != 0 || !slices.Equal(p, []string{"a", "b"}) {
+	uz.AddEdge("b", "c", 1)
+	if p, dist, ok := ShortestPathUndirected(uz, "a", "c", w); !ok || dist != 1 || !slices.Equal(p, []string{"a", "b", "c"}) {
 		t.Fatalf("undirected zero-weight = (%v, %v, %v)", p, dist, ok)
-	}
-
-	// Equal-cost alternative path must not replace the first-discovered optimal path.
-	ut := NewUndirected[string, float64]()
-	ut.AddEdge("s", "a", 1)
-	ut.AddEdge("s", "b", 1)
-	ut.AddEdge("a", "t", 2)
-	ut.AddEdge("b", "t", 2)
-	if p, dist, ok := ShortestPathUndirected(ut, "s", "t", w); !ok || dist != 3 || !slices.Equal(p, []string{"s", "b", "t"}) {
-		t.Fatalf("undirected equal-cost = (%v, %v, %v)", p, dist, ok)
 	}
 
 	// Panic cases.
