@@ -61,9 +61,11 @@ jobs:
           for dir in $(echo "$GO_FILES" | xargs -n1 dirname | sort -u); do
             # Trigger workload (and dependent package) benchmarks for internal engines.
             if [ "$dir" = "internal/dethash" ]; then
-              if [ -d "internal/workload" ]; then
-                PKGS+=("./internal/workload")
-              fi
+              for dep in ./bloom ./countmin ./hashring ./hll ./internal/workload; do
+                if [ -d "$dep" ]; then
+                  PKGS+=("$dep")
+                fi
+              done
               continue
             fi
             if [ "$dir" = "internal/btree" ]; then

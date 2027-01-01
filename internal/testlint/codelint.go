@@ -41,18 +41,29 @@ func CheckCodeDir(root string) ([]Finding, error) {
 	}
 
 	fset := token.NewFileSet()
-	var findings []Finding
+	findings, err := checkCodePackage(fset, absRoot, absRoot)
+	if err != nil {
+		return nil, err
+	}
 	for _, e := range entries {
 		if !e.IsDir() {
 			continue
 		}
 		name := e.Name()
 		if name == "internal" {
-			for _, sub := range []string{"btree", "dethash"} {
-				subDir := filepath.Join(absRoot, "internal", sub)
-				if _, err := os.Stat(subDir); err != nil {
+			subEntries, err := os.ReadDir(filepath.Join(absRoot, "internal"))
+			if err != nil {
+				return nil, err
+			}
+			for _, se := range subEntries {
+				if !se.IsDir() {
 					continue
 				}
+				sub := se.Name()
+				if sub == "proptest" || sub == "workload" || sub == "testlint" || strings.HasPrefix(sub, ".") {
+					continue
+				}
+				subDir := filepath.Join(absRoot, "internal", sub)
 				pkgFindings, err := checkCodePackage(fset, absRoot, subDir)
 				if err != nil {
 					return nil, err
@@ -306,12 +317,25 @@ func checkAnyBoxing(file *ast.File, add func(token.Pos, string, string)) {
 				return false
 			case *ast.CompositeLit:
 				checkNoAnyType(d.Type, add)
+			case *ast.CaseClause:
+				for _, expr := range d.List {
+					checkNoAnyType(expr, add)
+				}
+				for _, st := range d.Body {
+					walk(st)
+				}
+				return false
 			case *ast.CallExpr:
+				if id, ok := d.Fun.(*ast.Ident); ok && id.Name == "any" && len(d.Args) == 1 {
+					add(id.Pos(), "no-any-boxing", "avoid any(...) boxing conversion")
+					for _, arg := range d.Args {
+						walk(arg)
+					}
+					return false
+				}
 				checkNoAnyType(d.Fun, add)
 				if id, ok := d.Fun.(*ast.Ident); ok {
-					if id.Name == "any" && len(d.Args) == 1 {
-						add(id.Pos(), "no-any-boxing", "avoid any(...) boxing conversion")
-					} else if (id.Name == "make" || id.Name == "new") && len(d.Args) >= 1 {
+					if (id.Name == "make" || id.Name == "new") && len(d.Args) >= 1 {
 						checkNoAnyType(d.Args[0], add)
 					}
 				}
@@ -339,9 +363,17 @@ func checkNoAnyType(expr ast.Expr, add func(token.Pos, string, string)) {
 		if e.Name == "any" {
 			add(e.Pos(), "no-any-boxing", "avoid any outside type parameter constraints")
 		}
+	case *ast.ParenExpr:
+		checkNoAnyType(e.X, add)
 	case *ast.InterfaceType:
 		if e.Methods == nil || len(e.Methods.List) == 0 {
 			add(e.Pos(), "no-any-boxing", "avoid interface{} outside type parameter constraints")
+			return
+		}
+		for _, fld := range e.Methods.List {
+			if len(fld.Names) == 0 {
+				checkNoAnyType(fld.Type, add)
+			}
 		}
 	case *ast.StarExpr:
 		checkNoAnyType(e.X, add)

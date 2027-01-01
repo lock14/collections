@@ -58,6 +58,16 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "ahocorasick/Count", func() { allocSinkInt = ac.Count(acBytes) })
 	assertZeroAllocs(t, "ahocorasick/CountString", func() { allocSinkInt = ac.CountString("xxalphayy") })
 	assertZeroAllocs(t, "ahocorasick/PatternCount", func() { allocSinkInt = ac.PatternCount() })
+	assertZeroAllocs(t, "ahocorasick/FindAll", func() {
+		for m := range ac.FindAll(acBytes) {
+			allocSinkInt = m.Pattern
+		}
+	})
+	assertZeroAllocs(t, "ahocorasick/FindAllString", func() {
+		for m := range ac.FindAllString("xxalphayy") {
+			allocSinkInt = m.Pattern
+		}
+	})
 
 	dq := arraydeque.New[int]()
 	dq.PushBack(1)
@@ -88,6 +98,10 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "bitset/BitLen", func() { allocSinkInt = bs.BitLen() })
 	assertZeroAllocs(t, "bitset/First", func() { allocSinkInt, allocSinkBool = bs.First() })
 	assertZeroAllocs(t, "bitset/Last", func() { allocSinkInt, allocSinkBool = bs.Last() })
+	assertZeroAllocs(t, "bitset/Floor", func() { allocSinkInt, allocSinkBool = bs.Floor(60) })
+	assertZeroAllocs(t, "bitset/Ceiling", func() { allocSinkInt, allocSinkBool = bs.Ceiling(60) })
+	assertZeroAllocs(t, "bitset/Lower", func() { allocSinkInt, allocSinkBool = bs.Lower(70) })
+	assertZeroAllocs(t, "bitset/Higher", func() { allocSinkInt, allocSinkBool = bs.Higher(5) })
 
 	bf := bloom.New[string](128, 0.01)
 	bf.Add("alpha")
@@ -129,7 +143,10 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	hr := hashring.New()
 	hr.Add("node-a")
 	hr.Add("node-b")
+	hrKey := []byte("key")
 	assertZeroAllocs(t, "hashring/Get", func() { allocSinkString, allocSinkBool = hr.Get("key") })
+	assertZeroAllocs(t, "hashring/GetBytes", func() { allocSinkString, allocSinkBool = hr.GetBytes(hrKey) })
+	assertZeroAllocs(t, "hashring/Weight", func() { allocSinkInt, allocSinkBool = hr.Weight("node-a") })
 	assertZeroAllocs(t, "hashring/Has", func() { allocSinkBool = hr.Has("node-a") })
 	assertZeroAllocs(t, "hashring/Len", func() { allocSinkInt = hr.Len() })
 
@@ -162,8 +179,19 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "labeledgraph/HasVertex", func() { allocSinkBool = lg.HasVertex("a") })
 	assertZeroAllocs(t, "labeledgraph/HasEdge", func() { allocSinkBool = lg.HasEdge("a", "b") })
 	assertZeroAllocs(t, "labeledgraph/Label", func() { allocSinkInt, allocSinkBool = lg.Label("a", "b") })
+	assertZeroAllocs(t, "labeledgraph/Directed.Degree", func() { allocSinkInt, allocSinkBool = lg.Degree("a") })
+	assertZeroAllocs(t, "labeledgraph/Directed.OutDegree", func() { allocSinkInt, allocSinkBool = lg.OutDegree("a") })
+	assertZeroAllocs(t, "labeledgraph/Directed.InDegree", func() { allocSinkInt, allocSinkBool = lg.InDegree("b") })
 	assertZeroAllocs(t, "labeledgraph/VertexCount", func() { allocSinkInt = lg.VertexCount() })
 	assertZeroAllocs(t, "labeledgraph/EdgeCount", func() { allocSinkInt = lg.EdgeCount() })
+	lug := labeledgraph.NewUndirected[string, int]()
+	lug.AddEdge("a", "b", 5)
+	assertZeroAllocs(t, "labeledgraph/Undirected.HasVertex", func() { allocSinkBool = lug.HasVertex("a") })
+	assertZeroAllocs(t, "labeledgraph/Undirected.HasEdge", func() { allocSinkBool = lug.HasEdge("a", "b") })
+	assertZeroAllocs(t, "labeledgraph/Undirected.Label", func() { allocSinkInt, allocSinkBool = lug.Label("a", "b") })
+	assertZeroAllocs(t, "labeledgraph/Undirected.Degree", func() { allocSinkInt, allocSinkBool = lug.Degree("a") })
+	assertZeroAllocs(t, "labeledgraph/Undirected.VertexCount", func() { allocSinkInt = lug.VertexCount() })
+	assertZeroAllocs(t, "labeledgraph/Undirected.EdgeCount", func() { allocSinkInt = lug.EdgeCount() })
 
 	lhm := linkedhashmap.NewLRU[int, int](4)
 	lhm.Set(1, 10)
@@ -245,6 +273,7 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "rope/OffsetToLineCol", func() { allocSinkInt, allocSinkInt = rp.OffsetToLineCol(6) })
 	assertZeroAllocs(t, "rope/LineColToOffset", func() { allocSinkInt = rp.LineColToOffset(1, 2) })
 	assertZeroAllocs(t, "rope/ReadAt", func() { allocSinkInt, _ = rp.ReadAt(rpReadBuf, 3) })
+	assertZeroAllocs(t, "rope/SliceSingleLeaf", func() { allocSinkString = rp.Slice(0, 5) })
 
 	tm := treemap.New[string, int]()
 	tm.Set("a", 1)
@@ -254,6 +283,10 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "treemap/First", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.First() })
 	assertZeroAllocs(t, "treemap/Last", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.Last() })
 	assertZeroAllocs(t, "treemap/Len", func() { allocSinkInt = tm.Len() })
+	assertZeroAllocs(t, "treemap/Floor", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.Floor("b") })
+	assertZeroAllocs(t, "treemap/Ceiling", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.Ceiling("a") })
+	assertZeroAllocs(t, "treemap/Lower", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.Lower("b") })
+	assertZeroAllocs(t, "treemap/Higher", func() { allocSinkString, allocSinkInt, allocSinkBool = tm.Higher("a") })
 
 	ts := treeset.New[string]()
 	ts.Add("a")
@@ -262,6 +295,10 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "treeset/First", func() { allocSinkString, allocSinkBool = ts.First() })
 	assertZeroAllocs(t, "treeset/Last", func() { allocSinkString, allocSinkBool = ts.Last() })
 	assertZeroAllocs(t, "treeset/Len", func() { allocSinkInt = ts.Len() })
+	assertZeroAllocs(t, "treeset/Floor", func() { allocSinkString, allocSinkBool = ts.Floor("b") })
+	assertZeroAllocs(t, "treeset/Ceiling", func() { allocSinkString, allocSinkBool = ts.Ceiling("a") })
+	assertZeroAllocs(t, "treeset/Lower", func() { allocSinkString, allocSinkBool = ts.Lower("b") })
+	assertZeroAllocs(t, "treeset/Higher", func() { allocSinkString, allocSinkBool = ts.Higher("a") })
 
 	sm := trie.NewMap[int]()
 	sm.Set("alpha", 1)
@@ -286,4 +323,8 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "trie/SliceSet.Has", func() { allocSinkBool = sls.Has(trieKey) })
 	assertZeroAllocs(t, "trie/SliceSet.HasPrefix", func() { allocSinkBool = sls.HasPrefix(trieKey[:2]) })
 	assertZeroAllocs(t, "trie/SliceSet.Len", func() { allocSinkInt = sls.Len() })
+	assertZeroAllocs(t, "trie/StringMap.LongestPrefixOf", func() { allocSinkString, allocSinkInt, allocSinkBool = sm.LongestPrefixOf("alphabet") })
+	assertZeroAllocs(t, "trie/StringSet.LongestPrefixOf", func() { allocSinkString, allocSinkBool = ss.LongestPrefixOf("alphabet") })
+	// SliceMap.LongestPrefixOf and SliceSet.LongestPrefixOf intentionally allocate
+	// a defensive copy of the matched prefix slice so callers cannot alias query.
 }

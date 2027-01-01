@@ -504,3 +504,74 @@ func Do() {}
 		})
 	}
 }
+
+func TestCheckDir_HardenedRules(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name     string
+		rel      string
+		src      string
+		wantRule string
+	}{
+		{
+			name:     "block_comment_ignore_rejected",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport \"testing\"\n/* testlint:ignore no-assertions: nope */\nfunc TestEmpty(t *testing.T) {}\n",
+			wantRule: "no-assertions",
+		},
+		{
+			name:     "empty_subtest_fails_no_assertions",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport \"testing\"\nfunc TestEmptySub(t *testing.T) { t.Run(\"sub\", func(t *testing.T) {}) }\n",
+			wantRule: "no-assertions",
+		},
+		{
+			name:     "bare_skip_fails_no_assertions",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport \"testing\"\nfunc TestSkipOnly(t *testing.T) { t.Skip(\"skip\") }\n",
+			wantRule: "no-assertions",
+		},
+		{
+			name:     "proptest_collect_only_fails_no_assertions",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport (\n\t\"testing\"\n\t\"github.com/lock14/collections/internal/proptest\"\n)\nfunc TestObsOnly(t *testing.T) { _ = proptest.CollectSeq[int](nil) }\n",
+			wantRule: "no-assertions",
+		},
+		{
+			name:     "nested_fuzz_early_return",
+			rel:      "p/p_test.go",
+			src:      "package p\nimport \"testing\"\nfunc FuzzNested(f *testing.F) {\n\tf.Fuzz(func(t *testing.T, n int) {\n\t\tif n > 0 {\n\t\t\tfor range n {\n\t\t\t\treturn\n\t\t\t}\n\t\t}\n\t\tt.Fatal(\"post\")\n\t})\n}\n",
+			wantRule: "fuzz-early-return-before-assert",
+		},
+		{
+			name:     "reversed_zero_lt_peak_guard",
+			rel:      "workload/mem_test.go",
+			src:      "package workload\nimport \"testing\"\nfunc TestMem(t *testing.T) {\n\tpeak := 1\n\tif 0 < peak {\n\t\tt.Log(peak)\n\t}\n}\n",
+			wantRule: "raw-peak-guard",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			full := filepath.Join(dir, tc.rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(tc.src), 0o600); err != nil {
+				t.Fatal(err)
+			}
+			findings, err := CheckDir(dir)
+			if err != nil {
+				t.Fatalf("CheckDir: %v", err)
+			}
+			for _, f := range findings {
+				if f.Rule == tc.wantRule {
+					return
+				}
+			}
+			t.Fatalf("expected rule %q, got %v", tc.wantRule, findings)
+		})
+	}
+}

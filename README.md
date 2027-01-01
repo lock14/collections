@@ -135,7 +135,7 @@ handling, and concurrency:
 
 - **Zero-allocation reads**: Read operations such as `Get`, `Has`, `Peek`, and `Len` perform zero heap allocations.
 - **Zero-value safety**:
-  - Parameterless types work immediately at their zero value.
+  - Non-comparator types without required parameters work immediately at their zero value.
   - Initialized-only types treat zero-value reads as empty and panic on mutation. These include `treemap`, `treeset`,
     `heap`, `prioritymap`, and `intervaltree`.
   - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, and `countmin`. Zero-value `hll.Sketch` is

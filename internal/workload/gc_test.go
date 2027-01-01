@@ -211,6 +211,32 @@ func TestGC_SlotRetention(t *testing.T) {
 		ug.AddEdge("a", "c", uc)
 		ug.Clear()
 		assertCollected(t, "Undirected.Clear", wpuc, ug)
+
+		dOld, wpDOld := newTrackedPayload(9)
+		dNew, _ := newTrackedPayload(10)
+		dg.AddEdge("x", "y", dOld)
+		dg.AddEdge("x", "y", dNew)
+		assertCollected(t, "Directed.OverwriteEdgeLabel", wpDOld, dg)
+
+		uOld, wpUOld := newTrackedPayload(11)
+		uNew, _ := newTrackedPayload(12)
+		ug.AddEdge("x", "y", uOld)
+		ug.AddEdge("x", "y", uNew)
+		assertCollected(t, "Undirected.OverwriteEdgeLabel", wpUOld, ug)
+
+		dgv := labeledgraph.NewDirected[*sessionPayload, int]()
+		dv1, wpDV1 := newTrackedPayload(13)
+		dv2, _ := newTrackedPayload(14)
+		dgv.AddEdge(dv1, dv2, 1)
+		dgv.DeleteVertex(dv1)
+		assertCollected(t, "Directed.DeletePointerVertex", wpDV1, dgv)
+
+		ugv := labeledgraph.NewUndirected[*sessionPayload, int]()
+		uv1, wpUV1 := newTrackedPayload(15)
+		uv2, _ := newTrackedPayload(16)
+		ugv.AddEdge(uv1, uv2, 1)
+		ugv.DeleteVertex(uv1)
+		assertCollected(t, "Undirected.DeletePointerVertex", wpUV1, ugv)
 	})
 
 	t.Run("linkedhashmap", func(t *testing.T) {
@@ -302,6 +328,17 @@ func TestGC_SlotRetention(t *testing.T) {
 		pm.Set(pc, 4)
 		pm.Clear()
 		assertCollected(t, "Clear", wpc, pm)
+
+		pmp := prioritymap.NewFunc[string, *sessionPayload](func(a, b *sessionPayload) int {
+			return int(a.Data[0]) - int(b.Data[0])
+		})
+		prOld, wpPrOld := newTrackedPayload(5)
+		prNew, _ := newTrackedPayload(6)
+		pmp.Set("k", prOld)
+		pmp.Set("k", prNew)
+		assertCollected(t, "PriorityOverwrite", wpPrOld, pmp)
+		_, _, _ = pmp.Pop()
+		assertCollected(t, "PriorityPop", weak.Make(prNew), pmp)
 	})
 
 	t.Run("ringbuffer", func(t *testing.T) {
@@ -345,6 +382,22 @@ func TestGC_SlotRetention(t *testing.T) {
 		m.Set(5, pc)
 		m.Clear()
 		assertCollected(t, "Clear", wpc, m)
+
+		owOld, wpOwOld := newTrackedPayload(6)
+		owNew, _ := newTrackedPayload(7)
+		m.Set(10, owOld)
+		m.Set(10, owNew)
+		assertCollected(t, "ValueOverwrite", wpOwOld, m)
+
+		mk := treemap.NewFunc[*sessionPayload, int](func(a, b *sessionPayload) int {
+			return int(a.Data[0]) - int(b.Data[0])
+		})
+		kp1, wpKp1 := newTrackedPayload(8)
+		kp2, _ := newTrackedPayload(9)
+		mk.Set(kp1, 1)
+		mk.Set(kp2, 2)
+		mk.Delete(kp1)
+		assertCollected(t, "PointerKeyDelete", wpKp1, mk)
 	})
 
 	t.Run("treeset", func(t *testing.T) {
@@ -399,5 +452,15 @@ func TestGC_SlotRetention(t *testing.T) {
 		slm.Set([]byte("gamma"), spc)
 		slm.Clear()
 		assertCollected(t, "SliceMap.Clear", swpc, slm)
+
+		dp1, wpDP1 := newTrackedPayload(7)
+		sm.Set("pref/one", dp1)
+		sm.DeletePrefix("pref/")
+		assertCollected(t, "StringMap.DeletePrefix", wpDP1, sm)
+
+		sdp1, wpSDP1 := newTrackedPayload(8)
+		slm.Set([]byte("pref/one"), sdp1)
+		slm.DeletePrefix([]byte("pref/"))
+		assertCollected(t, "SliceMap.DeletePrefix", wpSDP1, slm)
 	})
 }

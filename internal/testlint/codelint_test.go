@@ -190,3 +190,87 @@ type S struct{}
 		})
 	}
 }
+
+func TestCheckCodeDir_HardenedRules(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name      string
+		rel       string
+		src       string
+		wantCount int
+		wantRule  string
+	}{
+		{
+			name:      "root_package_scanned",
+			rel:       "root.go",
+			src:       "package root\nvar x any\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+		{
+			name:      "internal_non_test_scanned",
+			rel:       "internal/other/other.go",
+			src:       "package other\nvar x any\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+		{
+			name:      "internal_testlint_skipped",
+			rel:       "internal/testlint/skip.go",
+			src:       "package testlint\nvar x any\n",
+			wantCount: 0,
+		},
+		{
+			name:      "paren_any_expr",
+			rel:       "p/p.go",
+			src:       "package p\ntype T = *(any)\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+		{
+			name:      "case_clause_any",
+			rel:       "p/p.go",
+			src:       "package p\nfunc f(x interface{ m() }) {\n\tswitch x.(type) {\n\tcase any:\n\t}\n}\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+		{
+			name:      "embedded_any_in_interface",
+			rel:       "p/p.go",
+			src:       "package p\ntype I interface{ any }\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+		{
+			name:      "single_finding_for_any_call",
+			rel:       "p/p.go",
+			src:       "package p\nfunc f() { _ = any(1) }\n",
+			wantCount: 1,
+			wantRule:  "no-any-boxing",
+		},
+	}
+	for _, tc := range cases {
+		tc := tc
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			full := filepath.Join(dir, tc.rel)
+			if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			if err := os.WriteFile(full, []byte(tc.src), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			findings, err := CheckCodeDir(dir)
+			if err != nil {
+				t.Fatalf("CheckCodeDir failed: %v", err)
+			}
+			if len(findings) != tc.wantCount {
+				t.Fatalf("got %d findings (%v), want %d", len(findings), findings, tc.wantCount)
+			}
+			if tc.wantRule != "" && findings[0].Rule != tc.wantRule {
+				t.Fatalf("got rule %q, want %q", findings[0].Rule, tc.wantRule)
+			}
+		})
+	}
+}

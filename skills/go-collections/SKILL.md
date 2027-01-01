@@ -77,7 +77,7 @@ go doc github.com/lock14/collections/<pkg>
   - Ordered lookups follow the same rule: `First`, `Last`, `PopFirst`, and `PopLast`.
   - `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
 - **Zero-value safety**:
-  - Parameterless types work immediately at their zero value.
+  - Non-comparator types without required parameters work immediately at their zero value.
   - Initialized-only types treat zero-value reads as empty and panic on mutation until constructed.
   - This applies to `treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `prioritymap.PriorityMap`, and
     `intervaltree.Tree`.
