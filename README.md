@@ -115,7 +115,7 @@ Concrete implementations live in dedicated subpackages:
 | [`hashset`](https://pkg.go.dev/github.com/lock14/collections/hashset) | Set | `HashSet[T]` | Hash-backed unique element set (`New`) |
 | [`heap`](https://pkg.go.dev/github.com/lock14/collections/heap) | Priority queue | `Heap[T]` | Binary heap (`New`, `NewMax`, and `NewFunc`) |
 | [`hll`](https://pkg.go.dev/github.com/lock14/collections/hll) | Probabilistic sketch | `Sketch` | Mergeable serializable HyperLogLog cardinality estimator (`New`) |
-| [`intervaltree`](https://pkg.go.dev/github.com/lock14/collections/intervaltree) | Interval tree | `Tree[K, V]` | Augmented AVL tree for half-open `[Start, End)` overlap and point queries (`New` and `NewFunc`) |
+| [`intervaltree`](https://pkg.go.dev/github.com/lock14/collections/intervaltree) | Interval tree | `Tree[K, V]` | Augmented B+ tree for half-open `[Start, End)` overlap and point queries (`New` and `NewFunc`) |
 | [`labeledgraph`](https://pkg.go.dev/github.com/lock14/collections/labeledgraph) | Graph | `Undirected[V, L]`, `Directed[V, L]` | Labeled graphs with topo sort, cycle detection, SCC, components, and Dijkstra shortest paths (`NewUndirected`, `NewDirected`) |
 | [`linkedhashmap`](https://pkg.go.dev/github.com/lock14/collections/linkedhashmap) | Map | `LinkedHashMap[K, V]` | Sequenced map with insertion or access order (`New` and `NewLRU`) |
 | [`linkedhashset`](https://pkg.go.dev/github.com/lock14/collections/linkedhashset) | Set | `LinkedHashSet[T]` | Sequenced set with insertion or access order (`New` and `NewLRU`) |

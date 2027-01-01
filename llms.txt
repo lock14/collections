@@ -34,7 +34,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 - [heap](https://pkg.go.dev/github.com/lock14/collections/heap): Binary heap priority queue.
 - [hll](https://pkg.go.dev/github.com/lock14/collections/hll): Mergeable serializable HyperLogLog cardinality
   estimator.
-- [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented AVL interval tree for
+- [intervaltree](https://pkg.go.dev/github.com/lock14/collections/intervaltree): Augmented B+ interval tree for
   `[Start, End)`.
 - [labeledgraph](https://pkg.go.dev/github.com/lock14/collections/labeledgraph): Edge-labeled `Undirected[V, L]` and
   `Directed[V, L]` graphs with DAG, SCC, and Dijkstra algorithms.

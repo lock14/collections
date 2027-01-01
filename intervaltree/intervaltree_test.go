@@ -289,9 +289,7 @@ func TestTree_DeleteRotationsAndTieBreaking(t *testing.T) {
 			if tr.Has(tc.del[0], tc.del[1]) || tr.Len() != len(tc.insert)-1 {
 				t.Fatalf("unexpected state after delete: len=%d", tr.Len())
 			}
-			if b := nodeHeight(tr.root.left) - nodeHeight(tr.root.right); b < -1 || b > 1 {
-				t.Fatalf("root unbalanced after delete: balance=%d", b)
-			}
+			checkIntervalTreeTest(t, tr)
 		})
 	}
 
@@ -311,5 +309,193 @@ func TestTree_DeleteRotationsAndTieBreaking(t *testing.T) {
 	tr.Delete(10, 20)
 	if tr.Has(10, 20) || !tr.Has(10, 15) || !tr.Has(10, 30) {
 		t.Fatalf("same-start delete affected sibling interval")
+	}
+}
+
+func TestTree_MultiLevelSplitsAndRebalance(t *testing.T) {
+	t.Parallel()
+
+	// Ascending, descending, and interleaved inserts exercise leaf and branch
+	// splits on both idx < min and idx >= min paths and reach height >= 3.
+	t.Run("ascending_descending_interleaved_splits", func(t *testing.T) {
+		t.Parallel()
+		for _, mode := range []string{"asc", "desc", "interleaved"} {
+			tr := New[int, int]()
+			const count = 2600
+			for i := range count {
+				var k int
+				switch mode {
+				case "asc":
+					k = i * 4
+				case "desc":
+					k = (count - 1 - i) * 4
+				default:
+					if i%2 == 0 {
+						k = (i / 2) * 4
+					} else {
+						k = (count - 1 - i/2) * 4
+					}
+				}
+				tr.Set(k, k+3, k)
+			}
+			checkIntervalTreeTest(t, tr)
+			if h := tr.treeHeight(); h < 3 {
+				t.Fatalf("%s: expected height >= 3, got %d", mode, h)
+			}
+			if tr.Len() != count {
+				t.Fatalf("%s: Len() = %d, want %d", mode, tr.Len(), count)
+			}
+			// Delete from left, middle, and right to exercise borrow-left,
+			// borrow-right, merge-left, and merge-right on leaves and branches.
+			for i := 0; i < count; i += 3 {
+				k := i * 4
+				tr.Delete(k, k+3)
+			}
+			checkIntervalTreeTest(t, tr)
+			for i := count - 1; i >= count/2; i-- {
+				k := i * 4
+				tr.Delete(k, k+3)
+			}
+			checkIntervalTreeTest(t, tr)
+			for i := 0; i < count/2; i++ {
+				k := i * 4
+				tr.Delete(k, k+3)
+			}
+			checkIntervalTreeTest(t, tr)
+			if tr.Len() != 0 {
+				t.Fatalf("%s: expected empty tree, got %d", mode, tr.Len())
+			}
+		}
+	})
+
+	// Explicit leaf and branch borrow/merge with maxEnd updates on borrowed
+	// items and deleted maxEnd.
+	t.Run("rebalance_and_maxEnd_propagation", func(t *testing.T) {
+		t.Parallel()
+		tr := New[int, int]()
+		const n = 2500
+		for i := range n {
+			tr.Set(i*10, i*10+5, i)
+		}
+		// Add a spanning interval in child 0 to force maxEnd tracking through
+		// branch splits, borrows, and merges.
+		tr.Set(0, n*10+100, -1)
+		checkIntervalTreeTest(t, tr)
+
+		// Delete from the left half so borrow-right and merge-right fire.
+		for i := 1; i < 600; i++ {
+			tr.Delete(i*10, i*10+5)
+		}
+		checkIntervalTreeTest(t, tr)
+		// Delete from the right half so borrow-left and merge-left fire.
+		for i := n - 1; i >= 1800; i-- {
+			tr.Delete(i*10, i*10+5)
+		}
+		checkIntervalTreeTest(t, tr)
+		// Delete the spanning interval and verify maxEnd recomputes downward.
+		tr.Delete(0, n*10+100)
+		checkIntervalTreeTest(t, tr)
+		if tr.HasOverlap(n*10, n*10+50) {
+			t.Fatal("stale maxEnd after deleting spanning interval")
+		}
+	})
+}
+
+func TestTree_HasOverlapAndQueryBranches(t *testing.T) {
+	t.Parallel()
+
+	// Single-leaf branches.
+	lf := New[int, int]()
+	if lf.HasOverlap(0, 10) || lf.HasOverlap(5, 5) {
+		t.Fatal("empty single-leaf HasOverlap should be false")
+	}
+	lf.Set(10, 20, 1)
+	lf.Set(30, 40, 2)
+	if lf.HasOverlap(40, 50) {
+		t.Fatal("expected maxEnd <= start miss on single leaf")
+	}
+	if lf.HasOverlap(20, 30) {
+		t.Fatal("expected gap miss on single leaf")
+	}
+	if !lf.HasOverlap(15, 25) || !lf.HasOverlap(35, 45) {
+		t.Fatal("expected overlap hit on single leaf")
+	}
+	if len(slices.Collect(lf.Overlapping(40, 50))) != 0 {
+		t.Fatal("expected empty Overlapping when maxEnd <= start")
+	}
+	if len(slices.Collect(lf.Containing(40))) != 0 {
+		t.Fatal("expected empty Containing when maxEnd <= point")
+	}
+	if len(slices.Collect(lf.Containing(25))) != 0 {
+		t.Fatal("expected empty Containing in gap")
+	}
+
+	// Multi-level height == 2 and height >= 3 branches.
+	tr := New[int, int]()
+	for i := range 2200 {
+		tr.Set(i*10, i*10+4, i)
+	}
+	// Spanning interval inside child 0 triggers early true at i < hi-1.
+	tr.Set(0, 50_000, -1)
+	if !tr.HasOverlap(10_000, 10_002) {
+		t.Fatal("expected early true from childMaxEnd[0]")
+	}
+	// Miss where maxEnd <= start.
+	if tr.HasOverlap(50_000, 60_000) {
+		t.Fatal("expected root maxEnd <= start miss")
+	}
+	tr.Delete(0, 50_000)
+	// hi == 0 (query ends before firstStart[0]).
+	if tr.HasOverlap(-100, 0) {
+		t.Fatal("expected hi == 0 miss")
+	}
+	// childMaxEnd[last] <= start miss.
+	if tr.HasOverlap(504, 510) {
+		t.Fatal("expected gap miss between intervals")
+	}
+	// Descent into last leaf: hit and miss.
+	if !tr.HasOverlap(501, 503) {
+		t.Fatal("expected last-leaf overlap hit")
+	}
+	if tr.HasOverlap(505, 509) {
+		t.Fatal("expected last-leaf overlap miss")
+	}
+	// Early break on multi-level All, Overlapping, Containing.
+	n := 0
+	for range tr.All() {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Fatalf("multi-level All early break = %d", n)
+	}
+	n = 0
+	for range tr.Overlapping(0, 22_000) {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Fatalf("multi-level Overlapping early break = %d", n)
+	}
+	n = 0
+	for range tr.Containing(502) {
+		n++
+		break
+	}
+	if n != 1 {
+		t.Fatalf("multi-level Containing early break = %d", n)
+	}
+	if len(slices.Collect(tr.Overlapping(50_000, 60_000))) != 0 {
+		t.Fatal("expected empty multi-level Overlapping when maxEnd <= start")
+	}
+	if len(slices.Collect(tr.Containing(50_000))) != 0 {
+		t.Fatal("expected empty multi-level Containing when maxEnd <= point")
+	}
+	// Prune child branches where childMaxEnd[i] <= start / point.
+	if got := len(slices.Collect(tr.Overlapping(10_000, 10_004))); got != 1 {
+		t.Fatalf("expected 1 overlapping interval, got %d", got)
+	}
+	if got := len(slices.Collect(tr.Containing(10_002))); got != 1 {
+		t.Fatalf("expected 1 containing interval, got %d", got)
 	}
 }
