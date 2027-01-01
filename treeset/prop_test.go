@@ -23,20 +23,20 @@ func TestTreeSet_Properties(t *testing.T) {
 		})
 	})
 
-	t.Run("Degree2_MinimumBTree", func(t *testing.T) {
+	t.Run("WideRange_MultiLeaf", func(t *testing.T) {
 		proptest.SortedSet(t, proptest.SortedSetSpec[*TreeSet[int], int]{
-			New:     func() *TreeSet[int] { return New[int](WithDegree(2)) },
-			Elem:    rapid.IntRange(-40, 40),
-			Query:   rapid.IntRange(-50, 50),
+			New:     func() *TreeSet[int] { return New[int]() },
+			Elem:    rapid.IntRange(-300, 300),
+			Query:   rapid.IntRange(-320, 320),
 			Compare: cmp.Compare[int],
 		})
 	})
 
-	t.Run("ReverseComparator_Degree3", func(t *testing.T) {
+	t.Run("ReverseComparator", func(t *testing.T) {
 		rev := func(a, b int) int { return cmp.Compare(b, a) }
 		proptest.SortedSet(t, proptest.SortedSetSpec[*TreeSet[int], int]{
 			New: func() *TreeSet[int] {
-				return NewFunc[int](rev, WithDegree(3))
+				return NewFunc[int](rev)
 			},
 			Elem:    rapid.IntRange(-40, 40),
 			Query:   rapid.IntRange(-50, 50),
@@ -50,7 +50,7 @@ func TestTreeSet_Properties(t *testing.T) {
 			tag string
 		}
 		byKey := func(a, b item) int { return cmp.Compare(a.key, b.key) }
-		s := NewFunc[item](byKey, WithDegree(2))
+		s := NewFunc[item](byKey)
 
 		k := rapid.IntRange(-20, 20).Draw(t, "k")
 		s.Add(item{key: k, tag: "first"})
@@ -74,7 +74,7 @@ func TestTreeSet_Properties(t *testing.T) {
 
 	proptest.Check(t, "NonComparable/Slice_elements_ordered_by_slices_Compare", func(t *rapid.T) {
 		xss := rapid.SliceOfN(rapid.SliceOfN(rapid.IntRange(-5, 5), 0, 5), 0, 25).Draw(t, "xss")
-		s := NewFunc[[]int](slices.Compare[[]int], WithDegree(2))
+		s := NewFunc[[]int](slices.Compare[[]int])
 		var want [][]int
 		for _, xs := range xss {
 			s.Add(xs)
@@ -96,7 +96,7 @@ func TestTreeSet_Properties(t *testing.T) {
 			math.NaN(), math.Inf(-1), -1.0, math.Copysign(0, -1), 0.0, 1.0, math.Inf(1),
 		})
 		xs := rapid.SliceOfN(rapid.OneOf(special, rapid.Float64Range(-10, 10)), 0, 25).Draw(t, "xs")
-		s := New[float64](WithDegree(2))
+		s := New[float64]()
 		s.AddAll(slices.Values(xs))
 
 		var want []float64
@@ -114,9 +114,9 @@ func TestTreeSet_Properties(t *testing.T) {
 		}
 	})
 
-	proptest.Check(t, "BTree/Degree2_absent_Delete_preserves_set", func(t *rapid.T) {
+	proptest.Check(t, "BTree/Absent_Delete_preserves_set", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-40, 40), 0, 40).Draw(t, "xs")
-		s := New[int](WithDegree(2))
+		s := New[int]()
 		s.AddAll(slices.Values(xs))
 		before := proptest.CollectSeq(s.All())
 
@@ -130,7 +130,7 @@ func TestTreeSet_Properties(t *testing.T) {
 	})
 
 	proptest.Check(t, "Isomorphism/Matches_BitSet_on_all_SortedSet_operations", func(t *rapid.T) {
-		ts := New[int](WithDegree(2))
+		ts := New[int]()
 		bs := bitset.New()
 		elemGen := rapid.IntRange(0, 200)
 		queryGen := rapid.IntRange(-10, 220)
@@ -223,27 +223,6 @@ func TestTreeSet_Properties(t *testing.T) {
 				bs.Clear()
 			},
 		})
-	})
-
-	proptest.Check(t, "Options/Precedence_slice_isolation_and_panics", func(t *rapid.T) {
-		badDeg := rapid.IntRange(-100, 1).Draw(t, "badDeg")
-		proptest.Panics(t, "New WithDegree(<2)", func() {
-			New[int](WithDegree(badDeg))
-		})
-		proptest.Panics(t, "NewFunc nil comparator", func() {
-			NewFunc[int](nil)
-		})
-
-		opts := make([]Option, 1, 4)
-		opts[0] = WithDegree(4)
-		opts[:2][1] = WithDegree(16)
-		s := New[int](opts...)
-		proptest.Equal(t, "degree applied", s.degree, 4)
-		sSentinel := New[int](opts[:2][1])
-		proptest.Equal(t, "caller opts backing array preserved", sSentinel.degree, 16)
-
-		sDeg := New[int](WithDegree(badDeg), WithDegree(4))
-		proptest.Equal(t, "last WithDegree wins", sDeg.degree, 4)
 	})
 
 	tsGen := rapid.Custom(func(t *rapid.T) *TreeSet[int] {

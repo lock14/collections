@@ -70,7 +70,7 @@ func ExampleTreeSet() {
 }
 
 func ExampleNew() {
-	set := treeset.New[string](treeset.WithDegree(8))
+	set := treeset.New[string]()
 	set.Add("banana")
 	set.Add("apple")
 	fmt.Println(set.String())
@@ -78,19 +78,9 @@ func ExampleNew() {
 	// [apple banana]
 }
 
-func ExampleWithDegree() {
-	set := treeset.New[int](treeset.WithDegree(16))
-	set.Add(2)
-	set.Add(1)
-	fmt.Println(set.String())
-	// Output:
-	// [1 2]
-}
-
 func ExampleNewFunc() {
 	set := treeset.NewFunc[int](
 		func(a, b int) int { return cmp.Compare(b, a) },
-		treeset.WithDegree(16),
 	)
 	set.AddAll(slices.Values([]int{1, 2, 3}))
 	fmt.Println(set.String())

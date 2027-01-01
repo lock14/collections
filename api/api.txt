@@ -502,10 +502,8 @@ pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/r
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) String() string
 pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) WriteTo(w io.Writer) (int64, error)
 pkg github.com/lock14/collections/rope, type Rope struct
-pkg github.com/lock14/collections/treemap, const DefaultDegree untyped int
-pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.NewFunc[K, V any](cmpFunc func(a K, b K) int, opts ...github.com/lock14/collections/treemap.Option) *github.com/lock14/collections/treemap.TreeMap[K, V]
-pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.New[K cmp.Ordered, V any](opts ...github.com/lock14/collections/treemap.Option) *github.com/lock14/collections/treemap.TreeMap[K, V]
-pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.WithDegree(degree int) github.com/lock14/collections/treemap.Option
+pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.NewFunc[K, V any](cmpFunc func(a K, b K) int) *github.com/lock14/collections/treemap.TreeMap[K, V]
+pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.New[K cmp.Ordered, V any]() *github.com/lock14/collections/treemap.TreeMap[K, V]
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) All() iter.Seq2[K, V]
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Backward() iter.Seq2[K, V]
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) BackwardKeys() iter.Seq[K]
@@ -531,12 +529,9 @@ pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collection
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) String() string
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) To(to K) iter.Seq2[K, V]
 pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Values() iter.Seq[V]
-pkg github.com/lock14/collections/treemap, type Option func(*github.com/lock14/collections/treemap.config)
 pkg github.com/lock14/collections/treemap, type TreeMap[K any, V any] struct
-pkg github.com/lock14/collections/treeset, const DefaultDegree untyped int
-pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.NewFunc[T any](cmpFunc func(a T, b T) int, opts ...github.com/lock14/collections/treeset.Option) *github.com/lock14/collections/treeset.TreeSet[T]
-pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.New[T cmp.Ordered](opts ...github.com/lock14/collections/treeset.Option) *github.com/lock14/collections/treeset.TreeSet[T]
-pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.WithDegree(degree int) github.com/lock14/collections/treeset.Option
+pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.NewFunc[T any](cmpFunc func(a T, b T) int) *github.com/lock14/collections/treeset.TreeSet[T]
+pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.New[T cmp.Ordered]() *github.com/lock14/collections/treeset.TreeSet[T]
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Add(item T)
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) AddAll(sequence iter.Seq[T])
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) All() iter.Seq[T]
@@ -565,7 +560,6 @@ pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collection
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) String() string
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) To(to T) iter.Seq[T]
 pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Union(other *github.com/lock14/collections/treeset.TreeSet[T])
-pkg github.com/lock14/collections/treeset, type Option func(*github.com/lock14/collections/treeset.config)
 pkg github.com/lock14/collections/treeset, type TreeSet[T any] struct
 pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewMap[V any]() *github.com/lock14/collections/trie.StringMap[V]
 pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewSet() *github.com/lock14/collections/trie.StringSet

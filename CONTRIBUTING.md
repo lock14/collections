@@ -52,7 +52,7 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
 | Zero-value safety | All concrete structs | Non-comparator types without required parameters usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `hll`, `countmin`) read empty and panic on mutation |
-| Invalid options | `WithCapacity`, `WithMaxElements`, `WithDegree`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, degree less than 2, or nil comparator or option |
+| Invalid options | `WithCapacity`, `WithMaxElements`, `NewFunc(nil)` | Panic on negative capacity, non-positive `maxElements`, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
 
@@ -76,7 +76,6 @@ Multi-file packages keep entry points, options, and shared types in `<pkg>.go`, 
 and share a single `prop_test.go`:
 
 - `bloom`: adds `bytes.go`.
-- `treemap`: adds `btree.go`.
 - `trie`: adds `string.go` and `slice.go`.
 - `graph` and `labeledgraph`: add `undirected.go`, `directed.go`, and `algo.go`.
 

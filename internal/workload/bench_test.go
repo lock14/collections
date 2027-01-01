@@ -214,56 +214,46 @@ func BenchmarkWorkload_TreeMap_SlidingWindow(b *testing.B) {
 
 	trace := buildZipfTrace(elemCount, traceLen, 81)
 
-	runSub := func(b *testing.B, degree int) {
-		base := forceGC()
-		var m *treemap.TreeMap[int64, recordPayload]
-		if degree == treemap.DefaultDegree {
-			m = treemap.New[int64, recordPayload]()
-		} else {
-			m = treemap.New[int64, recordPayload](treemap.WithDegree(degree))
-		}
-		for i := int64(0); i < elemCount; i++ {
-			m.Set(i, recordPayload{ID: i})
-		}
-		after := forceGC()
-		livePerElem := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(elemCount)
-		gcScan := measureGCScan(m, 3)
-
-		nextKey := int64(elemCount)
-		b.ReportAllocs()
-		for i := 0; b.Loop(); i++ {
-			mod := i % 10
-			switch {
-			case mod < 6:
-				k := nextKey - elemCount + int64(trace[i&(traceLen-1)])
-				v, ok := m.Get(k)
-				benchSinkBool = ok
-				benchSinkInt = int(v.ID)
-			case mod < 8:
-				start := nextKey - elemCount + int64(trace[i&(traceLen-1)])
-				count := 0
-				for k := range m.From(start) {
-					benchSinkInt = int(k)
-					count++
-					if count == 10 {
-						break
-					}
-				}
-			default:
-				m.Set(nextKey, recordPayload{ID: nextKey})
-				nextKey++
-				k, _, _ := m.PopFirst()
-				benchSinkInt = int(k)
-			}
-		}
-		b.StopTimer()
-		b.ReportMetric(livePerElem, "live-B/elem")
-		b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
-		runtime.KeepAlive(m)
+	base := forceGC()
+	m := treemap.New[int64, recordPayload]()
+	for i := int64(0); i < elemCount; i++ {
+		m.Set(i, recordPayload{ID: i})
 	}
+	after := forceGC()
+	livePerElem := float64(heapDelta(after.HeapAlloc, base.HeapAlloc)) / float64(elemCount)
+	gcScan := measureGCScan(m, 3)
 
-	b.Run("default_degree", func(b *testing.B) { runSub(b, treemap.DefaultDegree) })
-	b.Run("degree_16", func(b *testing.B) { runSub(b, 16) })
+	nextKey := int64(elemCount)
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		mod := i % 10
+		switch {
+		case mod < 6:
+			k := nextKey - elemCount + int64(trace[i&(traceLen-1)])
+			v, ok := m.Get(k)
+			benchSinkBool = ok
+			benchSinkInt = int(v.ID)
+		case mod < 8:
+			start := nextKey - elemCount + int64(trace[i&(traceLen-1)])
+			count := 0
+			for k := range m.From(start) {
+				benchSinkInt = int(k)
+				count++
+				if count == 10 {
+					break
+				}
+			}
+		default:
+			m.Set(nextKey, recordPayload{ID: nextKey})
+			nextKey++
+			k, _, _ := m.PopFirst()
+			benchSinkInt = int(k)
+		}
+	}
+	b.StopTimer()
+	b.ReportMetric(livePerElem, "live-B/elem")
+	b.ReportMetric(float64(gcScan.Microseconds()), "gc-us/cycle")
+	runtime.KeepAlive(m)
 }
 
 func BenchmarkWorkload_LabeledGraph_PowerLawDAG(b *testing.B) {

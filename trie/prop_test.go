@@ -637,7 +637,7 @@ func checkTrieIsomorphisms(t *testing.T) {
 	proptest.Check(t, "Isomorphism/Four_way_Set_equivalence_including_UTF8_ordering", func(t *rapid.T) {
 		hs := hashset.New[string]()
 		lhs := linkedhashset.New[string]()
-		ts := treeset.New[string](treeset.WithDegree(2))
+		ts := treeset.New[string]()
 		trs := NewSet()
 		keyGen := genUTF8Key()
 
@@ -696,7 +696,7 @@ func checkTrieIsomorphisms(t *testing.T) {
 
 	proptest.Check(t, "Isomorphism/Three_way_Map_equivalence_including_UTF8_ordering", func(t *rapid.T) {
 		lhm := linkedhashmap.New[string, int]()
-		tm := treemap.New[string, int](treemap.WithDegree(2))
+		tm := treemap.New[string, int]()
 		trm := NewMap[int]()
 		keyGen := genUTF8Key()
 		valGen := rapid.IntRange(-50, 50)

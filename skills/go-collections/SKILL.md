@@ -83,7 +83,7 @@ go doc github.com/lock14/collections/<pkg>
     `intervaltree.Tree`.
   - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, `hll.Sketch`, and
     `countmin.Sketch`.
-- **Non-generic options**: Pass `WithCapacity(n)` and `WithDegree(t)` without type parameters. Use `NewFunc` instead
+- **Non-generic options**: Pass `WithCapacity(n)` and `WithMaxElements(n)` without type parameters. Use `NewFunc` instead
   of a comparator option.
 - **Typed graphs**:
   - `graph` and `labeledgraph` encode directedness in `Undirected` and `Directed` types with no `WithDirected()` option.
