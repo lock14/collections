@@ -83,3 +83,97 @@ func TestMatcher_OverlappingAndDenseStates(t *testing.T) {
 		t.Fatalf("dense matcher mismatch: count(aj)=%d", dm.CountString("aj"))
 	}
 }
+
+func TestMatcher_SparseFallbackAndFullAlphabet(t *testing.T) {
+	t.Parallel()
+
+	// Out-of-order shared prefix edges force CSR insertion sort and
+	// binary search branches in findSparse/stepSparse.
+	pats := []string{"az", "ab", "aa", "am", "aba", "b", "abac", "cd"}
+	m := buildMatcher(pats, 0)
+	if m.dfa != nil {
+		t.Fatal("expected sparse CSR mode when dfaLimit=0")
+	}
+	text := "xabaccdz"
+	want := naiveMatches(pats, text)
+	sortMatches(want)
+	gotB := slices.Collect(m.FindAll([]byte(text)))
+	gotS := slices.Collect(m.FindAllString(text))
+	sortMatches(gotB)
+	sortMatches(gotS)
+	if !slices.Equal(gotB, want) || !slices.Equal(gotS, want) {
+		t.Fatalf("sparse FindAll mismatch: gotB=%v gotS=%v want=%v", gotB, gotS, want)
+	}
+	if m.Count([]byte(text)) != len(want) || m.CountString(text) != len(want) {
+		t.Fatalf("sparse Count mismatch: want=%d", len(want))
+	}
+	if !m.Contains([]byte(text)) || !m.ContainsString(text) {
+		t.Fatal("expected sparse Contains true")
+	}
+	if m.Contains([]byte("qwerty")) || m.ContainsString("qwerty") {
+		t.Fatal("expected sparse Contains false")
+	}
+	if m.Contains([]byte("aqq")) || m.CountString("aqq") != 0 {
+		t.Fatal("expected sparse failure-link miss")
+	}
+	// Early break on sparse iterators.
+	c := 0
+	for range m.FindAll([]byte(text)) {
+		c++
+		break
+	}
+	for range m.FindAllString(text) {
+		c++
+		break
+	}
+	if c != 2 {
+		t.Fatalf("sparse early break count = %d, want 2", c)
+	}
+
+	// Full 256-byte alphabet must not overflow uint8 byte classes.
+	allBytes := make([]byte, 256)
+	for i := range 256 {
+		allBytes[i] = byte(i)
+	}
+	bytePats := make([][]byte, 256)
+	for i := range 256 {
+		bytePats[i] = allBytes[i : i+1]
+	}
+	for _, tc := range []struct {
+		name  string
+		limit int64
+	}{
+		{"dfa_256", maxDFACells},
+		{"sparse_256", 0},
+	} {
+		fm := buildMatcher(bytePats, tc.limit)
+		if fm.PatternCount() != 256 {
+			t.Fatalf("%s: PatternCount=%d, want 256", tc.name, fm.PatternCount())
+		}
+		if got := fm.Count(allBytes); got != 256 {
+			t.Fatalf("%s: Count=%d, want 256", tc.name, got)
+		}
+		if !fm.Contains([]byte{0}) || !fm.Contains([]byte{255}) {
+			t.Fatalf("%s: missing boundary byte match", tc.name)
+		}
+	}
+
+	// Deep dictLink chain verifies O(n) precomputed matchCount.
+	chainPats := []string{"a", "aa", "aaa", "aaaa"}
+	chainText := "aaaaa"
+	wantChain := 14 // 5 + 4 + 3 + 2
+	for _, tc := range []struct {
+		name string
+		m    *Matcher
+	}{
+		{"dfa", New(chainPats)},
+		{"sparse", buildMatcher(chainPats, 0)},
+	} {
+		if got := tc.m.CountString(chainText); got != wantChain {
+			t.Fatalf("%s chain CountString = %d, want %d", tc.name, got, wantChain)
+		}
+		if got := len(slices.Collect(tc.m.FindAllString(chainText))); got != wantChain {
+			t.Fatalf("%s chain FindAllString len = %d, want %d", tc.name, got, wantChain)
+		}
+	}
+}

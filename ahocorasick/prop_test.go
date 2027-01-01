@@ -37,6 +37,57 @@ func sortMatches(ms []Match) {
 	})
 }
 
+func assertMatcherInvariants(t *rapid.T, m *Matcher) {
+	t.Helper()
+	numStates := len(m.matchCount)
+	proptest.Equal(t, "len(outs) == len(matchCount)", len(m.outs), numStates)
+	proptest.Equal(t, "patCount == len(patLens)", m.patCount, len(m.patLens))
+	if m.patCount == 0 {
+		proptest.Equal(t, "empty numStates", numStates, 0)
+		proptest.True(t, "empty dfa nil", m.dfa == nil)
+		return
+	}
+	if m.dfa != nil {
+		proptest.Equal(t, "dfa len", len(m.dfa), numStates<<m.strideShift)
+		proptest.True(t, "sparse nil in DFA mode", m.edgeStart == nil && m.edgeByte == nil && m.edgeNext == nil && m.fail == nil)
+		for _, target := range m.dfa {
+			proptest.True(t, "dfa target in bounds", target >= 0 && int(target) < numStates)
+		}
+	} else {
+		proptest.Equal(t, "edgeStart len", len(m.edgeStart), numStates+1)
+		proptest.Equal(t, "edgeByte == edgeNext len", len(m.edgeByte), len(m.edgeNext))
+		proptest.Equal(t, "fail len", len(m.fail), numStates)
+		proptest.Equal(t, "edgeStart[0] == 0", m.edgeStart[0], int32(0))
+		proptest.Equal(t, "edgeStart[last] == len(edgeByte)", int(m.edgeStart[numStates]), len(m.edgeByte))
+		for st := range numStates {
+			lo, hi := m.edgeStart[st], m.edgeStart[st+1]
+			proptest.True(t, "monotonic edgeStart", lo <= hi)
+			for i := lo; i < hi; i++ {
+				if i > lo {
+					proptest.True(t, "strictly sorted edgeByte", m.edgeByte[i-1] < m.edgeByte[i])
+				}
+				next := m.edgeNext[i]
+				proptest.True(t, "edgeNext in bounds", next >= 0 && int(next) < numStates)
+			}
+			f := m.fail[st]
+			proptest.True(t, "fail in bounds", f >= 0 && int(f) < numStates)
+		}
+	}
+	for st := range numStates {
+		sum := int32(0)
+		steps := 0
+		for cur := int32(st); cur != 0; cur = m.outs[cur].dictLink {
+			steps++
+			proptest.True(t, "dictLink acyclic", steps <= numStates)
+			proptest.True(t, "dictLink in bounds", cur >= 0 && int(cur) < numStates)
+			o := m.outs[cur]
+			proptest.True(t, "out range valid", o.outStart >= 0 && int(o.outStart+o.outLen) <= len(m.outputs))
+			sum += o.outLen
+		}
+		proptest.Equal(t, "matchCount matches dictLink chain", m.matchCount[st], sum)
+	}
+}
+
 func TestMatcher_Properties(t *testing.T) {
 	t.Parallel()
 
@@ -45,20 +96,29 @@ func TestMatcher_Properties(t *testing.T) {
 		patterns := rapid.SliceOfN(patGen, 0, 12).Draw(t, "patterns")
 		text := rapid.StringMatching(`[ab]{0,40}`).Draw(t, "text")
 
-		m := New(patterns)
-		gotStr := slices.Collect(m.FindAllString(text))
-		gotBytes := slices.Collect(m.FindAll([]byte(text)))
 		want := naiveMatches(patterns, text)
-
-		sortMatches(gotStr)
-		sortMatches(gotBytes)
 		sortMatches(want)
-		proptest.SliceEqual(t, "FindAllString == naive", gotStr, want)
-		proptest.SliceEqual(t, "FindAll == naive", gotBytes, want)
-		proptest.Equal(t, "CountString", m.CountString(text), len(want))
-		proptest.Equal(t, "Count", m.Count([]byte(text)), len(want))
-		proptest.Equal(t, "ContainsString", m.ContainsString(text), len(want) > 0)
-		proptest.Equal(t, "Contains", m.Contains([]byte(text)), len(want) > 0)
+		textBytes := []byte(text)
+
+		for _, mode := range []struct {
+			name string
+			m    *Matcher
+		}{
+			{"dfa", New(patterns)},
+			{"sparse", buildMatcher(patterns, 0)},
+		} {
+			assertMatcherInvariants(t, mode.m)
+			gotStr := slices.Collect(mode.m.FindAllString(text))
+			gotBytes := slices.Collect(mode.m.FindAll(textBytes))
+			sortMatches(gotStr)
+			sortMatches(gotBytes)
+			proptest.SliceEqual(t, mode.name+" FindAllString == naive", gotStr, want)
+			proptest.SliceEqual(t, mode.name+" FindAll == naive", gotBytes, want)
+			proptest.Equal(t, mode.name+" CountString", mode.m.CountString(text), len(want))
+			proptest.Equal(t, mode.name+" Count", mode.m.Count(textBytes), len(want))
+			proptest.Equal(t, mode.name+" ContainsString", mode.m.ContainsString(text), len(want) > 0)
+			proptest.Equal(t, mode.name+" Contains", mode.m.Contains(textBytes), len(want) > 0)
+		}
 	})
 }
 
@@ -85,6 +145,30 @@ func TestMatcher_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocsIter(t, "FindAllString", func() int {
 		total, n := 0, 0
 		for match := range m.FindAllString(text) {
+			total += match.Pattern
+			n++
+		}
+		sinkInt = total
+		return n
+	})
+
+	sparse := buildMatcher([]string{"error", "warn", "panic", "fatal", "timeout", "err"}, 0)
+	proptest.AssertZeroAllocs(t, "Sparse_Contains", func() { sinkBool = sparse.Contains(data) })
+	proptest.AssertZeroAllocs(t, "Sparse_ContainsString", func() { sinkBool = sparse.ContainsString(text) })
+	proptest.AssertZeroAllocs(t, "Sparse_Count", func() { sinkInt = sparse.Count(data) })
+	proptest.AssertZeroAllocs(t, "Sparse_CountString", func() { sinkInt = sparse.CountString(text) })
+	proptest.AssertZeroAllocsIter(t, "Sparse_FindAll", func() int {
+		total, n := 0, 0
+		for match := range sparse.FindAll(data) {
+			total += match.Pattern
+			n++
+		}
+		sinkInt = total
+		return n
+	})
+	proptest.AssertZeroAllocsIter(t, "Sparse_FindAllString", func() int {
+		total, n := 0, 0
+		for match := range sparse.FindAllString(text) {
 			total += match.Pattern
 			n++
 		}
