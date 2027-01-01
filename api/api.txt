@@ -20,6 +20,7 @@ pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collect
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) All() iter.Seq[T]
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Backward() iter.Seq[T]
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Clear()
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Get(index int) T
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Len() int
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PeekBack() (T, bool)
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PeekFront() (T, bool)
@@ -27,6 +28,7 @@ pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collect
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PopFront() (T, bool)
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PushBack(t T)
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PushFront(t T)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Set(index int, value T)
 pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) String() string
 pkg github.com/lock14/collections/arraydeque, type ArrayDeque[T any] struct
 pkg github.com/lock14/collections/arraydeque, type Option func(*github.com/lock14/collections/arraydeque.config)
@@ -616,16 +618,21 @@ pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/t
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) DeletePrefix(prefix string)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Get(key string) (V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) GetBytes(key []byte) (V, bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Has(key string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) HasBytes(key []byte) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) HasPrefix(prefix string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) HasPrefixBytes(prefix []byte) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Keys() iter.Seq[string]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Len() int
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) LongestPrefixOf(query string) (string, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) LongestPrefixOfBytes(query []byte) ([]byte, V, bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) PrefixesOf(query string) iter.Seq2[string, V]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Set(key string, value V)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) SetAll(seq iter.Seq2[string, V])
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) ShortestPrefixOf(query string) (string, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) ShortestPrefixOfBytes(query []byte) ([]byte, V, bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) String() string
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Values() iter.Seq[V]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V]
@@ -642,13 +649,17 @@ pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/t
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Equal(other *github.com/lock14/collections/trie.StringSet) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Has(item string) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasAll(sequence iter.Seq[string]) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasBytes(item []byte) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasPrefix(prefix string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasPrefixBytes(prefix []byte) bool
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Intersect(other *github.com/lock14/collections/trie.StringSet)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Len() int
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) LongestPrefixOf(query string) (string, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) LongestPrefixOfBytes(query []byte) ([]byte, bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) PrefixesOf(query string) iter.Seq[string]
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) RetainFunc(keep func(string) bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) ShortestPrefixOf(query string) (string, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) ShortestPrefixOfBytes(query []byte) ([]byte, bool)
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) String() string
 pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Union(other *github.com/lock14/collections/trie.StringSet)
 pkg github.com/lock14/collections/trie, type SliceMap[E comparable, V any] struct

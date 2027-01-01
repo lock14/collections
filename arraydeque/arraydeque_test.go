@@ -148,3 +148,80 @@ func TestArrayDeque_Operations(t *testing.T) {
 		})
 	}
 }
+
+func TestArrayDeque_GetSet(t *testing.T) {
+	t.Parallel()
+
+	// Contiguous layout (front < back).
+	d := New[int](WithCapacity(8))
+	for i := range 5 {
+		d.PushBack(i * 10)
+	}
+	for i := range 5 {
+		if got := d.Get(i); got != i*10 {
+			t.Fatalf("contiguous Get(%d) = %d, want %d", i, got, i*10)
+		}
+	}
+	d.Set(2, 99)
+	if got := d.Get(2); got != 99 {
+		t.Fatalf("contiguous Get(2) after Set = %d, want 99", got)
+	}
+
+	// Wrapped layout (front >= back) with exact seam check.
+	w := New[int](WithCapacity(4))
+	w.PushBack(1)
+	w.PushBack(2)
+	w.PushBack(3)
+	_, _ = w.PopFront()
+	_, _ = w.PopFront()
+	// Now front=2, back=3, size=1 ([3]).
+	w.PushBack(4) // front=2, back=0, size=2 ([3, 4])
+	w.PushBack(5) // front=2, back=1, size=3 ([3, 4, 5])
+	w.PushBack(6) // front=2, back=2, size=4 ([3, 4, 5, 6])
+	want := []int{3, 4, 5, 6}
+	for i, exp := range want {
+		if got := w.Get(i); got != exp {
+			t.Fatalf("wrapped Get(%d) = %d, want %d (front=%d)", i, got, exp, w.front)
+		}
+	}
+	// Mutate across wrap seam (rem = 4 - 2 = 2 -> indices 1 and 2).
+	w.Set(1, 40)
+	w.Set(2, 50)
+	if w.Get(1) != 40 || w.Get(2) != 50 {
+		t.Fatalf("wrapped seam Set failed: got [%d, %d], want [40, 50]", w.Get(1), w.Get(2))
+	}
+
+	// Resize preserves logical Get order.
+	w.PushBack(7)
+	wantAfterResize := []int{3, 40, 50, 6, 7}
+	for i, exp := range wantAfterResize {
+		if got := w.Get(i); got != exp {
+			t.Fatalf("after resize Get(%d) = %d, want %d", i, got, exp)
+		}
+	}
+
+	// Out-of-bounds panics including zero value.
+	var zero ArrayDeque[int]
+	panicCases := []struct {
+		name string
+		fn   func()
+	}{
+		{"zero_Get_0", func() { _ = zero.Get(0) }},
+		{"zero_Set_0", func() { zero.Set(0, 1) }},
+		{"Get_neg", func() { _ = w.Get(-1) }},
+		{"Get_len", func() { _ = w.Get(w.Len()) }},
+		{"Set_neg", func() { w.Set(-1, 0) }},
+		{"Set_len", func() { w.Set(w.Len(), 0) }},
+	}
+	for _, tc := range panicCases {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		})
+	}
+}

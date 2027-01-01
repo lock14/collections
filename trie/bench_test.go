@@ -212,3 +212,31 @@ func BenchmarkStringMap_SetAll(b *testing.B) {
 		sinkInt = dst.Len()
 	}
 }
+
+func BenchmarkStringMap_GetBytes(b *testing.B) {
+	b.ReportAllocs()
+	keys := buildStringPool(benchSize)
+	m := trie.NewMap[int]()
+	bkeys := make([][]byte, benchSize)
+	for i, k := range keys {
+		m.Set(k, i)
+		bkeys[i] = []byte(k)
+	}
+	for i := 0; b.Loop(); i++ {
+		sinkInt, sinkBool = m.GetBytes(bkeys[i%benchSize])
+	}
+}
+
+func BenchmarkStringSet_HasBytes(b *testing.B) {
+	b.ReportAllocs()
+	keys := buildStringPool(benchSize)
+	s := trie.NewSet()
+	bkeys := make([][]byte, benchSize)
+	for i, k := range keys {
+		s.Add(k)
+		bkeys[i] = []byte(k)
+	}
+	for i := 0; b.Loop(); i++ {
+		sinkBool = s.HasBytes(bkeys[i%benchSize])
+	}
+}

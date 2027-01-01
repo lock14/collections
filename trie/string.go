@@ -250,9 +250,25 @@ func (m *StringMap[V]) Get(key string) (V, bool) {
 	return zero, false
 }
 
+// GetBytes returns the value associated with key without allocating.
+func (m *StringMap[V]) GetBytes(key []byte) (V, bool) {
+	node := m.findExactBytes(key)
+	if node != nil && node.hasValue {
+		return node.value, true
+	}
+	var zero V
+	return zero, false
+}
+
 // Has reports whether the map contains key.
 func (m *StringMap[V]) Has(key string) bool {
 	node := m.findExact(key)
+	return node != nil && node.hasValue
+}
+
+// HasBytes reports whether the map contains key without allocating.
+func (m *StringMap[V]) HasBytes(key []byte) bool {
+	node := m.findExactBytes(key)
 	return node != nil && node.hasValue
 }
 
@@ -269,6 +285,15 @@ func (m *StringMap[V]) HasPrefix(prefix string) bool {
 	}
 	node, _ := m.findPrefix(prefix)
 	return node != nil
+}
+
+// HasPrefixBytes returns true if at least one key in the map starts with
+// prefix without allocating.
+func (m *StringMap[V]) HasPrefixBytes(prefix []byte) bool {
+	if len(prefix) == 0 {
+		return m.size > 0
+	}
+	return m.findPrefixBytes(prefix) != nil
 }
 
 // LongestPrefixOf returns the longest key in the map that is a prefix of the
@@ -309,6 +334,42 @@ func (m *StringMap[V]) LongestPrefixOf(query string) (string, V, bool) {
 	return longestKey, longestVal, found
 }
 
+// LongestPrefixOfBytes returns the longest key in the map that is a prefix of
+// query without allocating. The returned slice aliases query.
+func (m *StringMap[V]) LongestPrefixOfBytes(query []byte) ([]byte, V, bool) {
+	node := m.root
+	var longestVal V
+	if node == nil {
+		return nil, longestVal, false
+	}
+	longestLen := -1
+	if node.hasValue {
+		longestLen = 0
+		longestVal = node.value
+	}
+	pos := 0
+	for pos < len(query) {
+		idx, ok := findStringChild(node.edgeByte, query[pos])
+		if !ok {
+			break
+		}
+		child := node.children[idx]
+		if len(query)-pos < len(child.prefix) || string(query[pos:pos+len(child.prefix)]) != child.prefix {
+			break
+		}
+		pos += len(child.prefix)
+		node = child
+		if node.hasValue {
+			longestLen = pos
+			longestVal = node.value
+		}
+	}
+	if longestLen < 0 {
+		return nil, longestVal, false
+	}
+	return query[:longestLen], longestVal, true
+}
+
 // ShortestPrefixOf returns the shortest key in the map that is a prefix of the
 // given query.
 func (m *StringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
@@ -338,6 +399,37 @@ func (m *StringMap[V]) ShortestPrefixOf(query string) (string, V, bool) {
 	}
 	var zero V
 	return "", zero, false
+}
+
+// ShortestPrefixOfBytes returns the shortest key in the map that is a prefix
+// of query without allocating. The returned slice aliases query.
+func (m *StringMap[V]) ShortestPrefixOfBytes(query []byte) ([]byte, V, bool) {
+	node := m.root
+	if node == nil {
+		var zero V
+		return nil, zero, false
+	}
+	if node.hasValue {
+		return query[:0], node.value, true
+	}
+	pos := 0
+	for pos < len(query) {
+		idx, ok := findStringChild(node.edgeByte, query[pos])
+		if !ok {
+			break
+		}
+		child := node.children[idx]
+		if len(query)-pos < len(child.prefix) || string(query[pos:pos+len(child.prefix)]) != child.prefix {
+			break
+		}
+		pos += len(child.prefix)
+		node = child
+		if node.hasValue {
+			return query[:pos], node.value, true
+		}
+	}
+	var zero V
+	return nil, zero, false
 }
 
 // All returns an iterator over all key-value pairs in the map in
@@ -675,6 +767,11 @@ func (s *StringSet) Has(item string) bool {
 	return s.m.Has(item)
 }
 
+// HasBytes reports whether item is in the set without allocating.
+func (s *StringSet) HasBytes(item []byte) bool {
+	return s.m.HasBytes(item)
+}
+
 // HasAll reports whether this set contains every element yielded by sequence.
 func (s *StringSet) HasAll(sequence iter.Seq[string]) bool {
 	for item := range sequence {
@@ -696,6 +793,12 @@ func (s *StringSet) HasPrefix(prefix string) bool {
 	return s.m.HasPrefix(prefix)
 }
 
+// HasPrefixBytes returns true if at least one element in the set starts with
+// prefix without allocating.
+func (s *StringSet) HasPrefixBytes(prefix []byte) bool {
+	return s.m.HasPrefixBytes(prefix)
+}
+
 // LongestPrefixOf returns the longest element in the set that is a prefix of
 // the given query.
 func (s *StringSet) LongestPrefixOf(query string) (string, bool) {
@@ -703,10 +806,24 @@ func (s *StringSet) LongestPrefixOf(query string) (string, bool) {
 	return k, ok
 }
 
+// LongestPrefixOfBytes returns the longest element in the set that is a prefix
+// of query without allocating. The returned slice aliases query.
+func (s *StringSet) LongestPrefixOfBytes(query []byte) ([]byte, bool) {
+	k, _, ok := s.m.LongestPrefixOfBytes(query)
+	return k, ok
+}
+
 // ShortestPrefixOf returns the shortest element in the set that is a prefix of
 // the given query.
 func (s *StringSet) ShortestPrefixOf(query string) (string, bool) {
 	k, _, ok := s.m.ShortestPrefixOf(query)
+	return k, ok
+}
+
+// ShortestPrefixOfBytes returns the shortest element in the set that is a
+// prefix of query without allocating. The returned slice aliases query.
+func (s *StringSet) ShortestPrefixOfBytes(query []byte) ([]byte, bool) {
+	k, _, ok := s.m.ShortestPrefixOfBytes(query)
 	return k, ok
 }
 
@@ -779,6 +896,27 @@ func (m *StringMap[V]) findExact(key string) *stringNode[V] {
 	return node
 }
 
+func (m *StringMap[V]) findExactBytes(key []byte) *stringNode[V] {
+	node := m.root
+	if node == nil {
+		return nil
+	}
+	rem := key
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.edgeByte, rem[0])
+		if !ok {
+			return nil
+		}
+		child := node.children[idx]
+		if len(rem) < len(child.prefix) || string(rem[:len(child.prefix)]) != child.prefix {
+			return nil
+		}
+		node = child
+		rem = rem[len(child.prefix):]
+	}
+	return node
+}
+
 func (m *StringMap[V]) findPrefix(prefix string) (*stringNode[V], string) {
 	node := m.root
 	if node == nil {
@@ -804,6 +942,33 @@ func (m *StringMap[V]) findPrefix(prefix string) (*stringNode[V], string) {
 		rem = rem[len(child.prefix):]
 	}
 	return node, ""
+}
+
+func (m *StringMap[V]) findPrefixBytes(prefix []byte) *stringNode[V] {
+	node := m.root
+	if node == nil {
+		return nil
+	}
+	rem := prefix
+	for len(rem) > 0 {
+		idx, ok := findStringChild(node.edgeByte, rem[0])
+		if !ok {
+			return nil
+		}
+		child := node.children[idx]
+		if len(rem) <= len(child.prefix) {
+			if child.prefix[:len(rem)] != string(rem) {
+				return nil
+			}
+			return child
+		}
+		if string(rem[:len(child.prefix)]) != child.prefix {
+			return nil
+		}
+		node = child
+		rem = rem[len(child.prefix):]
+	}
+	return node
 }
 
 func findStringChild(edges []byte, b byte) (int, bool) {

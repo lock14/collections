@@ -1134,3 +1134,50 @@ func TestFuzzSliceMap_SeedsCoverAllOpcodes(t *testing.T) {
 		}
 	}
 }
+
+func TestString_BytesMethods_Properties(t *testing.T) {
+	t.Parallel()
+	proptest.Check(t, "String_BytesMethods_Match_StringMethods", func(t *rapid.T) {
+		m := NewMap[int]()
+		s := NewSet()
+		keys := rapid.SliceOfN(genUTF8Key(), 0, 25).Draw(t, "keys")
+		for i, k := range keys {
+			m.Set(k, i+1)
+			s.Add(k)
+		}
+		queries := rapid.SliceOfN(genUTF8Key(), 1, 20).Draw(t, "queries")
+		for _, q := range queries {
+			qb := []byte(q)
+			gv, gok := m.Get(q)
+			bv, bok := m.GetBytes(qb)
+			proptest.Equal(t, "GetBytes ok", bok, gok)
+			proptest.Equal(t, "GetBytes val", bv, gv)
+			proptest.Equal(t, "Map.HasBytes", m.HasBytes(qb), m.Has(q))
+			proptest.Equal(t, "Set.HasBytes", s.HasBytes(qb), s.Has(q))
+			proptest.Equal(t, "Map.HasPrefixBytes", m.HasPrefixBytes(qb), m.HasPrefix(q))
+			proptest.Equal(t, "Set.HasPrefixBytes", s.HasPrefixBytes(qb), s.HasPrefix(q))
+
+			lk, lv, lok := m.LongestPrefixOf(q)
+			lbk, lbv, lbok := m.LongestPrefixOfBytes(qb)
+			proptest.Equal(t, "Map.LongestPrefixOfBytes ok", lbok, lok)
+			proptest.Equal(t, "Map.LongestPrefixOfBytes key", string(lbk), lk)
+			proptest.Equal(t, "Map.LongestPrefixOfBytes val", lbv, lv)
+
+			sk, sv, sok := m.ShortestPrefixOf(q)
+			sbk, sbv, sbok := m.ShortestPrefixOfBytes(qb)
+			proptest.Equal(t, "Map.ShortestPrefixOfBytes ok", sbok, sok)
+			proptest.Equal(t, "Map.ShortestPrefixOfBytes key", string(sbk), sk)
+			proptest.Equal(t, "Map.ShortestPrefixOfBytes val", sbv, sv)
+
+			slk, slok := s.LongestPrefixOf(q)
+			slbk, slbok := s.LongestPrefixOfBytes(qb)
+			proptest.Equal(t, "Set.LongestPrefixOfBytes ok", slbok, slok)
+			proptest.Equal(t, "Set.LongestPrefixOfBytes key", string(slbk), slk)
+
+			ssk, ssok := s.ShortestPrefixOf(q)
+			ssbk, ssbok := s.ShortestPrefixOfBytes(qb)
+			proptest.Equal(t, "Set.ShortestPrefixOfBytes ok", ssbok, ssok)
+			proptest.Equal(t, "Set.ShortestPrefixOfBytes key", string(ssbk), ssk)
+		}
+	})
+}

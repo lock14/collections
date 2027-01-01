@@ -770,3 +770,88 @@ func TestStringSet_Difference_EqualLenNoDropBuf(t *testing.T) {
 		t.Fatalf("Len() = %d, want 0", s.Len())
 	}
 }
+
+func TestString_BytesReadMethods(t *testing.T) {
+	t.Parallel()
+
+	// Zero-value / empty trie.
+	var emptyMap StringMap[int]
+	var emptySet StringSet
+	if _, ok := emptyMap.GetBytes([]byte("a")); ok || emptyMap.HasBytes([]byte("a")) || emptyMap.HasPrefixBytes(nil) || emptyMap.HasPrefixBytes([]byte("a")) {
+		t.Fatal("expected false on empty StringMap")
+	}
+	if k, _, ok := emptyMap.LongestPrefixOfBytes([]byte("a")); ok || k != nil {
+		t.Fatalf("empty LongestPrefixOfBytes = (%q, %v), want (nil, false)", k, ok)
+	}
+	if k, _, ok := emptyMap.ShortestPrefixOfBytes([]byte("a")); ok || k != nil {
+		t.Fatalf("empty ShortestPrefixOfBytes = (%q, %v), want (nil, false)", k, ok)
+	}
+	if emptySet.HasBytes([]byte("a")) || emptySet.HasPrefixBytes([]byte("a")) {
+		t.Fatal("expected false on empty StringSet")
+	}
+
+	m := NewMap[int]()
+	s := NewSet()
+	for k, v := range map[string]int{"app": 1, "apple": 2, "application": 3, "banana": 4} {
+		m.Set(k, v)
+		s.Add(k)
+	}
+	if v, ok := m.GetBytes([]byte("apple")); !ok || v != 2 {
+		t.Fatalf("GetBytes(apple) = (%d, %v), want (2, true)", v, ok)
+	}
+	if _, ok := m.GetBytes([]byte("ap")); ok || m.HasBytes([]byte("ap")) || m.HasBytes([]byte("appx")) || m.HasBytes([]byte("z")) {
+		t.Fatal("expected miss on non-terminal/partial/absent keys")
+	}
+	if !s.HasBytes([]byte("banana")) || s.HasBytes([]byte("ban")) || s.HasBytes([]byte("banx")) {
+		t.Fatal("unexpected StringSet.HasBytes result")
+	}
+	if !m.HasPrefixBytes(nil) || !m.HasPrefixBytes([]byte("appl")) || !m.HasPrefixBytes([]byte("applic")) || m.HasPrefixBytes([]byte("appx")) || m.HasPrefixBytes([]byte("applicz")) || m.HasPrefixBytes([]byte("z")) {
+		t.Fatal("unexpected StringMap.HasPrefixBytes result")
+	}
+	if !s.HasPrefixBytes([]byte("ban")) || s.HasPrefixBytes([]byte("bax")) {
+		t.Fatal("unexpected StringSet.HasPrefixBytes result")
+	}
+	if k, v, ok := m.LongestPrefixOfBytes([]byte("applications")); !ok || string(k) != "application" || v != 3 {
+		t.Fatalf("LongestPrefixOfBytes = (%q, %d, %v)", k, v, ok)
+	}
+	if k, v, ok := m.ShortestPrefixOfBytes([]byte("applications")); !ok || string(k) != "app" || v != 1 {
+		t.Fatalf("ShortestPrefixOfBytes = (%q, %d, %v)", k, v, ok)
+	}
+	if k, ok := s.LongestPrefixOfBytes([]byte("applepie")); !ok || string(k) != "apple" {
+		t.Fatalf("StringSet.LongestPrefixOfBytes = (%q, %v)", k, ok)
+	}
+	if k, ok := s.ShortestPrefixOfBytes([]byte("applepie")); !ok || string(k) != "app" {
+		t.Fatalf("StringSet.ShortestPrefixOfBytes = (%q, %v)", k, ok)
+	}
+	if _, _, ok := m.LongestPrefixOfBytes([]byte("ap")); ok {
+		t.Fatal("expected miss on partial LongestPrefixOfBytes")
+	}
+	if _, _, ok := m.LongestPrefixOfBytes([]byte("apx")); ok {
+		t.Fatal("expected miss on mismatch LongestPrefixOfBytes")
+	}
+	if _, _, ok := m.ShortestPrefixOfBytes([]byte("ap")); ok {
+		t.Fatal("expected miss on partial ShortestPrefixOfBytes")
+	}
+	if _, _, ok := m.ShortestPrefixOfBytes([]byte("z")); ok {
+		t.Fatal("expected miss on absent ShortestPrefixOfBytes")
+	}
+	if _, _, ok := m.LongestPrefixOfBytes([]byte("z")); ok {
+		t.Fatal("expected miss on absent LongestPrefixOfBytes")
+	}
+	if _, _, ok := m.ShortestPrefixOfBytes([]byte("apx")); ok {
+		t.Fatal("expected miss on mismatch ShortestPrefixOfBytes")
+	}
+
+	// Empty key inserted explicitly.
+	m.Set("", 99)
+	s.Add("")
+	if v, ok := m.GetBytes(nil); !ok || v != 99 || !s.HasBytes([]byte{}) {
+		t.Fatal("expected empty key match")
+	}
+	if k, v, ok := m.LongestPrefixOfBytes([]byte("zzz")); !ok || len(k) != 0 || v != 99 {
+		t.Fatalf("LongestPrefixOfBytes with empty key = (%q, %d, %v)", k, v, ok)
+	}
+	if k, v, ok := m.ShortestPrefixOfBytes([]byte("applications")); !ok || len(k) != 0 || v != 99 {
+		t.Fatalf("ShortestPrefixOfBytes with empty key = (%q, %d, %v)", k, v, ok)
+	}
+}

@@ -215,3 +215,23 @@ func ExampleArrayDeque_String() {
 	// Output:
 	// [a b]
 }
+
+func ExampleArrayDeque_Get() {
+	d := arraydeque.New[string]()
+	d.PushBack("alpha")
+	d.PushBack("beta")
+	d.PushFront("zero")
+	fmt.Println(d.Get(0), d.Get(2))
+	// Output:
+	// zero beta
+}
+
+func ExampleArrayDeque_Set() {
+	d := arraydeque.New[string]()
+	d.PushBack("alpha")
+	d.PushBack("beta")
+	d.Set(1, "gamma")
+	fmt.Println(d.String())
+	// Output:
+	// [alpha gamma]
+}

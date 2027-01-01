@@ -2,15 +2,15 @@
 // slice.
 //
 // [ArrayDeque] implements [fmt.Stringer]. Choose arraydeque for FIFO queues,
-// LIFO stacks, or double-ended queues where contiguous memory layout and cache
-// locality matter. For indexed random access, use a built-in slice; for
-// fixed-capacity overwriting buffers, use package ringbuffer.
+// LIFO stacks, or indexed double-ended queues where contiguous memory layout
+// and cache locality matter. For fixed-capacity overwriting buffers, use
+// package ringbuffer.
 //
 // # Complexity
 //
 //   - PushFront, PushBack: amortized O(1)
 //   - AddAll: amortized O(k) for k input elements
-//   - PopFront, PopBack, PeekFront, PeekBack, Len: O(1)
+//   - PopFront, PopBack, PeekFront, PeekBack, Get, Set, Len: O(1)
 //   - All, Backward, Clear: O(n)
 //
 // # Construction and behavior
@@ -22,7 +22,8 @@
 //
 // [New] panics if capacity is negative or an option is nil.
 // [ArrayDeque.PeekFront], [ArrayDeque.PeekBack], [ArrayDeque.PopFront], and
-// [ArrayDeque.PopBack] return (zero, false) when empty.
+// [ArrayDeque.PopBack] return (zero, false) when empty. [ArrayDeque.Get] and
+// [ArrayDeque.Set] panic if index is out of range.
 //
 // # Concurrency
 //
@@ -192,6 +193,36 @@ func (d *ArrayDeque[T]) PeekBack() (T, bool) {
 		i = len(d.slice) - 1
 	}
 	return d.slice[i], true
+}
+
+// Get returns the element at logical index 0..Len()-1 from front to back.
+// It panics if index is out of range.
+func (d *ArrayDeque[T]) Get(index int) T {
+	if index < 0 || index >= d.size {
+		panicIndexOutOfRange(index, d.size)
+	}
+	return d.slice[d.physicalIndex(index)]
+}
+
+// Set replaces the element at logical index 0..Len()-1 from front to back.
+// It panics if index is out of range.
+func (d *ArrayDeque[T]) Set(index int, value T) {
+	if index < 0 || index >= d.size {
+		panicIndexOutOfRange(index, d.size)
+	}
+	d.slice[d.physicalIndex(index)] = value
+}
+
+func (d *ArrayDeque[T]) physicalIndex(index int) int {
+	rem := len(d.slice) - d.front
+	if index < rem {
+		return d.front + index
+	}
+	return index - rem
+}
+
+func panicIndexOutOfRange(index, size int) {
+	panic(fmt.Sprintf("arraydeque: index out of range [%d] with length %d", index, size))
 }
 
 // Len returns the number of elements in this deque.

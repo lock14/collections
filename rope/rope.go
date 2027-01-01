@@ -372,6 +372,9 @@ func (r *Rope) WriteString(s string) (int, error) {
 }
 
 // WriteByte appends the raw byte c to the rope, implementing [io.ByteWriter].
+// Each single-byte write copies the tail leaf chunk; callers appending many
+// bytes sequentially should wrap with [bufio.Writer] or batch writes with
+// [Rope.WriteString].
 func (r *Rope) WriteByte(c byte) error {
 	var b [1]byte
 	b[0] = c

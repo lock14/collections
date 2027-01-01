@@ -834,3 +834,84 @@ func ExampleSliceSet_String() {
 	// Output:
 	// [[1]]
 }
+
+func ExampleStringMap_GetBytes() {
+	m := trie.NewMap[int]()
+	m.Set("apple", 7)
+	v, ok := m.GetBytes([]byte("apple"))
+	fmt.Println(v, ok)
+	// Output:
+	// 7 true
+}
+
+func ExampleStringMap_HasBytes() {
+	m := trie.NewMap[int]()
+	m.Set("apple", 7)
+	fmt.Println("apple:", m.HasBytes([]byte("apple")), "pear:", m.HasBytes([]byte("pear")))
+	// Output:
+	// apple: true pear: false
+}
+
+func ExampleStringMap_HasPrefixBytes() {
+	m := trie.NewMap[int]()
+	m.Set("apple", 7)
+	fmt.Println("app:", m.HasPrefixBytes([]byte("app")), "ban:", m.HasPrefixBytes([]byte("ban")))
+	// Output:
+	// app: true ban: false
+}
+
+func ExampleStringMap_LongestPrefixOfBytes() {
+	m := trie.NewMap[int]()
+	m.Set("app", 1)
+	m.Set("apple", 2)
+	k, v, ok := m.LongestPrefixOfBytes([]byte("applepie"))
+	fmt.Println(string(k), v, ok)
+	// Output:
+	// apple 2 true
+}
+
+func ExampleStringMap_ShortestPrefixOfBytes() {
+	m := trie.NewMap[int]()
+	m.Set("app", 1)
+	m.Set("apple", 2)
+	k, v, ok := m.ShortestPrefixOfBytes([]byte("applepie"))
+	fmt.Println(string(k), v, ok)
+	// Output:
+	// app 1 true
+}
+
+func ExampleStringSet_HasBytes() {
+	s := trie.NewSet()
+	s.Add("go")
+	fmt.Println("go:", s.HasBytes([]byte("go")), "rust:", s.HasBytes([]byte("rust")))
+	// Output:
+	// go: true rust: false
+}
+
+func ExampleStringSet_HasPrefixBytes() {
+	s := trie.NewSet()
+	s.Add("golang")
+	fmt.Println("go:", s.HasPrefixBytes([]byte("go")), "rs:", s.HasPrefixBytes([]byte("rs")))
+	// Output:
+	// go: true rs: false
+}
+
+func ExampleStringSet_LongestPrefixOfBytes() {
+	s := trie.NewSet()
+	s.Add("app")
+	s.Add("apple")
+	k, ok := s.LongestPrefixOfBytes([]byte("applepie"))
+	fmt.Println(string(k), ok)
+	// Output:
+	// apple true
+}
+
+func ExampleStringSet_ShortestPrefixOfBytes() {
+	s := trie.NewSet()
+	s.Add("app")
+	s.Add("apple")
+	k, ok := s.ShortestPrefixOfBytes([]byte("applepie"))
+	fmt.Println(string(k), ok)
+	// Output:
+	// app true
+}

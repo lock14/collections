@@ -125,3 +125,25 @@ func BenchmarkArrayDeque_Backward(b *testing.B) {
 		sinkInt = sum
 	}
 }
+
+func BenchmarkArrayDeque_Get(b *testing.B) {
+	d := arraydeque.New[int](arraydeque.WithCapacity(1024))
+	for i := range 1024 {
+		d.PushBack(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		sinkInt = d.Get(i & 1023)
+	}
+}
+
+func BenchmarkArrayDeque_Set(b *testing.B) {
+	d := arraydeque.New[int](arraydeque.WithCapacity(1024))
+	for i := range 1024 {
+		d.PushBack(i)
+	}
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		d.Set(i&1023, i)
+	}
+}

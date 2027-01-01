@@ -23,12 +23,14 @@
 // matched subtree (or the full trie for whole-collection operations), and L be
 // the total length of visited terminal keys:
 //
-//   - Get, Set, Delete, Has, Add, HasPrefix: O(m)
+//   - Get, GetBytes, Set, Delete, Has, HasBytes, Add, HasPrefix,
+//     HasPrefixBytes: O(m)
 //   - SetAll, AddAll, HasAll, DeleteAll: O(M) where M is the total length of
 //     input keys
 //   - DeleteFunc, RetainFunc: O(s + L)
 //   - Union, Intersect, Difference, Equal: O(s + L) for same-type sets
-//   - LongestPrefixOf, ShortestPrefixOf: O(m)
+//   - LongestPrefixOf, LongestPrefixOfBytes, ShortestPrefixOf,
+//     ShortestPrefixOfBytes: O(m)
 //   - PrefixesOf: O(m) for string tries; O(m + L) for slice tries
 //   - Values, ValuesWithPrefix, DeletePrefix: O(m + s)
 //   - All, Keys, EntriesWithPrefix, KeysWithPrefix, ElementsWithPrefix:
