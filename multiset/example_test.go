@@ -90,12 +90,12 @@ func ExampleMultiSet_DeleteN() {
 	s := multiset.New[string]()
 	s.AddN("tok", 5)
 	s.DeleteN("tok", 2)
-	fmt.Println(s.Count("tok"))
+	fmt.Println("after delete 2:", s.Count("tok"))
 	s.DeleteN("tok", 10)
-	fmt.Println(s.Has("tok"))
+	fmt.Println("has tok:", s.Has("tok"))
 	// Output:
-	// 3
-	// false
+	// after delete 2: 3
+	// has tok: false
 }
 
 func ExampleMultiSet_DeleteAll() {
@@ -110,12 +110,12 @@ func ExampleMultiSet_DeleteAll() {
 func ExampleMultiSet_SetCount() {
 	s := multiset.New[string]()
 	s.SetCount("item", 4)
-	fmt.Println(s.Count("item"))
+	fmt.Println("count:", s.Count("item"))
 	s.SetCount("item", 0)
-	fmt.Println(s.Has("item"))
+	fmt.Println("has item:", s.Has("item"))
 	// Output:
-	// 4
-	// false
+	// count: 4
+	// has item: false
 }
 
 func ExampleMultiSet_Count() {
@@ -129,9 +129,9 @@ func ExampleMultiSet_Count() {
 func ExampleMultiSet_Has() {
 	s := multiset.New[string]()
 	s.Add("x")
-	fmt.Println(s.Has("x"), s.Has("y"))
+	fmt.Printf("x: %v, y: %v\n", s.Has("x"), s.Has("y"))
 	// Output:
-	// true false
+	// x: true, y: false
 }
 
 func ExampleMultiSet_Len() {

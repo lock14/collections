@@ -94,9 +94,9 @@ func ExampleNew() {
 func ExampleWithCapacity() {
 	s := bitset.New(bitset.WithCapacity(128))
 	s.SetBit(100)
-	fmt.Println(s.Capacity() >= 128, s.Has(100))
+	fmt.Printf("capacity: %d, bits: %s\n", s.Capacity(), s)
 	// Output:
-	// true true
+	// capacity: 128, bits: [100]
 }
 
 func ExampleBitSet_Add() {
@@ -179,59 +179,63 @@ func ExampleBitSet_Equal() {
 	a.AddAll(slices.Values([]int{1, 3}))
 	b := bitset.New()
 	b.AddAll(slices.Values([]int{3, 1}))
-	fmt.Println(a.Equal(b))
+	c := bitset.New()
+	c.AddAll(slices.Values([]int{1, 4}))
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleBitSet_Has() {
 	s := bitset.New()
 	s.Add(5)
-	fmt.Println(s.Has(5), s.Has(6))
+	fmt.Printf("has 5: %v, has 6: %v\n", s.Has(5), s.Has(6))
 	// Output:
-	// true false
+	// has 5: true, has 6: false
 }
 
 func ExampleBitSet_HasAll() {
 	s := bitset.New()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
+	fmt.Printf("has {1,3}: %v, has {1,4}: %v\n",
+		s.HasAll(slices.Values([]int{1, 3})),
+		s.HasAll(slices.Values([]int{1, 4})))
 	// Output:
-	// true
+	// has {1,3}: true, has {1,4}: false
 }
 
 func ExampleBitSet_SetBit() {
 	s := bitset.New()
 	s.SetBit(7)
-	fmt.Println(s.GetBit(7))
+	fmt.Printf("bit 7: %v, bits: %s\n", s.GetBit(7), s)
 	// Output:
-	// true
+	// bit 7: true, bits: [7]
 }
 
 func ExampleBitSet_ClearBit() {
 	s := bitset.New()
 	s.SetBit(7)
 	s.ClearBit(7)
-	fmt.Println(s.GetBit(7))
+	fmt.Printf("bit 7: %v, bits: %s\n", s.GetBit(7), s)
 	// Output:
-	// false
+	// bit 7: false, bits: []
 }
 
 func ExampleBitSet_GetBit() {
 	s := bitset.New()
 	s.SetBit(4)
-	fmt.Println(s.GetBit(4), s.GetBit(5))
+	fmt.Printf("bit 4: %v, bit 5: %v\n", s.GetBit(4), s.GetBit(5))
 	// Output:
-	// true false
+	// bit 4: true, bit 5: false
 }
 
 func ExampleBitSet_Flip() {
 	s := bitset.New()
 	s.AddAll(slices.Values([]int{0, 2}))
 	s.Flip()
-	fmt.Println(s.Has(0), s.Has(1), s.Has(2))
+	fmt.Printf("0: %v, 1: %v, 2: %v\n", s.Has(0), s.Has(1), s.Has(2))
 	// Output:
-	// false true false
+	// 0: false, 1: true, 2: false
 }
 
 func ExampleBitSet_FlipRange() {
@@ -252,9 +256,9 @@ func ExampleBitSet_BitLen() {
 
 func ExampleBitSet_Capacity() {
 	s := bitset.New(bitset.WithCapacity(64))
-	fmt.Println(s.Capacity() >= 64)
+	fmt.Printf("capacity: %d\n", s.Capacity())
 	// Output:
-	// true
+	// capacity: 64
 }
 
 func ExampleBitSet_SetBits() {
@@ -464,9 +468,11 @@ func ExampleBitSet_Intersects() {
 	a.AddAll(slices.Values([]int{1, 2}))
 	b := bitset.New()
 	b.AddAll(slices.Values([]int{2, 3}))
-	fmt.Println(a.Intersects(b))
+	c := bitset.New()
+	c.Add(4)
+	fmt.Printf("a∩b: %v, a∩c: %v\n", a.Intersects(b), a.Intersects(c))
 	// Output:
-	// true
+	// a∩b: true, a∩c: false
 }
 
 func ExampleBitSet_Clone() {

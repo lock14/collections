@@ -65,9 +65,9 @@ func ExampleNew() {
 func ExampleWithCapacity() {
 	s := hashset.New[string](hashset.WithCapacity(16))
 	s.Add("go")
-	fmt.Println(s.Has("go"))
+	fmt.Printf("has go: %v, len: %d\n", s.Has("go"), s.Len())
 	// Output:
-	// true
+	// has go: true, len: 1
 }
 
 func ExampleHashSet_Add() {
@@ -110,18 +110,18 @@ func ExampleHashSet_DeleteFunc() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
 	s.DeleteFunc(func(v int) bool { return v%2 == 0 })
-	fmt.Println(s.Len(), s.Has(1), s.Has(2))
+	fmt.Printf("len=%d has1=%v has2=%v\n", s.Len(), s.Has(1), s.Has(2))
 	// Output:
-	// 2 true false
+	// len=2 has1=true has2=false
 }
 
 func ExampleHashSet_RetainFunc() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
 	s.RetainFunc(func(v int) bool { return v >= 3 })
-	fmt.Println(s.Len(), s.Has(3), s.Has(1))
+	fmt.Printf("len=%d has3=%v has1=%v\n", s.Len(), s.Has(3), s.Has(1))
 	// Output:
-	// 2 true false
+	// len=2 has3=true has1=false
 }
 
 func ExampleHashSet_Union() {
@@ -162,25 +162,25 @@ func ExampleHashSet_Equal() {
 	a.AddAll(slices.Values([]int{1, 2}))
 	b := hashset.New[int]()
 	b.AddAll(slices.Values([]int{2, 1}))
-	fmt.Println(a.Equal(b))
+	fmt.Printf("equal: %v, len: %d\n", a.Equal(b), a.Len())
 	// Output:
-	// true
+	// equal: true, len: 2
 }
 
 func ExampleHashSet_Has() {
 	s := hashset.New[string]()
 	s.Add("x")
-	fmt.Println(s.Has("x"), s.Has("y"))
+	fmt.Printf("x: %v, y: %v\n", s.Has("x"), s.Has("y"))
 	// Output:
-	// true false
+	// x: true, y: false
 }
 
 func ExampleHashSet_HasAll() {
 	s := hashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
+	fmt.Printf("has [1 3]: %v\n", s.HasAll(slices.Values([]int{1, 3})))
 	// Output:
-	// true
+	// has [1 3]: true
 }
 
 func ExampleHashSet_Len() {

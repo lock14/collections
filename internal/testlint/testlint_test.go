@@ -136,6 +136,90 @@ func ExampleNoOut() {
 			wantRule: "example-missing-output",
 		},
 		{
+			name: "example_opaque_bare_bool",
+			src: `package p
+import "fmt"
+func ExampleBareBool() {
+	fmt.Println(true)
+	// Output:
+	// true
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_multi_bool",
+			src: `package p
+import "fmt"
+func ExampleMultiBool() {
+	fmt.Println(true, false)
+	// Output:
+	// true false
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_inline_bool",
+			src: `package p
+import "fmt"
+func ExampleInlineBool() {
+	fmt.Println(true)
+	// Output: true
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_unlabeled_multi_bool",
+			src: `package p
+import "fmt"
+func ExampleUnlabeledMultiBool() {
+	fmt.Println(true, false, 2)
+	// Output:
+	// true false 2
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_raw_comparison",
+			src: `package p
+import "fmt"
+func ExampleRawCmp() {
+	x := 3
+	fmt.Println(x > 0)
+	// Output:
+	// true
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_labeled_bool_allowed",
+			src: `package p
+import "fmt"
+func ExampleLabeledBool() {
+	fmt.Println("has apple:", true)
+	// Output:
+	// has apple: true
+}
+`,
+			wantRule: "",
+		},
+		{
+			name: "example_comma_ok_allowed",
+			src: `package p
+import "fmt"
+func ExampleCommaOK() {
+	fmt.Println(10, true)
+	// Output:
+	// 10 true
+}
+`,
+			wantRule: "",
+		},
+		{
 			name: "unused_table_field",
 			src: `package p
 import "testing"

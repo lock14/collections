@@ -48,16 +48,18 @@ func ExampleMatcher_FindAllString() {
 
 func ExampleMatcher_Contains() {
 	m := ahocorasick.New([]string{"panic", "fatal"})
-	fmt.Println(m.Contains([]byte("runtime panic")), m.Contains([]byte("ok")))
+	fmt.Printf("panic: %v, ok: %v\n",
+		m.Contains([]byte("runtime panic")), m.Contains([]byte("ok")))
 	// Output:
-	// true false
+	// panic: true, ok: false
 }
 
 func ExampleMatcher_ContainsString() {
 	m := ahocorasick.New([]string{"panic", "fatal"})
-	fmt.Println(m.ContainsString("runtime panic"), m.ContainsString("ok"))
+	fmt.Printf("panic: %v, ok: %v\n",
+		m.ContainsString("runtime panic"), m.ContainsString("ok"))
 	// Output:
-	// true false
+	// panic: true, ok: false
 }
 
 func ExampleMatcher_Count() {

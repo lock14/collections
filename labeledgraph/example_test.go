@@ -146,9 +146,9 @@ func ExampleNewUndirected() {
 func ExampleNewDirected() {
 	g := labeledgraph.NewDirected[string, int]()
 	g.AddEdge("A", "B", 5)
-	fmt.Println(g.HasEdge("A", "B"), g.HasEdge("B", "A"))
+	fmt.Printf("A->B: %v, B->A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
 	// Output:
-	// true false
+	// A->B: true, B->A: false
 }
 
 func ExampleWithCapacity() {
@@ -162,9 +162,9 @@ func ExampleWithCapacity() {
 func ExampleUndirected_AddVertex() {
 	g := labeledgraph.NewUndirected[string, int]()
 	g.AddVertex("A")
-	fmt.Println(g.HasVertex("A"))
+	fmt.Printf("has A: %v, vertices: %d\n", g.HasVertex("A"), g.VertexCount())
 	// Output:
-	// true
+	// has A: true, vertices: 1
 }
 
 func ExampleUndirected_DeleteVertex() {
@@ -196,17 +196,17 @@ func ExampleUndirected_DeleteEdge() {
 func ExampleUndirected_HasVertex() {
 	g := labeledgraph.NewUndirected[string, int]()
 	g.AddVertex("A")
-	fmt.Println(g.HasVertex("A"), g.HasVertex("B"))
+	fmt.Printf("has A: %v, has B: %v\n", g.HasVertex("A"), g.HasVertex("B"))
 	// Output:
-	// true false
+	// has A: true, has B: false
 }
 
 func ExampleUndirected_HasEdge() {
 	g := labeledgraph.NewUndirected[string, int]()
 	g.AddEdge("A", "B", 3)
-	fmt.Println(g.HasEdge("A", "B"), g.HasEdge("B", "A"))
+	fmt.Printf("A-B: %v, B-A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
 	// Output:
-	// true true
+	// A-B: true, B-A: true
 }
 
 func ExampleUndirected_Label() {
@@ -300,9 +300,12 @@ func ExampleUndirected_Equal() {
 	a.AddEdge("A", "B", 5)
 	b := labeledgraph.NewUndirected[string, int]()
 	b.AddEdge("B", "A", 5)
-	fmt.Println(a.Equal(b, func(x, y int) bool { return x == y }))
+	c := labeledgraph.NewUndirected[string, int]()
+	c.AddEdge("A", "B", 9)
+	eq := func(x, y int) bool { return x == y }
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b, eq), a.Equal(c, eq))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleUndirected_Clear() {
@@ -325,9 +328,9 @@ func ExampleUndirected_String() {
 func ExampleDirected_AddVertex() {
 	g := labeledgraph.NewDirected[string, int]()
 	g.AddVertex("A")
-	fmt.Println(g.HasVertex("A"))
+	fmt.Printf("has A: %v, vertices: %d\n", g.HasVertex("A"), g.VertexCount())
 	// Output:
-	// true
+	// has A: true, vertices: 1
 }
 
 func ExampleDirected_DeleteVertex() {
@@ -359,17 +362,17 @@ func ExampleDirected_DeleteEdge() {
 func ExampleDirected_HasVertex() {
 	g := labeledgraph.NewDirected[string, int]()
 	g.AddVertex("A")
-	fmt.Println(g.HasVertex("A"), g.HasVertex("B"))
+	fmt.Printf("has A: %v, has B: %v\n", g.HasVertex("A"), g.HasVertex("B"))
 	// Output:
-	// true false
+	// has A: true, has B: false
 }
 
 func ExampleDirected_HasEdge() {
 	g := labeledgraph.NewDirected[string, int]()
 	g.AddEdge("A", "B", 3)
-	fmt.Println(g.HasEdge("A", "B"), g.HasEdge("B", "A"))
+	fmt.Printf("A->B: %v, B->A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
 	// Output:
-	// true false
+	// A->B: true, B->A: false
 }
 
 func ExampleDirected_Label() {
@@ -420,9 +423,9 @@ func ExampleDirected_InDegree() {
 	g.AddEdge("A", "B", 1)
 	inB, okB := g.InDegree("B")
 	inA, okA := g.InDegree("A")
-	fmt.Println(inB, okB, inA, okA)
+	fmt.Printf("in(B): %d (ok=%v), in(A): %d (ok=%v)\n", inB, okB, inA, okA)
 	// Output:
-	// 1 true 0 true
+	// in(B): 1 (ok=true), in(A): 0 (ok=true)
 }
 
 func ExampleDirected_OutDegree() {
@@ -430,9 +433,9 @@ func ExampleDirected_OutDegree() {
 	g.AddEdge("A", "B", 1)
 	outA, okA := g.OutDegree("A")
 	outB, okB := g.OutDegree("B")
-	fmt.Println(outA, okA, outB, okB)
+	fmt.Printf("out(A): %d (ok=%v), out(B): %d (ok=%v)\n", outA, okA, outB, okB)
 	// Output:
-	// 1 true 0 true
+	// out(A): 1 (ok=true), out(B): 0 (ok=true)
 }
 
 func ExampleDirected_Vertices() {
@@ -495,9 +498,12 @@ func ExampleDirected_Equal() {
 	a.AddEdge("A", "B", 5)
 	b := labeledgraph.NewDirected[string, int]()
 	b.AddEdge("A", "B", 5)
-	fmt.Println(a.Equal(b, func(x, y int) bool { return x == y }))
+	c := labeledgraph.NewDirected[string, int]()
+	c.AddEdge("B", "A", 5)
+	eq := func(x, y int) bool { return x == y }
+	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b, eq), a.Equal(c, eq))
 	// Output:
-	// true
+	// a==b: true, a==c: false
 }
 
 func ExampleDirected_Clear() {

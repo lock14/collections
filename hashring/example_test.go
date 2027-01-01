@@ -15,9 +15,10 @@ func ExampleNew() {
 	r.Add("shard-c")
 	primary, ok := r.Get("user:1001")
 	replicas := r.GetN("user:1001", 2)
-	fmt.Println(ok, primary == replicas[0], len(replicas))
+	fmt.Printf("found: %v, primary matches replica[0]: %v, replicas: %d\n",
+		ok, primary == replicas[0], len(replicas))
 	// Output:
-	// true true 2
+	// found: true, primary matches replica[0]: true, replicas: 2
 }
 
 func ExampleWithReplicas() {
@@ -31,9 +32,9 @@ func ExampleWithReplicas() {
 func ExampleRing_Add() {
 	r := hashring.New()
 	r.Add("node-a")
-	fmt.Println(r.Has("node-a"))
+	fmt.Printf("has node-a: %v, ring: %s\n", r.Has("node-a"), r)
 	// Output:
-	// true
+	// has node-a: true, ring: hashring[node-a]
 }
 
 func ExampleRing_AddWeighted() {
@@ -65,9 +66,9 @@ func ExampleRing_Clear() {
 func ExampleRing_Has() {
 	r := hashring.New()
 	r.Add("node-a")
-	fmt.Println(r.Has("node-a"), r.Has("node-b"))
+	fmt.Printf("node-a: %v, node-b: %v\n", r.Has("node-a"), r.Has("node-b"))
 	// Output:
-	// true false
+	// node-a: true, node-b: false
 }
 
 func ExampleRing_Weight() {

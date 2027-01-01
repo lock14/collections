@@ -164,9 +164,9 @@ func ExampleLinkedHashMap_Get() {
 func ExampleLinkedHashMap_Has() {
 	m := linkedhashmap.New[string, int]()
 	m.Set("a", 1)
-	fmt.Println(m.Has("a"), m.Has("b"))
+	fmt.Printf("a: %v, b: %v\n", m.Has("a"), m.Has("b"))
 	// Output:
-	// true false
+	// a: true, b: false
 }
 
 func ExampleLinkedHashMap_Delete() {

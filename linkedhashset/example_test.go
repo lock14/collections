@@ -212,25 +212,25 @@ func ExampleLinkedHashSet_Equal() {
 	a.AddAll(slices.Values([]int{1, 2}))
 	b := linkedhashset.New[int]()
 	b.AddAll(slices.Values([]int{2, 1}))
-	fmt.Println(a.Equal(b))
+	fmt.Printf("%v == %v: %v\n", a, b, a.Equal(b))
 	// Output:
-	// true
+	// [1 2] == [2 1]: true
 }
 
 func ExampleLinkedHashSet_Has() {
 	s := linkedhashset.New[string]()
 	s.Add("a")
-	fmt.Println(s.Has("a"), s.Has("b"))
+	fmt.Printf("a: %v, b: %v\n", s.Has("a"), s.Has("b"))
 	// Output:
-	// true false
+	// a: true, b: false
 }
 
 func ExampleLinkedHashSet_HasAll() {
 	s := linkedhashset.New[int]()
 	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(s.HasAll(slices.Values([]int{1, 3})))
+	fmt.Printf("has [1 3]: %v\n", s.HasAll(slices.Values([]int{1, 3})))
 	// Output:
-	// true
+	// has [1 3]: true
 }
 
 func ExampleLinkedHashSet_First() {
