@@ -218,8 +218,7 @@ func TestFilter_Properties(t *testing.T) {
 			words:     make([]uint64, len(proto.words)),
 			numBits:   proto.numBits,
 			numHashes: proto.numHashes,
-			seed1:     proto.seed1,
-			seed2:     proto.seed2,
+			seed:      proto.seed,
 		}
 	}
 	filterGen := rapid.Custom(func(t *rapid.T) *Filter[int] {

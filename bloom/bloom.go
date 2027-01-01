@@ -1,11 +1,12 @@
 // Package bloom provides a generic Bloom filter for probabilistic set
 // membership tests.
 //
-// [Filter] uses Go 1.24's [maphash.Comparable] with Kirsch-Mitzenmacher double
-// hashing and Lemire range reduction to hash any comparable type T with zero
-// heap allocations. Choose bloom when a compact prefilter can cheaply reject
-// definitely absent keys before a disk, database, or network lookup. False
-// positives occur at a bounded rate; false negatives never occur.
+// [Filter] uses Go 1.24's [maphash.Comparable] with single-pass hashing,
+// SplitMix64 enhanced double hashing, and Lemire range reduction to hash any
+// comparable type T with zero heap allocations. Choose bloom when a compact
+// prefilter can cheaply reject definitely absent keys before a disk, database,
+// or network lookup. False positives occur at a bounded rate; false negatives
+// never occur.
 //
 // # Complexity
 //
@@ -54,6 +55,38 @@ import (
 
 var _ fmt.Stringer = (*Filter[int])(nil)
 
+const goldenRatio64 = 0x9e3779b97f4a7c15
+
+func splitMix64(x uint64) uint64 {
+	x += goldenRatio64
+	x = (x ^ (x >> 30)) * 0xbf58476d1ce4e5b9
+	x = (x ^ (x >> 27)) * 0x94d049bb133111eb
+	return x ^ (x >> 31)
+}
+
+func addProbeHashes(words []uint64, numBits uint64, numHashes int, h1, h2 uint64) {
+	h, step := h1, h2
+	for range numHashes {
+		idx, _ := bits.Mul64(h, numBits)
+		words[idx>>6] |= 1 << (idx & 63)
+		h += step
+		step += goldenRatio64
+	}
+}
+
+func hasProbeHashes(words []uint64, numBits uint64, numHashes int, h1, h2 uint64) bool {
+	h, step := h1, h2
+	for range numHashes {
+		idx, _ := bits.Mul64(h, numBits)
+		if words[idx>>6]&(1<<(idx&63)) == 0 {
+			return false
+		}
+		h += step
+		step += goldenRatio64
+	}
+	return true
+}
+
 // Filter is a probabilistic set membership structure backed by a bit array.
 // Zero-value reads behave safely as an empty filter; construct with New or
 // NewWithParams before adding items.
@@ -61,8 +94,7 @@ type Filter[T comparable] struct {
 	words     []uint64
 	numBits   uint64
 	numHashes int
-	seed1     maphash.Seed
-	seed2     maphash.Seed
+	seed      maphash.Seed
 }
 
 // New creates a Filter sized for expectedItems and target falsePositiveRate in
@@ -108,8 +140,7 @@ func NewWithParams[T comparable](numBits, numHashes int) *Filter[T] {
 		words:     make([]uint64, (uint64(numBits)+63)/64),
 		numBits:   uint64(numBits),
 		numHashes: numHashes,
-		seed1:     maphash.MakeSeed(),
-		seed2:     maphash.MakeSeed(),
+		seed:      maphash.MakeSeed(),
 	}
 }
 
@@ -118,12 +149,8 @@ func (f *Filter[T]) Add(item T) {
 	if f.numBits == 0 {
 		panic("bloom: filter is uninitialized; construct with New or NewWithParams")
 	}
-	h1 := maphash.Comparable(f.seed1, item)
-	h2 := maphash.Comparable(f.seed2, item) | 1
-	for i := range f.numHashes {
-		idx, _ := bits.Mul64(h1+uint64(i)*h2, f.numBits)
-		f.words[idx>>6] |= 1 << (idx & 63)
-	}
+	h1 := maphash.Comparable(f.seed, item)
+	addProbeHashes(f.words, f.numBits, f.numHashes, h1, splitMix64(h1))
 }
 
 // AddAll inserts all items from seq into the filter. It panics if the filter
@@ -157,15 +184,8 @@ func (f *Filter[T]) Has(item T) bool {
 	if f.numBits == 0 {
 		return false
 	}
-	h1 := maphash.Comparable(f.seed1, item)
-	h2 := maphash.Comparable(f.seed2, item) | 1
-	for i := range f.numHashes {
-		idx, _ := bits.Mul64(h1+uint64(i)*h2, f.numBits)
-		if f.words[idx>>6]&(1<<(idx&63)) == 0 {
-			return false
-		}
-	}
-	return true
+	h1 := maphash.Comparable(f.seed, item)
+	return hasProbeHashes(f.words, f.numBits, f.numHashes, h1, splitMix64(h1))
 }
 
 // BitLen returns the configured number of bits in the filter.
@@ -223,19 +243,17 @@ func (f *Filter[T]) Compatible(other *Filter[T]) bool {
 	return other != nil &&
 		f.numBits == other.numBits &&
 		f.numHashes == other.numHashes &&
-		f.seed1 == other.seed1 &&
-		f.seed2 == other.seed2
+		f.seed == other.seed
 }
 
 // Clone returns an independent copy of f sharing its size, hash count, and
-// seeds so the two filters can later be merged with Union.
+// seed so the two filters can later be merged with Union.
 func (f *Filter[T]) Clone() *Filter[T] {
 	return &Filter[T]{
 		words:     slices.Clone(f.words),
 		numBits:   f.numBits,
 		numHashes: f.numHashes,
-		seed1:     f.seed1,
-		seed2:     f.seed2,
+		seed:      f.seed,
 	}
 }
 
