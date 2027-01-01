@@ -22,51 +22,134 @@ func canonicalUndirected(u, v int) edgePair {
 
 func assertUndirectedInvariants[V comparable, L comparable](t *rapid.T, g *Undirected[V, L]) {
 	t.Helper()
-	ids := make(map[uint64]struct{}, len(g.nodes))
-	adjTotal := 0
-	selfLoops := 0
-	for u, eu := range g.nodes {
-		proptest.True(t, "id < nextID", eu.id < g.nextID)
-		_, dupID := ids[eu.id]
-		proptest.False(t, "vertex id unique", dupID)
-		ids[eu.id] = struct{}{}
-		adjTotal += len(eu.adj)
-		if _, loop := eu.adj[u]; loop {
-			selfLoops++
+	proptest.Equal(t, "freeVerts+vertexID == len(verts)", len(g.freeVerts)+len(g.vertexID), len(g.verts))
+	proptest.Equal(t, "freeEdges+edgeCount == len(edges)", len(g.freeEdges)+g.edgeCount, len(g.edges))
+	proptest.Equal(t, "len(edgeIndex) == edgeCount", len(g.edgeIndex), g.edgeCount)
+
+	liveVerts := 0
+	for i := range g.verts {
+		vt := &g.verts[i]
+		if !vt.alive {
+			proptest.Equal(t, "dead vertex head == 0", vt.head, int32(0))
+			proptest.Equal(t, "dead vertex deg == 0", vt.deg, int32(0))
+			continue
 		}
-		for v, lbl := range eu.adj {
-			ev, ok := g.nodes[v]
-			proptest.True(t, "neighbor exists", ok)
-			revLbl, sym := ev.adj[u]
-			proptest.True(t, "adjacency symmetric", sym)
-			proptest.Equal(t, "labels equal", revLbl, lbl)
+		liveVerts++
+		id, ok := g.vertexID[vt.key]
+		proptest.True(t, "live vertex in vertexID", ok)
+		proptest.Equal(t, "vertexID bijection", id, int32(i))
+
+		// Walk incidence list and verify acyclicity, prev links, and degree.
+		cnt := int32(0)
+		prev := int32(0)
+		for eIdx := vt.head; eIdx != 0; {
+			cnt++
+			proptest.True(t, "incidence list acyclic", cnt <= int32(len(g.edges)))
+			e := &g.edges[eIdx-1]
+			proptest.True(t, "incident edge alive", e.alive)
+			var ep, en int32
+			if e.u == int32(i) {
+				ep, en = e.uPrev, e.uNext
+			} else {
+				proptest.Equal(t, "edge touches vertex", e.v, int32(i))
+				ep, en = e.vPrev, e.vNext
+			}
+			proptest.Equal(t, "incidence prev link", ep, prev)
+			prev = eIdx
+			eIdx = en
 		}
+		proptest.Equal(t, "deg matches incidence list length", vt.deg, cnt)
 	}
-	proptest.Equal(t, "2*edgeCount == adjTotal+selfLoops", 2*g.edgeCount, adjTotal+selfLoops)
+	proptest.Equal(t, "liveVerts == len(vertexID)", liveVerts, len(g.vertexID))
+
+	liveEdges := 0
+	for i := range g.edges {
+		e := &g.edges[i]
+		if !e.alive {
+			continue
+		}
+		liveEdges++
+		proptest.True(t, "canonical u <= v", e.u <= e.v)
+		proptest.True(t, "u alive", g.verts[e.u].alive)
+		proptest.True(t, "v alive", g.verts[e.v].alive)
+		idx, ok := g.edgeIndex[edgeKey(e.u, e.v)]
+		proptest.True(t, "live edge in edgeIndex", ok)
+		proptest.Equal(t, "edgeIndex bijection", idx, int32(i+1))
+	}
+	proptest.Equal(t, "liveEdges == edgeCount", liveEdges, g.edgeCount)
 }
 
 func assertDirectedInvariants[V comparable, L comparable](t *rapid.T, g *Directed[V, L]) {
 	t.Helper()
-	outTotal := 0
-	inTotal := 0
-	for u, eu := range g.nodes {
-		outTotal += len(eu.out)
-		inTotal += len(eu.in)
-		for v := range eu.out {
-			ev, ok := g.nodes[v]
-			proptest.True(t, "out target exists", ok)
-			_, mirror := ev.in[u]
-			proptest.True(t, "out mirrors in", mirror)
+	proptest.Equal(t, "freeVerts+vertexID == len(verts)", len(g.freeVerts)+len(g.vertexID), len(g.verts))
+	proptest.Equal(t, "freeEdges+edgeCount == len(edges)", len(g.freeEdges)+g.edgeCount, len(g.edges))
+	proptest.Equal(t, "len(edgeIndex) == edgeCount", len(g.edgeIndex), g.edgeCount)
+
+	liveVerts := 0
+	outTotal := int32(0)
+	inTotal := int32(0)
+	for i := range g.verts {
+		vt := &g.verts[i]
+		if !vt.alive {
+			proptest.Equal(t, "dead vertex outHead == 0", vt.outHead, int32(0))
+			proptest.Equal(t, "dead vertex inHead == 0", vt.inHead, int32(0))
+			proptest.Equal(t, "dead vertex outDeg == 0", vt.outDeg, int32(0))
+			proptest.Equal(t, "dead vertex inDeg == 0", vt.inDeg, int32(0))
+			continue
 		}
-		for prev := range eu.in {
-			ep, ok := g.nodes[prev]
-			proptest.True(t, "in source exists", ok)
-			_, mirror := ep.out[u]
-			proptest.True(t, "in mirrors out", mirror)
+		liveVerts++
+		id, ok := g.vertexID[vt.key]
+		proptest.True(t, "live vertex in vertexID", ok)
+		proptest.Equal(t, "vertexID bijection", id, int32(i))
+
+		oc := int32(0)
+		prev := int32(0)
+		for eIdx := vt.outHead; eIdx != 0; {
+			oc++
+			proptest.True(t, "out list acyclic", oc <= int32(len(g.edges)))
+			e := &g.edges[eIdx-1]
+			proptest.True(t, "out edge alive", e.alive)
+			proptest.Equal(t, "out edge from", e.from, int32(i))
+			proptest.Equal(t, "out edge prev", e.outPrev, prev)
+			prev = eIdx
+			eIdx = e.outNext
 		}
+		proptest.Equal(t, "outDeg accurate", vt.outDeg, oc)
+		outTotal += oc
+
+		ic := int32(0)
+		prev = 0
+		for eIdx := vt.inHead; eIdx != 0; {
+			ic++
+			proptest.True(t, "in list acyclic", ic <= int32(len(g.edges)))
+			e := &g.edges[eIdx-1]
+			proptest.True(t, "in edge alive", e.alive)
+			proptest.Equal(t, "in edge to", e.to, int32(i))
+			proptest.Equal(t, "in edge prev", e.inPrev, prev)
+			prev = eIdx
+			eIdx = e.inNext
+		}
+		proptest.Equal(t, "inDeg accurate", vt.inDeg, ic)
+		inTotal += ic
 	}
-	proptest.Equal(t, "edgeCount == outTotal", g.edgeCount, outTotal)
-	proptest.Equal(t, "edgeCount == inTotal", g.edgeCount, inTotal)
+	proptest.Equal(t, "liveVerts == len(vertexID)", liveVerts, len(g.vertexID))
+	proptest.Equal(t, "edgeCount == outTotal", g.edgeCount, int(outTotal))
+	proptest.Equal(t, "edgeCount == inTotal", g.edgeCount, int(inTotal))
+
+	liveEdges := 0
+	for i := range g.edges {
+		e := &g.edges[i]
+		if !e.alive {
+			continue
+		}
+		liveEdges++
+		proptest.True(t, "from alive", g.verts[e.from].alive)
+		proptest.True(t, "to alive", g.verts[e.to].alive)
+		idx, ok := g.edgeIndex[edgeKey(e.from, e.to)]
+		proptest.True(t, "live edge in edgeIndex", ok)
+		proptest.Equal(t, "edgeIndex bijection", idx, int32(i+1))
+	}
+	proptest.Equal(t, "liveEdges == edgeCount", liveEdges, g.edgeCount)
 }
 
 func TestLabeledGraph_Properties(t *testing.T) {

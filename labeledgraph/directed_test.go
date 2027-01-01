@@ -304,3 +304,68 @@ func TestDirected_CloneEqualAndIterators(t *testing.T) {
 		t.Fatalf("unexpected String() tokens: %v", tokens)
 	}
 }
+
+func TestDirected_ArenaReuseUnlinkAndReset(t *testing.T) {
+	t.Parallel()
+	g := NewDirected[int, int]()
+
+	// Delete head, middle, and tail from both outHead and inHead lists.
+	g.AddEdge(0, 1, 10)
+	g.AddEdge(0, 2, 20)
+	g.AddEdge(0, 3, 30)
+	g.AddEdge(4, 1, 40)
+	g.AddEdge(5, 1, 50)
+	g.DeleteEdge(0, 2) // middle out, head/tail in
+	g.DeleteEdge(0, 3) // head out
+	g.DeleteEdge(4, 1) // middle in
+	g.DeleteEdge(5, 1) // head in
+	g.DeleteEdge(0, 1) // tail out & in
+	if g.EdgeCount() != 0 {
+		t.Fatalf("expected 0 edges, got %d", g.EdgeCount())
+	}
+
+	// Reuse freed edge and vertex slots.
+	g.AddEdge(0, 1, 99)
+	if len(g.freeEdges) == 0 {
+		t.Fatal("expected reused free edge pool")
+	}
+	if lbl, ok := g.Label(0, 1); !ok || lbl != 99 {
+		t.Fatalf("Label(0,1) = (%d, %v), want (99, true)", lbl, ok)
+	}
+	g.DeleteVertex(5)
+	g.AddVertex(6)
+	if !g.HasVertex(6) || g.HasVertex(5) {
+		t.Fatal("vertex slot reuse failed")
+	}
+
+	// Empty drain resets backing slices and maps.
+	big := NewDirected[int, int](WithCapacity(16))
+	if big.vertexID == nil || cap(big.verts) != 16 {
+		t.Fatalf("expected preallocated vertex capacity 16, got %d", cap(big.verts))
+	}
+	zero := NewDirected[int, int]()
+	if zero.vertexID != nil || zero.verts != nil {
+		t.Fatal("expected nil storage for zero-capacity NewDirected")
+	}
+	for i := range 10 {
+		big.AddEdge(i, i+1, i)
+	}
+	for i := range 11 {
+		big.DeleteVertex(i)
+	}
+	if big.vertexID != nil || big.verts != nil || big.edges != nil || big.edgeIndex != nil {
+		t.Fatal("expected nil backing storage after empty drain")
+	}
+
+	// DeleteEdge when target vertex is missing.
+	g.DeleteEdge(0, 999)
+	if g.SetLabel(0, 999, 1) {
+		t.Fatal("expected SetLabel false for missing target")
+	}
+	if g.HasEdge(0, 999) {
+		t.Fatal("expected HasEdge false for missing target")
+	}
+	if _, ok := g.Label(0, 999); ok {
+		t.Fatal("expected Label false for missing target")
+	}
+}

@@ -268,3 +268,51 @@ func TestShortestPath(t *testing.T) {
 		})
 	}
 }
+
+func TestShortestPath_DecreaseKeyAndUnreachable(t *testing.T) {
+	t.Parallel()
+	dg := NewDirected[string, int]()
+	dg.AddEdge("s", "a", 10)
+	dg.AddEdge("s", "b", 1)
+	dg.AddEdge("b", "a", 2)
+	dg.AddEdge("a", "t", 3)
+	dg.AddVertex("iso")
+	path, dist, ok := ShortestPathDirected(dg, "s", "t", func(x int) int { return x })
+	if !ok || dist != 6 || !slices.Equal(path, []string{"s", "b", "a", "t"}) {
+		t.Fatalf("directed decrease-key: path=%v dist=%d ok=%v", path, dist, ok)
+	}
+	if _, _, ok := ShortestPathDirected(dg, "s", "iso", func(x int) int { return x }); ok {
+		t.Fatal("expected unreachable directed path")
+	}
+
+	ug := NewUndirected[string, int]()
+	ug.AddEdge("s", "a", 10)
+	ug.AddEdge("s", "b", 1)
+	ug.AddEdge("b", "a", 2)
+	ug.AddEdge("a", "t", 3)
+	ug.AddVertex("iso")
+	path, dist, ok = ShortestPathUndirected(ug, "s", "t", func(x int) int { return x })
+	if !ok || dist != 6 || !slices.Equal(path, []string{"s", "b", "a", "t"}) {
+		t.Fatalf("undirected decrease-key: path=%v dist=%d ok=%v", path, dist, ok)
+	}
+	if _, _, ok := ShortestPathUndirected(ug, "s", "iso", func(x int) int { return x }); ok {
+		t.Fatal("expected unreachable undirected path")
+	}
+
+	// Direct idMinHeap unit test verifying siftUp, decrease-key, and both
+	// left/right siftDown child comparisons.
+	h := newIDMinHeap[int](8)
+	for id, d := range []int{50, 20, 40, 10, 30, 5, 60} {
+		h.set(int32(id), d)
+	}
+	h.set(6, 1) // decrease-key from 60 to 1
+	var popped []int
+	for len(h.ids) > 0 {
+		_, d := h.pop()
+		popped = append(popped, d)
+	}
+	want := []int{1, 5, 10, 20, 30, 40, 50}
+	if !slices.Equal(popped, want) {
+		t.Fatalf("idMinHeap popped=%v, want %v", popped, want)
+	}
+}

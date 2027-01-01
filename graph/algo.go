@@ -39,13 +39,33 @@ func (g *Directed[V]) ShortestPath(start, goal V) ([]V, bool) {
 	if !g.HasVertex(start) || !g.HasVertex(goal) {
 		return nil, false
 	}
-	return bfsShortestPath(start, goal, func(u V, fn func(V) bool) {
+	if start == goal {
+		return []V{start}, true
+	}
+	visited := map[V]bool{start: true}
+	prev := make(map[V]V)
+	queue := []V{start}
+	for head := 0; head < len(queue); head++ {
+		u := queue[head]
 		for w := range g.inner.Successors(u) {
-			if !fn(w) {
-				return
+			if visited[w] {
+				continue
 			}
+			visited[w] = true
+			prev[w] = u
+			if w == goal {
+				path := []V{goal}
+				for cur := goal; cur != start; {
+					cur = prev[cur]
+					path = append(path, cur)
+				}
+				slices.Reverse(path)
+				return path, true
+			}
+			queue = append(queue, w)
 		}
-	})
+	}
+	return nil, false
 }
 
 // ConnectedComponents returns the connected components of g, or nil if g is
@@ -66,16 +86,6 @@ func (g *Undirected[V]) ShortestPath(start, goal V) ([]V, bool) {
 	if !g.HasVertex(start) || !g.HasVertex(goal) {
 		return nil, false
 	}
-	return bfsShortestPath(start, goal, func(u V, fn func(V) bool) {
-		for w := range g.inner.Neighbors(u) {
-			if !fn(w) {
-				return
-			}
-		}
-	})
-}
-
-func bfsShortestPath[V comparable](start, goal V, neighbors func(V, func(V) bool)) ([]V, bool) {
 	if start == goal {
 		return []V{start}, true
 	}
@@ -84,28 +94,22 @@ func bfsShortestPath[V comparable](start, goal V, neighbors func(V, func(V) bool
 	queue := []V{start}
 	for head := 0; head < len(queue); head++ {
 		u := queue[head]
-		found := false
-		neighbors(u, func(w V) bool {
+		for w := range g.inner.Neighbors(u) {
 			if visited[w] {
-				return true
+				continue
 			}
 			visited[w] = true
 			prev[w] = u
 			if w == goal {
-				found = true
-				return false
+				path := []V{goal}
+				for cur := goal; cur != start; {
+					cur = prev[cur]
+					path = append(path, cur)
+				}
+				slices.Reverse(path)
+				return path, true
 			}
 			queue = append(queue, w)
-			return true
-		})
-		if found {
-			path := []V{goal}
-			for cur := goal; cur != start; {
-				cur = prev[cur]
-				path = append(path, cur)
-			}
-			slices.Reverse(path)
-			return path, true
 		}
 	}
 	return nil, false

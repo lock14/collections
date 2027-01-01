@@ -319,3 +319,68 @@ func TestUndirected_CloneEqualAndIterators(t *testing.T) {
 		t.Fatalf("unexpected String() tokens: %v", tokens)
 	}
 }
+
+func TestUndirected_ArenaReuseUnlinkAndReset(t *testing.T) {
+	t.Parallel()
+	g := NewUndirected[int, int]()
+
+	// Build multi-edge incidence lists covering u/v orientations and
+	// head/middle/tail unlinks.
+	g.AddEdge(0, 1, 1)
+	g.AddEdge(0, 2, 2)
+	g.AddEdge(0, 3, 3)
+	g.AddEdge(2, 1, 4)
+	g.AddEdge(3, 1, 5)
+	g.AddEdge(0, 0, 6) // self-loop
+	if deg, ok := g.Degree(0); !ok || deg != 4 {
+		t.Fatalf("Degree(0) = (%d, %v), want (4, true)", deg, ok)
+	}
+	g.DeleteEdge(0, 2)
+	g.DeleteEdge(0, 0)
+	g.DeleteEdge(3, 1)
+	g.DeleteEdge(0, 3)
+	g.DeleteEdge(2, 1)
+	g.DeleteEdge(0, 1)
+	if g.EdgeCount() != 0 {
+		t.Fatalf("expected 0 edges, got %d", g.EdgeCount())
+	}
+
+	// Reuse freed vertex and edge slots.
+	g.AddEdge(0, 1, 77)
+	if lbl, ok := g.Label(1, 0); !ok || lbl != 77 {
+		t.Fatalf("Label(1,0) = (%d, %v), want (77, true)", lbl, ok)
+	}
+	g.DeleteVertex(3)
+	g.AddVertex(4)
+	if !g.HasVertex(4) || g.HasVertex(3) {
+		t.Fatal("vertex slot reuse failed")
+	}
+
+	// Empty drain resets storage.
+	big := NewUndirected[int, int](WithCapacity(16))
+	if big.vertexID == nil || cap(big.verts) != 16 {
+		t.Fatalf("expected preallocated vertex capacity 16, got %d", cap(big.verts))
+	}
+	zero := NewUndirected[int, int]()
+	if zero.vertexID != nil || zero.verts != nil {
+		t.Fatal("expected nil storage for zero-capacity NewUndirected")
+	}
+	for i := range 10 {
+		big.AddEdge(i, i+1, i)
+	}
+	for i := range 11 {
+		big.DeleteVertex(i)
+	}
+	if big.vertexID != nil || big.verts != nil || big.edges != nil || big.edgeIndex != nil {
+		t.Fatal("expected nil backing storage after empty drain")
+	}
+
+	// Missing target checks.
+	g.DeleteEdge(0, 999)
+	if g.SetLabel(0, 999, 1) || g.HasEdge(0, 999) {
+		t.Fatal("expected false for missing target")
+	}
+	if _, ok := g.Label(0, 999); ok {
+		t.Fatal("expected Label false for missing target")
+	}
+}
