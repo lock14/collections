@@ -343,11 +343,11 @@ jobs:
 
           : > "$COMBINED_FILE"
           if [ -d "$EXCERPT_DIR" ]; then
-            for f in "$EXCERPT_DIR"/*.md; do
-              [ -e "$f" ] || continue
+            while IFS= read -r f; do
+              [ -n "$f" ] || continue
               cat "$f" >> "$COMBINED_FILE"
               echo "" >> "$COMBINED_FILE"
-            done
+            done < <(find "$EXCERPT_DIR" -type f -name '*.md' | sort)
           fi
 
           # Cap combined excerpt output well below GitHub's 65,536-character issue limit
@@ -447,7 +447,7 @@ jobs:
 
           while IFS= read -r pkg; do
             [ -z "$pkg" ] && continue
-            if ! LIST_OUT=$(go test -list '^Fuzz' "$pkg"); then
+            if ! LIST_OUT=$(go test -list '^Fuzz' "$pkg" 2>&1); then
               echo "- \`${pkg}\`: **failed to list fuzz targets**" >> "$GITHUB_STEP_SUMMARY"
               echo "### Fuzz sweep: \`${pkg}\`" >> "$EXCERPT_FILE"
               echo '```text' >> "$EXCERPT_FILE"
@@ -479,13 +479,20 @@ jobs:
 
           exit "$STATUS"
 
-      - name: Upload fuzz failure artifacts
+      - name: Upload fuzz failure excerpt
         if: failure()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
           name: rapid-failure-excerpt-fuzz-${{ github.run_id }}
-          path: |
-            ${{ runner.temp }}/fuzz-excerpt.md
-            **/testdata/fuzz/**
+          path: ${{ runner.temp }}/fuzz-excerpt.md
           if-no-files-found: ignore
           retention-days: 7
+
+      - name: Upload fuzz failure corpus
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: fuzz-failure-corpus-${{ github.run_id }}
+          path: '**/testdata/fuzz/**'
+          if-no-files-found: ignore
+          retention-days: 30

@@ -371,9 +371,7 @@ func checkNoAnyType(expr ast.Expr, add func(token.Pos, string, string)) {
 			return
 		}
 		for _, fld := range e.Methods.List {
-			if len(fld.Names) == 0 {
-				checkNoAnyType(fld.Type, add)
-			}
+			checkNoAnyType(fld.Type, add)
 		}
 	case *ast.StarExpr:
 		checkNoAnyType(e.X, add)

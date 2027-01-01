@@ -500,7 +500,7 @@ func isAssertionMethod(name string) bool {
 
 func isProptestAssertion(name string) bool {
 	switch name {
-	case "Check", "Equal", "SliceEqual", "True", "False", "Panics", "SameMultiset",
+	case "Check", "Equal", "EqualFunc", "SliceEqual", "True", "False", "Panics",
 		"Map", "SequencedMap", "SortedMap", "Set", "SequencedSet", "SortedSet",
 		"Deque", "Queue", "Monoid", "CommutativeMonoid", "JoinSemilattice",
 		"DistributiveLattice", "MonoidHomomorphism":
@@ -790,12 +790,24 @@ func stmtHasAssert(stmt ast.Stmt) bool {
 		if !ok {
 			return true
 		}
-		if sel, ok := call.Fun.(*ast.SelectorExpr); ok {
-			if isAssertionMethod(sel.Sel.Name) {
+		switch fun := call.Fun.(type) {
+		case *ast.SelectorExpr:
+			if isAssertionMethod(fun.Sel.Name) {
 				found = true
 				return false
 			}
-			if id, ok := sel.X.(*ast.Ident); ok && id.Name == "proptest" {
+			if id, ok := fun.X.(*ast.Ident); ok && id.Name == "proptest" && isProptestAssertion(fun.Sel.Name) {
+				found = true
+				return false
+			}
+		case *ast.Ident:
+			name := fun.Name
+			lower := strings.ToLower(name)
+			if name == "panic" ||
+				strings.HasPrefix(lower, "assert") ||
+				strings.HasPrefix(lower, "check") ||
+				strings.HasPrefix(lower, "verify") ||
+				strings.HasPrefix(lower, "must") {
 				found = true
 				return false
 			}
@@ -856,23 +868,33 @@ func checkLoopOnlyOrderAssert(block *ast.BlockStmt, addFinding func(token.Pos, s
 					collected[lhs.Name] = true
 				}
 			}
-			// Mark variables whose length (or container Len()) is checked before the loop.
-			if call, ok := st.(*ast.ExprStmt); ok && stmtHasAssert(call) {
-				ast.Inspect(st, func(inner ast.Node) bool {
-					if c, ok := inner.(*ast.CallExpr); ok {
+			// Mark variables whose length is checked before the loop.
+			switch st.(type) {
+			case *ast.ExprStmt, *ast.IfStmt:
+				if stmtHasAssert(st) {
+					ast.Inspect(st, func(inner ast.Node) bool {
+						c, ok := inner.(*ast.CallExpr)
+						if !ok {
+							return true
+						}
 						if id, ok := c.Fun.(*ast.Ident); ok && id.Name == "len" && len(c.Args) == 1 {
 							if arg, ok := c.Args[0].(*ast.Ident); ok {
 								lenChecked[arg.Name] = true
 							}
 						}
-						if sel, ok := c.Fun.(*ast.SelectorExpr); ok && sel.Sel.Name == "Len" {
-							for v := range collected {
-								lenChecked[v] = true
+						if sel, ok := c.Fun.(*ast.SelectorExpr); ok {
+							if pkg, ok := sel.X.(*ast.Ident); ok && pkg.Name == "proptest" &&
+								(sel.Sel.Name == "SliceEqual" || sel.Sel.Name == "Equal") {
+								for _, a := range c.Args {
+									if arg, ok := a.(*ast.Ident); ok {
+										lenChecked[arg.Name] = true
+									}
+								}
 							}
 						}
-					}
-					return true
-				})
+						return true
+					})
+				}
 			}
 			if forStmt, ok := st.(*ast.ForStmt); ok {
 				if target := isPairwiseOrderLoop(forStmt); target != "" && collected[target] && !lenChecked[target] {

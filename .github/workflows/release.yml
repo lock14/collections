@@ -51,7 +51,7 @@ jobs:
 
       - name: Verify zero external runtime dependencies and no unsafe
         run: |
-          for target in "linux amd64" "linux 386" "wasip1 wasm"; do
+          for target in "linux amd64" "linux 386" "wasip1 wasm" "darwin arm64" "windows amd64"; do
             read -r goos goarch <<< "$target"
             mapfile -t RUNTIME_PKGS < <(
               GOOS="$goos" GOARCH="$goarch" go list ./... \
@@ -79,10 +79,10 @@ jobs:
             fi
             UNSAFE_IMPORTS=$(
               GOOS="$goos" GOARCH="$goarch" go list -f '{{range .Imports}}{{.}}{{"\n"}}{{end}}' "${RUNTIME_PKGS[@]}" \
-                | grep -x 'unsafe' || true
+                | grep -Ex '(unsafe|C)' || true
             )
             if [ -n "$UNSAFE_IMPORTS" ]; then
-              echo "ERROR: Unexpected unsafe import detected on ${goos}/${goarch}."
+              echo "ERROR: Unexpected unsafe/C import detected on ${goos}/${goarch}: $UNSAFE_IMPORTS"
               exit 1
             fi
           done
@@ -104,7 +104,7 @@ jobs:
       - name: Run govulncheck
         uses: golang/govulncheck-action@032d45514ae346b1db93c04b0c90b841c370344f # v1
         with:
-          go-version: 'stable'
+          go-version-input: 'stable'
 
       - name: Run gorelease API compatibility report
         env:

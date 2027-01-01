@@ -222,6 +222,9 @@ func (g *Undirected[V, L]) maybeCompact() {
 // AddEdge adds the undirected edge between u and v with label, inserting
 // missing vertices if needed and overwriting any existing label.
 func (g *Undirected[V, L]) AddEdge(u, v V, label L) {
+	if isNaN(v) {
+		panic("labeledgraph: vertex cannot be NaN")
+	}
 	ui := g.ensureVertex(u)
 	vi := g.ensureVertex(v)
 	if g.edgeIndex == nil {

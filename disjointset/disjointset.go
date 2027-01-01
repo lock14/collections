@@ -13,7 +13,7 @@
 //
 //   - Add, Len, SetCount, Has: O(1)
 //   - Find, Union, Connected, SetSize: amortized O(α(n))
-//   - AddAll: O(k) for k input elements
+//   - AddAll: average O(k) for k input elements
 //   - Clear, All: O(n)
 //
 // # Construction and behavior
@@ -22,9 +22,11 @@
 // [WithCapacity]. The zero value is fully usable without initialization.
 //
 // [DisjointSet.Union] inserts absent endpoints automatically and returns true
-// only when two distinct sets are merged. [DisjointSet.Find] and
-// [DisjointSet.SetSize] return (zero, false) when the element is absent.
-// [DisjointSet.Connected] returns false if either element is absent.
+// only when two distinct sets are merged. [DisjointSet.Add],
+// [DisjointSet.AddAll], and [DisjointSet.Union] panic if given a NaN element.
+// [DisjointSet.Find] and [DisjointSet.SetSize] return (zero, false) when the
+// element is absent. [DisjointSet.Connected] returns false if either element
+// is absent.
 //
 // # Concurrency
 //
@@ -110,7 +112,7 @@ func (d *DisjointSet[T]) ensureIdx(x T) int {
 }
 
 // Add inserts x as a singleton set if it is not already present. It reports
-// whether x was newly added.
+// whether x was newly added. It panics if x is NaN.
 func (d *DisjointSet[T]) Add(x T) bool {
 	prev := len(d.parent)
 	d.ensureIdx(x)
@@ -118,7 +120,7 @@ func (d *DisjointSet[T]) Add(x T) bool {
 }
 
 // AddAll inserts all elements from seq as singleton sets. It is safe to pass
-// d.All() to AddAll.
+// d.All() to AddAll. It panics if any element is NaN.
 func (d *DisjointSet[T]) AddAll(seq iter.Seq[T]) {
 	for x := range seq {
 		d.Add(x)
@@ -127,8 +129,12 @@ func (d *DisjointSet[T]) AddAll(seq iter.Seq[T]) {
 
 // Union merges the sets containing a and b, adding either element as a
 // singleton first if absent. It returns true if two distinct sets were merged,
-// and false if a and b were already in the same set.
+// and false if a and b were already in the same set. It panics if either
+// element is NaN.
 func (d *DisjointSet[T]) Union(a, b T) bool {
+	if isNaN(b) {
+		panic("disjointset: element cannot be NaN")
+	}
 	ra := d.findIdx(d.ensureIdx(a))
 	rb := d.findIdx(d.ensureIdx(b))
 	if ra == rb {

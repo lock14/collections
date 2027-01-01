@@ -239,3 +239,19 @@ func TestDisjointSet_AddNaNPanics(t *testing.T) {
 	}()
 	New[float64]().Add(math.NaN())
 }
+
+func TestDisjointSet_UnionSecondNaNNoMutation(t *testing.T) {
+	t.Parallel()
+	d := New[float64]()
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic on Union(1, NaN)")
+			}
+		}()
+		d.Union(1.0, math.NaN())
+	}()
+	if d.Len() != 0 || d.SetCount() != 0 {
+		t.Fatalf("Union(1, NaN) mutated set: Len=%d SetCount=%d", d.Len(), d.SetCount())
+	}
+}
