@@ -245,3 +245,52 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 		t.Fatal("expected nil sketch to be incompatible")
 	}
 }
+
+func TestSketch_ByteSizeOverflowAndSaturationRoundtrip(t *testing.T) {
+	t.Parallel()
+
+	// NewWithParams rejects width*depth*8 overflowing int.
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected byte-size overflow panic")
+			}
+		}()
+		w := 1 << 20
+		d := int(uint64(math.MaxInt-wireHeaderSize)/8/uint64(w)) + 1
+		_ = NewWithParams(w, d)
+	}()
+
+	// Row > 0 sum mismatch must fail UnmarshalBinary.
+	src := NewWithParams(4, 2)
+	src.AddString("a", 5)
+	raw, err := src.MarshalBinary()
+	if err != nil {
+		t.Fatalf("MarshalBinary: %v", err)
+	}
+	// Corrupt row 1, col 0 (offset wireHeaderSize + 4*8).
+	bad := slices.Clone(raw)
+	bad[wireHeaderSize+4*8]++
+	var dst Sketch
+	if err := dst.UnmarshalBinary(bad); err == nil {
+		t.Fatal("expected UnmarshalBinary error on row 1 sum mismatch")
+	}
+
+	// Saturating Add/Union roundtrip preserves total == math.MaxUint64.
+	a := NewWithParams(4, 2)
+	b := NewWithParams(4, 2)
+	a.AddString("hot", math.MaxUint64-2)
+	b.AddString("hot", 10)
+	a.Union(b)
+	satRaw, err := a.MarshalBinary()
+	if err != nil {
+		t.Fatalf("MarshalBinary saturated: %v", err)
+	}
+	var satDst Sketch
+	if err := satDst.UnmarshalBinary(satRaw); err != nil {
+		t.Fatalf("UnmarshalBinary saturated: %v", err)
+	}
+	if satDst.Total() != math.MaxUint64 {
+		t.Fatalf("Total() = %d, want MaxUint64", satDst.Total())
+	}
+}

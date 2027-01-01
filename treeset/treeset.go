@@ -27,9 +27,9 @@
 // custom ordering.
 //
 // Zero-value reads behave safely as an empty set. Mutating a zero-value
-// [TreeSet] via Add or non-empty AddAll panics because no comparator is
-// configured. [NewFunc] panics if cmpFunc is nil. [TreeSet.First],
-// [TreeSet.Last], [TreeSet.PopFirst], and [TreeSet.PopLast] return
+// [TreeSet] via Add, non-empty AddAll, or Union with a non-empty other set
+// panics because no comparator is configured. [NewFunc] panics if cmpFunc is
+// nil. [TreeSet.First], [TreeSet.Last], [TreeSet.PopFirst], and [TreeSet.PopLast] return
 // (zero, false) when empty.
 //
 // # Concurrency

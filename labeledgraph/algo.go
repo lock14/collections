@@ -401,8 +401,9 @@ func (h *idMinHeap[W]) pop() (int32, W) {
 // ShortestPathDirected computes a shortest path from start to goal in g using
 // Dijkstra's algorithm with non-negative edge weights extracted by weight.
 // It returns (nil, 0, false) if g is nil, either endpoint is absent, or goal
-// is unreachable. It panics if weight is nil or returns a negative, NaN, or
-// infinite weight for any traversed edge.
+// is unreachable. It panics if weight is nil, returns a negative, NaN, or
+// infinite weight for any traversed edge, or if a candidate path weight
+// overflows W.
 func ShortestPathDirected[V comparable, L any, W Weight](g *Directed[V, L], start, goal V, weight func(L) W) ([]V, W, bool) {
 	if weight == nil {
 		panic("labeledgraph: weight function cannot be nil")
@@ -468,8 +469,9 @@ func ShortestPathDirected[V comparable, L any, W Weight](g *Directed[V, L], star
 // ShortestPathUndirected computes a shortest path from start to goal in g
 // using Dijkstra's algorithm with non-negative edge weights extracted by
 // weight. It returns (nil, 0, false) if g is nil, either endpoint is absent,
-// or goal is unreachable. It panics if weight is nil or returns a negative,
-// NaN, or infinite weight for any traversed edge.
+// or goal is unreachable. It panics if weight is nil, returns a negative, NaN,
+// or infinite weight for any traversed edge, or if a candidate path weight
+// overflows W.
 func ShortestPathUndirected[V comparable, L any, W Weight](g *Undirected[V, L], start, goal V, weight func(L) W) ([]V, W, bool) {
 	if weight == nil {
 		panic("labeledgraph: weight function cannot be nil")

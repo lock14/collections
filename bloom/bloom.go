@@ -208,19 +208,26 @@ func (f *Filter[T]) SetBits() int {
 }
 
 // EstimatedCount estimates the number of distinct items inserted using the
-// standard Bloom filter cardinality formula.
+// standard Bloom filter cardinality formula, capped at BitLen() near or at
+// saturation.
 func (f *Filter[T]) EstimatedCount() int {
-	if f.numBits == 0 {
+	return estimateCount(f.numBits, f.numHashes, f.SetBits())
+}
+
+func estimateCount(numBits uint64, numHashes, set int) int {
+	if numBits == 0 {
 		return 0
 	}
-	set := f.SetBits()
 	if set == 0 {
 		return 0
 	}
-	if uint64(set) == f.numBits {
-		return int(f.numBits)
+	if uint64(set) == numBits {
+		return int(numBits)
 	}
-	n := -float64(f.numBits) / float64(f.numHashes) * math.Log(1-float64(set)/float64(f.numBits))
+	n := -float64(numBits) / float64(numHashes) * math.Log(1-float64(set)/float64(numBits))
+	if n >= float64(numBits) {
+		return int(numBits)
+	}
 	return int(math.Round(n))
 }
 

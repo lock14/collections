@@ -85,9 +85,10 @@ func (m *StringMap[V]) Set(key string, value V) {
 			rem = rem[cpl:]
 			continue
 		}
-		// Partial edge match: split child at cpl.
-		split := &stringNode[V]{prefix: child.prefix[:cpl]}
-		child.prefix = child.prefix[cpl:]
+		// Partial edge match: split child at cpl. Clone substrings so
+		// deleting the original long key releases its backing array.
+		split := &stringNode[V]{prefix: strings.Clone(child.prefix[:cpl])}
+		child.prefix = strings.Clone(child.prefix[cpl:])
 		b1 := child.prefix[0]
 		if cpl == len(rem) {
 			split.hasValue = true

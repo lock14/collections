@@ -176,4 +176,24 @@ func TestMatcher_SparseFallbackAndFullAlphabet(t *testing.T) {
 			t.Fatalf("%s chain FindAllString len = %d, want %d", tc.name, got, wantChain)
 		}
 	}
+
+	// Single-byte alphabet works in both DFA and sparse modes.
+	single := []string{"a", "aa"}
+	for _, m := range []*Matcher{New(single), buildMatcher(single, 0)} {
+		if got := m.CountString("aaa"); got != 5 {
+			t.Fatalf("single-byte CountString(aaa) = %d, want 5", got)
+		}
+	}
+
+	// NewBytes panics on nil or empty pattern slices.
+	for _, pat := range [][]byte{nil, {}} {
+		func() {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for empty byte pattern %v", pat)
+				}
+			}()
+			_ = NewBytes([][]byte{pat})
+		}()
+	}
 }

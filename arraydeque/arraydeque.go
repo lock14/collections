@@ -9,6 +9,7 @@
 // # Complexity
 //
 //   - PushFront, PushBack: amortized O(1)
+//   - AddAll: amortized O(k) for k input elements
 //   - PopFront, PopBack, PeekFront, PeekBack, Len: O(1)
 //   - All, Backward, Clear: O(n)
 //
@@ -201,23 +202,24 @@ func (d *ArrayDeque[T]) Len() int {
 // All returns an iterator over all elements in this deque from front to back.
 func (d *ArrayDeque[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		if d.size == 0 {
+		s, front, back, size := d.slice, d.front, d.back, d.size
+		if size == 0 {
 			return
 		}
-		if d.front < d.back {
-			for _, v := range d.slice[d.front:d.back] {
+		if front < back {
+			for _, v := range s[front:back] {
 				if !yield(v) {
 					return
 				}
 			}
 			return
 		}
-		for _, v := range d.slice[d.front:] {
+		for _, v := range s[front:] {
 			if !yield(v) {
 				return
 			}
 		}
-		for _, v := range d.slice[:d.back] {
+		for _, v := range s[:back] {
 			if !yield(v) {
 				return
 			}
@@ -229,24 +231,25 @@ func (d *ArrayDeque[T]) All() iter.Seq[T] {
 // front.
 func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		if d.size == 0 {
+		s, front, back, size := d.slice, d.front, d.back, d.size
+		if size == 0 {
 			return
 		}
-		if d.front < d.back {
-			for i := d.back - 1; i >= d.front; i-- {
-				if !yield(d.slice[i]) {
+		if front < back {
+			for i := back - 1; i >= front; i-- {
+				if !yield(s[i]) {
 					return
 				}
 			}
 			return
 		}
-		for i := d.back - 1; i >= 0; i-- {
-			if !yield(d.slice[i]) {
+		for i := back - 1; i >= 0; i-- {
+			if !yield(s[i]) {
 				return
 			}
 		}
-		for i := len(d.slice) - 1; i >= d.front; i-- {
-			if !yield(d.slice[i]) {
+		for i := len(s) - 1; i >= front; i-- {
+			if !yield(s[i]) {
 				return
 			}
 		}

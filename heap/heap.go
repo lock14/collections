@@ -114,8 +114,8 @@ func (h *Heap[T]) Push(t T) {
 }
 
 // AddAll inserts all elements from sequence into the heap. On an empty heap,
-// it uses Floyd's O(k) bottom-up heapify. It panics if the heap has no
-// comparator and sequence is non-empty.
+// it uses Floyd's O(k) bottom-up heapify. It is safe to pass h.All() to
+// AddAll. It panics if the heap has no comparator and sequence is non-empty.
 func (h *Heap[T]) AddAll(sequence iter.Seq[T]) {
 	if len(h.elements) == 0 {
 		defer h.heapify()
@@ -256,14 +256,11 @@ func (h *Heap[T]) siftDown(cur int) {
 	n := len(elements)
 	item := elements[cur]
 	cmpFn := h.comparator
-	for {
+	for cur <= (n-2)>>2 {
 		child := cur<<2 + 1
-		if child >= n {
-			break
-		}
 		best := child
-		end := min(child+4, n)
-		for i := child + 1; i < end; i++ {
+		rem := min(4, n-child)
+		for i := child + 1; i < child+rem; i++ {
 			if cmpFn(elements[i], elements[best]) < 0 {
 				best = i
 			}

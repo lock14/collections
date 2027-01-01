@@ -524,7 +524,7 @@ func buildTree(text string) tree {
 	if len(text) <= maxLeafBytes {
 		return tree{leaf: newSingleLeaf(text)}
 	}
-	numChunks := (len(text) + maxLeafBytes - 1) / maxLeafBytes
+	numChunks := (len(text)-1)/maxLeafBytes + 1
 	baseChunk := len(text) / numChunks
 	remChunks := len(text) % numChunks
 
@@ -548,8 +548,10 @@ func buildTree(text string) tree {
 				cLen++
 			}
 			chunkIdx++
-			// Clone sub-slices of large input strings so deletions release the
-			// original backing buffer for garbage collection.
+			// Clone sub-slices of large input strings (> maxLeafBytes) so
+			// deletions release the original backing buffer for garbage
+			// collection. Smaller inputs passed directly to newSingleLeaf are
+			// stored without cloning.
 			s := strings.Clone(text[offset : offset+cLen])
 			offset += cLen
 			n := strings.Count(s, "\n")

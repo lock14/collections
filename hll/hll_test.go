@@ -313,7 +313,7 @@ func TestSketch_SerializationAndValidation(t *testing.T) {
 			data: func() []byte {
 				b := []byte{wireMagic[0], wireMagic[1], wireMagic[2], wireMagic[3], wireVersion, 8, wireModeSparse, 0}
 				e1 := uint32(5<<6 | 1)
-				e2 := uint32(5<<6 | 1)
+				e2 := uint32(4<<6 | 1)
 				b = append(b, byte(e1), byte(e1>>8), byte(e1>>16), byte(e2), byte(e2>>8), byte(e2>>16))
 				return b
 			}(),

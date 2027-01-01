@@ -297,6 +297,8 @@ func TestMultiSet_NaNAndTruncatedSelfAddAll(t *testing.T) {
 		{name: "Add_NaN", fn: func() { New[float64]().Add(math.NaN()) }},
 		{name: "AddN_NaN", fn: func() { New[float64]().AddN(math.NaN(), 2) }},
 		{name: "AddN_NaN_zero", fn: func() { New[float64]().AddN(math.NaN(), 0) }},
+		{name: "SetCount_NaN", fn: func() { New[float64]().SetCount(math.NaN(), 2) }},
+		{name: "SetCount_NaN_zero", fn: func() { New[float64]().SetCount(math.NaN(), 0) }},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()

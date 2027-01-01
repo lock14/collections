@@ -232,20 +232,10 @@ func (f *BytesFilter) SetBits() int {
 }
 
 // EstimatedCount estimates the number of distinct items inserted using the
-// standard Bloom filter cardinality formula.
+// standard Bloom filter cardinality formula, capped at BitLen() near or at
+// saturation.
 func (f *BytesFilter) EstimatedCount() int {
-	if f.numBits == 0 {
-		return 0
-	}
-	set := f.SetBits()
-	if set == 0 {
-		return 0
-	}
-	if uint64(set) == f.numBits {
-		return int(f.numBits)
-	}
-	n := -float64(f.numBits) / float64(f.numHashes) * math.Log(1-float64(set)/float64(f.numBits))
-	return int(math.Round(n))
+	return estimateCount(f.numBits, f.numHashes, f.SetBits())
 }
 
 // EstimatedFalsePositiveRate returns the theoretical false positive rate for

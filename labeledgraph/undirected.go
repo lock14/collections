@@ -157,6 +157,62 @@ func (g *Undirected[V, L]) DeleteVertex(v V) {
 	g.freeVerts = append(g.freeVerts, vid)
 	if len(g.vertexID) == 0 {
 		g.Clear()
+		return
+	}
+	g.maybeCompact()
+}
+
+func (g *Undirected[V, L]) maybeCompact() {
+	nV := len(g.vertexID)
+	nE := g.edgeCount
+	totalArena := len(g.verts) + len(g.edges)
+	if totalArena < 64 || (nV+nE)*4 > totalArena {
+		return
+	}
+	oldVerts := g.verts
+	oldEdges := g.edges
+	remap := make(map[int32]int32, nV)
+	newVertexID := make(map[V]int32, nV)
+	newVerts := make([]undirectedVertex[V], nV)
+	newID := int32(0)
+	for v, oldID := range g.vertexID {
+		remap[oldID] = newID
+		newVertexID[v] = newID
+		newVerts[newID] = undirectedVertex[V]{key: v, alive: true}
+		newID++
+	}
+	newEdges := make([]undirectedEdge[L], 0, nE)
+	newEdgeIndex := make(map[uint64]int32, nE)
+	g.vertexID = newVertexID
+	g.verts = newVerts
+	g.freeVerts = nil
+	g.edges = newEdges
+	g.edgeIndex = newEdgeIndex
+	g.freeEdges = nil
+	for oldID, nID := range remap {
+		for eIdx := oldVerts[oldID].head; eIdx != 0; {
+			e := &oldEdges[eIdx-1]
+			var next int32
+			if e.u == oldID {
+				next = e.uNext
+				cu, cv, k := undirectedEdgeKey(nID, remap[e.v])
+				neIdx := int32(len(g.edges)) + 1
+				g.edges = append(g.edges, undirectedEdge[L]{
+					u:     cu,
+					v:     cv,
+					label: e.label,
+					alive: true,
+				})
+				g.linkIncident(cu, neIdx, true)
+				if cu != cv {
+					g.linkIncident(cv, neIdx, false)
+				}
+				g.edgeIndex[k] = neIdx
+			} else {
+				next = e.vNext
+			}
+			eIdx = next
+		}
 	}
 }
 
@@ -212,6 +268,7 @@ func (g *Undirected[V, L]) DeleteEdge(u, v V) {
 		return
 	}
 	g.unlinkUndirectedEdge(eIdx)
+	g.maybeCompact()
 }
 
 // SetLabel updates the label of existing undirected edge (u, v) and reports

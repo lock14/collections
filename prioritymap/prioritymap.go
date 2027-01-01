@@ -10,6 +10,7 @@
 // # Complexity
 //
 //   - Set, Pop, Delete: O(log n)
+//   - SetAll: O(k log(n + k)) for k input entries
 //   - Get, Has, Peek, Len: O(1)
 //   - Clear, All, Keys, Values: O(n)
 //

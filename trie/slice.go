@@ -520,7 +520,7 @@ func (s *SliceSet[E]) DeleteAll(sequence iter.Seq[[]E]) {
 	for t := range sequence {
 		if buffered || s.m.selfIter {
 			buffered = true
-			buf = append(buf, t)
+			buf = append(buf, slices.Clone(t))
 			continue
 		}
 		s.Delete(t)

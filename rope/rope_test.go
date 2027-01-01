@@ -421,9 +421,16 @@ func TestRope_BranchCoverage(t *testing.T) {
 	r.Insert(r.Len()/2, big)
 	r.Insert(r.Len(), big)
 	want := big[:len(big)/2+2] + big + big[len(big)/2+2:] + "hello" + big
-	_ = want
 	if r.Len() != 5+3*len(big) {
 		t.Fatalf("large Insert len = %d, want %d", r.Len(), 5+3*len(big))
+	}
+	if got := r.String(); got != want {
+		t.Fatalf("large Insert string mismatch: got len %d, want len %d", len(got), len(want))
+	}
+	// Exact multiple of maxLeafBytes exercises buildTree chunk rounding.
+	exact2 := strings.Repeat("Z", 2*maxLeafBytes)
+	if got := New(exact2).String(); got != exact2 {
+		t.Fatalf("exact 2*maxLeafBytes roundtrip mismatch: len=%d", len(got))
 	}
 
 	// replaceRange start==end (empty & non-empty) and full replacement.

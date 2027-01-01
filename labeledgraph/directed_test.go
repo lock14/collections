@@ -369,3 +369,89 @@ func TestDirected_ArenaReuseUnlinkAndReset(t *testing.T) {
 		t.Fatal("expected Label false for missing target")
 	}
 }
+
+func TestDirected_Compaction(t *testing.T) {
+	t.Parallel()
+	// Verify compaction threshold: totalArena=64 compacts at nV+nE==16, not 17.
+	thr := NewDirected[int, int]()
+	for i := range 64 {
+		thr.AddVertex(i)
+	}
+	for i := 17; i < 64; i++ {
+		thr.DeleteVertex(i)
+	}
+	if len(thr.verts) != 64 {
+		t.Fatalf("expected no compaction at 17/64, got len(verts)=%d", len(thr.verts))
+	}
+	thr.DeleteVertex(16)
+	if len(thr.verts) != 16 || thr.freeVerts != nil {
+		t.Fatalf("expected compaction at 16/64, got len(verts)=%d free=%d", len(thr.verts), len(thr.freeVerts))
+	}
+
+	// Non-zero edges boundary: 32 vertices + 32 edges (64 slots); 17 live does
+	// not compact, deleting one edge to 16 live compacts both arenas.
+	eb := NewDirected[int, int]()
+	for i := range 32 {
+		eb.AddEdge(i, (i+1)%32, i)
+	}
+	for i := 10; i < 32; i++ {
+		eb.DeleteVertex(i)
+	}
+	// Surviving: 10 verts (0..9) + 9 edges (0->1..8->9) = 19 live; delete 2 edges -> 17 live.
+	eb.DeleteEdge(0, 1)
+	eb.DeleteEdge(1, 2)
+	if len(eb.verts)+len(eb.edges) != 64 {
+		t.Fatalf("expected no compaction at 17/64 with edges, got verts=%d edges=%d", len(eb.verts), len(eb.edges))
+	}
+	eb.DeleteEdge(2, 3)
+	if len(eb.verts) != 10 || len(eb.edges) != 6 || eb.freeVerts != nil || eb.freeEdges != nil {
+		t.Fatalf("expected compaction at 16/64 with edges, got verts=%d edges=%d freeV=%d freeE=%d",
+			len(eb.verts), len(eb.edges), len(eb.freeVerts), len(eb.freeEdges))
+	}
+
+	g := NewDirected[int, int]()
+	for i := range 120 {
+		g.AddEdge(i, i+1, i*10)
+	}
+	// Multi-edge surviving subgraph exercising outPrev/inPrev and degrees.
+	g.AddEdge(0, 0, 999)
+	g.AddEdge(0, 2, 111)
+	g.AddEdge(3, 2, 222)
+	for i := 10; i <= 120; i++ {
+		g.DeleteVertex(i)
+	}
+	if g.VertexCount() != 10 {
+		t.Fatalf("VertexCount() = %d, want 10", g.VertexCount())
+	}
+	if len(g.verts) >= 64 || len(g.edges) >= 64 {
+		t.Fatalf("arena not compacted: len(verts)=%d len(edges)=%d", len(g.verts), len(g.edges))
+	}
+	if lbl, ok := g.Label(0, 0); !ok || lbl != 999 {
+		t.Fatalf("self-loop lost after compaction: (%d, %v)", lbl, ok)
+	}
+	if deg, ok := g.OutDegree(0); !ok || deg != 3 {
+		t.Fatalf("OutDegree(0) = (%d, %v), want (3, true)", deg, ok)
+	}
+	if deg, ok := g.InDegree(2); !ok || deg != 3 {
+		t.Fatalf("InDegree(2) = (%d, %v), want (3, true)", deg, ok)
+	}
+	if deg, ok := g.Degree(2); !ok || deg != 4 {
+		t.Fatalf("Degree(2) = (%d, %v), want (4, true)", deg, ok)
+	}
+	for i := range 9 {
+		if lbl, ok := g.Label(i, i+1); !ok || lbl != i*10 {
+			t.Fatalf("edge (%d,%d) = (%d,%v), want (%d,true)", i, i+1, lbl, ok, i*10)
+		}
+	}
+	// Verify below-threshold (totalArena=63) does not compact.
+	small := NewDirected[int, int]()
+	for i := range 63 {
+		small.AddVertex(i)
+	}
+	for i := 10; i < 63; i++ {
+		small.DeleteVertex(i)
+	}
+	if len(small.verts) != 63 {
+		t.Fatalf("expected no compaction at totalArena=63, got len(verts)=%d", len(small.verts))
+	}
+}

@@ -104,11 +104,9 @@ func (d *DisjointSet[T]) ensureIdx(x T) int {
 // Add inserts x as a singleton set if it is not already present. It reports
 // whether x was newly added.
 func (d *DisjointSet[T]) Add(x T) bool {
-	if _, ok := d.index[x]; ok {
-		return false
-	}
+	prev := len(d.parent)
 	d.ensureIdx(x)
-	return true
+	return len(d.parent) > prev
 }
 
 // AddAll inserts all elements from seq as singleton sets. It is safe to pass

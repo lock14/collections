@@ -298,8 +298,14 @@ func TestRingBuffer_SelfIterationAndGCZeroing(t *testing.T) {
 		}
 	}
 
-	// Zero-value PushAll with non-empty sequence panics.
+	// Zero-value PushAll with empty sequence is a safe no-op.
 	var z RingBuffer[int]
+	z.PushAll(slices.Values([]int{}))
+	if z.Len() != 0 {
+		t.Fatalf("expected Len() == 0 after empty zero-value PushAll, got %d", z.Len())
+	}
+
+	// Zero-value PushAll with non-empty sequence panics.
 	defer func() {
 		if r := recover(); r == nil {
 			t.Fatalf("expected panic for non-empty PushAll on zero value")

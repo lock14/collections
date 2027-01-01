@@ -77,7 +77,8 @@ func (g *Undirected[V]) Degree(v V) (int, bool) {
 	return g.inner.Degree(v)
 }
 
-// Clone returns a deep copy of the graph.
+// Clone returns a structural copy of the graph with independent vertex and
+// edge storage.
 func (g *Undirected[V]) Clone() *Undirected[V] {
 	return &Undirected[V]{
 		inner: *g.inner.Clone(),
