@@ -390,3 +390,40 @@ jobs:
               --label bug \
               --body-file "$BODY_FILE"
           fi
+
+  fuzz-sweep:
+    name: Nightly Fuzz Sweep
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+
+      - name: Set up Go
+        uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
+        with:
+          go-version: 'stable'
+
+      - name: Run fuzz targets
+        run: |
+          STATUS=0
+          {
+            echo "## Nightly fuzz sweep"
+            echo ""
+          } >> "$GITHUB_STEP_SUMMARY"
+
+          while IFS= read -r pkg; do
+            [ -z "$pkg" ] && continue
+            TARGETS=$(go test -list '^Fuzz' "$pkg" | grep '^Fuzz' || true)
+            for fn in $TARGETS; do
+              echo "Fuzzing ${pkg} ${fn}..."
+              if go test -fuzz="^${fn}$" -fuzztime=20s "$pkg"; then
+                echo "- \`${pkg}\` \`${fn}\`: passed" >> "$GITHUB_STEP_SUMMARY"
+              else
+                echo "- \`${pkg}\` \`${fn}\`: **failed**" >> "$GITHUB_STEP_SUMMARY"
+                STATUS=1
+              fi
+            done
+          done < <(go list ./... | grep -v '/internal/')
+
+          exit "$STATUS"

@@ -30,6 +30,12 @@ linters:
         - offBy1
     gocyclo:
       min-complexity: 30
+    govet:
+      enable:
+        - nilness
+        - unusedwrite
+        - testinggoroutine
+        - sigchanyzer
     nolintlint:
       require-explanation: true
       require-specific: true

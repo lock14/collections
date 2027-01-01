@@ -197,12 +197,25 @@ Use these practices when deepening test confidence without overfitting:
     baselines with a 3 to 5 point ratchet buffer.
   - Automated PR diff checks run via `.github/workflows/mutation.yml` using `--diff origin/<base>` and
     `--threshold-min-mutants 5`. Nightly full-package checks run in `.github/workflows/property-stress.yml`.
-  - Locally, run `gremlins` on algorithmic cores to expose assertion blind spots behind 100% statement coverage:
+  - Locally, run `gremlins` with the pinned `tools.mod` file on algorithmic cores to expose assertion blind spots
+    behind 100% statement coverage:
 
     ```bash
-    go run github.com/go-gremlins/gremlins/cmd/gremlins@v0.10.2 unleash \
+    go tool -modfile=tools.mod gremlins unleash \
       --schemata --test-memory-limit 512M --timeout-max 15s ./<pkg>
     ```
+
+  - Pinned local tools live in `tools.mod` via Go 1.24 `tool` directives so `golangci-lint`, `gremlins`, and
+    `govulncheck` match CI without polluting root `go.mod`.
+  - **Public API golden and production invariants**:
+    - `internal/testlint` checks `api/api.txt` via stdlib `go/types`.
+    - Regenerate intentional API changes with `UPDATE_API_GOLDEN=1 go test ./internal/testlint -run TestPublicAPIGolden`.
+    - Production audits enforce `no-concurrency`, `no-any-boxing`, `missing-stringer-assert`, and `broken-doc-link`.
+  - **Runtime contract suites and 32-bit execution**:
+    - `internal/workload` runs `TestGC_SlotRetention` (using `weak.Pointer`) and non-race `TestZeroAlloc_ReadPaths`.
+    - CI executes `CGO_ENABLED=0 GOARCH=386 go test ./...` and a nightly `fuzz-sweep` job in `property-stress.yml`.
+  - **CI gate protection**: Pull requests fail if `.gremlins.yaml` thresholds decrease, enabled linters are removed
+    from `.golangci.yml`, or new `//nolint` or `//testlint:ignore` directives appear unless labeled `allow-gate-change`.
 
   - Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
 - **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification

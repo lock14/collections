@@ -108,6 +108,116 @@ jobs:
             exit 1
           fi
 
+      - name: Verify CI and test guardrails
+        if: github.event_name == 'pull_request'
+        env:
+          BASE_REF: ${{ github.base_ref }}
+          ALLOW_GATE_CHANGE: ${{ contains(github.event.pull_request.labels.*.name, 'allow-gate-change') }}
+        run: |
+          BASE="origin/${BASE_REF}"
+          API_DIFF=$(git diff "$BASE...HEAD" -- api/api.txt || true)
+          if [ -n "$API_DIFF" ]; then
+            {
+              echo "## Public API diff (\`api/api.txt\`)"
+              echo ""
+              echo '```diff'
+              echo "$API_DIFF"
+              echo '```'
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          REMOVED_TESTS=$(git diff -U0 "$BASE...HEAD" -- '*_test.go' | grep -E '^-func (Test|Example)[A-Za-z0-9_]*' || true)
+          if [ -n "$REMOVED_TESTS" ]; then
+            {
+              echo "## Removed Test/Example functions"
+              echo ""
+              echo '```diff'
+              echo "$REMOVED_TESTS"
+              echo '```'
+              echo ""
+            } >> "$GITHUB_STEP_SUMMARY"
+          fi
+
+          if [ "$ALLOW_GATE_CHANGE" = "true" ]; then
+            echo "Label 'allow-gate-change' present; skipping gate-weakening checks."
+            exit 0
+          fi
+
+          STATUS=0
+
+          # 1. Fail if any numeric threshold in .gremlins.yaml was lowered.
+          python3 - "$BASE" <<'PY' || STATUS=1
+          import subprocess, sys, re
+          base = sys.argv[1]
+          def parse_thresholds(text):
+              out = {}
+              pkg = None
+              for line in text.splitlines():
+                  m_pkg = re.match(r'^      (github\.com/\S+):$', line)
+                  if m_pkg:
+                      pkg = m_pkg.group(1)
+                      continue
+                  if pkg:
+                      m_val = re.match(r'^        (efficacy|mutant-coverage):\s*([0-9]+(?:\.[0-9]+)?)\s*$', line)
+                      if m_val:
+                          out[(pkg, m_val.group(1))] = float(m_val.group(2))
+              return out
+          old_txt = subprocess.check_output(['git', 'show', f'{base}:.gremlins.yaml'], text=True)
+          new_txt = open('.gremlins.yaml', encoding='utf-8').read()
+          old_t = parse_thresholds(old_txt)
+          new_t = parse_thresholds(new_txt)
+          bad = 0
+          for k, old_v in sorted(old_t.items()):
+              if k not in new_t:
+                  print(f"ERROR: .gremlins.yaml removed threshold {k[0]} {k[1]} (was {old_v})")
+                  bad = 1
+              elif new_t[k] < old_v:
+                  print(f"ERROR: .gremlins.yaml lowered {k[0]} {k[1]} from {old_v} to {new_t[k]}")
+                  bad = 1
+          sys.exit(bad)
+          PY
+
+          # 2. Fail if any newly added Go line introduces //nolint or //testlint:ignore
+          # (excluding testlint unit-test fixture files).
+          ADDED_SUPPRESS=$(git diff -U0 "$BASE...HEAD" -- '*.go' \
+            ':!internal/testlint/testlint_test.go' \
+            ':!internal/testlint/codelint_test.go' \
+            | grep -E '^\+.*//\s*(nolint|testlint:ignore)' || true)
+          if [ -n "$ADDED_SUPPRESS" ]; then
+            echo "ERROR: Newly added lint/testlint suppression directive(s):"
+            echo "$ADDED_SUPPRESS"
+            STATUS=1
+          fi
+
+          # 3. Fail if any enabled linter was removed from .golangci.yml.
+          python3 - "$BASE" <<'PY' || STATUS=1
+          import subprocess, sys, re
+          base = sys.argv[1]
+          def enabled_linters(text):
+              out = set()
+              in_enable = False
+              for line in text.splitlines():
+                  if re.match(r'^  enable:\s*$', line):
+                      in_enable = True
+                      continue
+                  if in_enable:
+                      m = re.match(r'^    -\s*([A-Za-z0-9_-]+)\s*$', line)
+                      if m:
+                          out.add(m.group(1))
+                      elif line.strip() and not line.strip().startswith('#'):
+                          in_enable = False
+              return out
+          old_l = enabled_linters(subprocess.check_output(['git', 'show', f'{base}:.golangci.yml'], text=True))
+          new_l = enabled_linters(open('.golangci.yml', encoding='utf-8').read())
+          removed = sorted(old_l - new_l)
+          if removed:
+              print(f"ERROR: .golangci.yml removed enabled linter(s): {', '.join(removed)}")
+              sys.exit(1)
+          PY
+
+          exit "$STATUS"
+
   test:
     name: Test (Go ${{ matrix.go }})
     runs-on: ubuntu-latest
@@ -132,11 +242,15 @@ jobs:
       - name: Build
         run: go build -v ./...
 
-      - name: Cross-architecture compile check
+      - name: Cross-architecture test and compile check
         if: matrix.go == 'stable'
         run: |
-          GOARCH=386 go test -run '^$' ./...
+          CGO_ENABLED=0 GOARCH=386 go test ./...
           GOOS=wasip1 GOARCH=wasm go build ./...
+
+      - name: Run non-race allocation and GC contract tests
+        if: matrix.go == 'stable'
+        run: go test -v -run 'TestZeroAlloc|TestGC' ./internal/workload
 
       - name: Run tests with race detector
         run: |

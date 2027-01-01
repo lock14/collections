@@ -1,0 +1,659 @@
+pkg github.com/lock14/collections/ahocorasick, func github.com/lock14/collections/ahocorasick.New(patterns []string) *github.com/lock14/collections/ahocorasick.Matcher
+pkg github.com/lock14/collections/ahocorasick, func github.com/lock14/collections/ahocorasick.NewBytes(patterns [][]byte) *github.com/lock14/collections/ahocorasick.Matcher
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) Contains(text []byte) bool
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) ContainsString(text string) bool
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) Count(text []byte) int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) CountString(text string) int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) FindAll(text []byte) iter.Seq[github.com/lock14/collections/ahocorasick.Match]
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) FindAllString(text string) iter.Seq[github.com/lock14/collections/ahocorasick.Match]
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) PatternCount() int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) String() string
+pkg github.com/lock14/collections/ahocorasick, type Match struct
+pkg github.com/lock14/collections/ahocorasick, type Match struct, End int
+pkg github.com/lock14/collections/ahocorasick, type Match struct, Pattern int
+pkg github.com/lock14/collections/ahocorasick, type Match struct, Start int
+pkg github.com/lock14/collections/ahocorasick, type Matcher struct
+pkg github.com/lock14/collections/arraydeque, const DefaultCapacity untyped int
+pkg github.com/lock14/collections/arraydeque, func github.com/lock14/collections/arraydeque.New[T any](opts ...github.com/lock14/collections/arraydeque.Option) *github.com/lock14/collections/arraydeque.ArrayDeque[T]
+pkg github.com/lock14/collections/arraydeque, func github.com/lock14/collections/arraydeque.WithCapacity(capacity int) github.com/lock14/collections/arraydeque.Option
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) AddAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Backward() iter.Seq[T]
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Clear()
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) Len() int
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PeekBack() (T, bool)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PeekFront() (T, bool)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PopBack() (T, bool)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PopFront() (T, bool)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PushBack(t T)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) PushFront(t T)
+pkg github.com/lock14/collections/arraydeque, method (*github.com/lock14/collections/arraydeque.ArrayDeque[T]) String() string
+pkg github.com/lock14/collections/arraydeque, type ArrayDeque[T any] struct
+pkg github.com/lock14/collections/arraydeque, type Option func(*github.com/lock14/collections/arraydeque.config)
+pkg github.com/lock14/collections/bimap, func github.com/lock14/collections/bimap.New[K, V comparable](opts ...github.com/lock14/collections/bimap.Option) *github.com/lock14/collections/bimap.BiMap[K, V]
+pkg github.com/lock14/collections/bimap, func github.com/lock14/collections/bimap.WithCapacity(capacity int) github.com/lock14/collections/bimap.Option
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) All() iter.Seq2[K, V]
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Clear()
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Clone() *github.com/lock14/collections/bimap.BiMap[K, V]
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Delete(key K)
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) DeleteValue(value V)
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Get(key K) (V, bool)
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) GetKey(value V) (K, bool)
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Has(key K) bool
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) HasValue(value V) bool
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Keys() iter.Seq[K]
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Len() int
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Set(key K, value V)
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) SetAll(seq iter.Seq2[K, V])
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) String() string
+pkg github.com/lock14/collections/bimap, method (*github.com/lock14/collections/bimap.BiMap[K, V]) Values() iter.Seq[V]
+pkg github.com/lock14/collections/bimap, type BiMap[K comparable, V comparable] struct
+pkg github.com/lock14/collections/bimap, type Option func(*github.com/lock14/collections/bimap.config)
+pkg github.com/lock14/collections/bitset, const DefaultCapacity untyped int
+pkg github.com/lock14/collections/bitset, func github.com/lock14/collections/bitset.New(opts ...github.com/lock14/collections/bitset.Option) *github.com/lock14/collections/bitset.BitSet
+pkg github.com/lock14/collections/bitset, func github.com/lock14/collections/bitset.WithCapacity(capacity int) github.com/lock14/collections/bitset.Option
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Add(t int)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) AddAll(seq iter.Seq[int])
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) All() iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) AppendBinary(b []byte) ([]byte, error)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Backward() iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Between(from int, to int) iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) BitLen() int
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Capacity() int
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Ceiling(t int) (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Clear()
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) ClearBit(bit int)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Clone() *github.com/lock14/collections/bitset.BitSet
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Delete(t int)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) DeleteAll(seq iter.Seq[int])
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) DeleteFunc(del func(int) bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Difference(other *github.com/lock14/collections/bitset.BitSet)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Equal(other *github.com/lock14/collections/bitset.BitSet) bool
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) First() (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Flip()
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) FlipRange(start int, end int)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Floor(t int) (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) From(from int) iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) GetBit(bit int) bool
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Has(t int) bool
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) HasAll(seq iter.Seq[int]) bool
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Higher(t int) (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Intersect(other *github.com/lock14/collections/bitset.BitSet)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Intersects(other *github.com/lock14/collections/bitset.BitSet) bool
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Last() (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Len() int
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Lower(t int) (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) MarshalBinary() ([]byte, error)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) PopFirst() (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) PopLast() (int, bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) RetainFunc(keep func(int) bool)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) SetBit(bit int)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) SetBits() iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) String() string
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) To(to int) iter.Seq[int]
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) Union(other *github.com/lock14/collections/bitset.BitSet)
+pkg github.com/lock14/collections/bitset, method (*github.com/lock14/collections/bitset.BitSet) UnmarshalBinary(data []byte) error
+pkg github.com/lock14/collections/bitset, type BitSet struct
+pkg github.com/lock14/collections/bitset, type Option func(*github.com/lock14/collections/bitset.config)
+pkg github.com/lock14/collections/bloom, func github.com/lock14/collections/bloom.NewBytes(expectedItems int, falsePositiveRate float64) *github.com/lock14/collections/bloom.BytesFilter
+pkg github.com/lock14/collections/bloom, func github.com/lock14/collections/bloom.NewBytesWithParams(numBits int, numHashes int) *github.com/lock14/collections/bloom.BytesFilter
+pkg github.com/lock14/collections/bloom, func github.com/lock14/collections/bloom.NewWithParams[T comparable](numBits int, numHashes int) *github.com/lock14/collections/bloom.Filter[T]
+pkg github.com/lock14/collections/bloom, func github.com/lock14/collections/bloom.New[T comparable](expectedItems int, falsePositiveRate float64) *github.com/lock14/collections/bloom.Filter[T]
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Add(item []byte)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) AddAll(seq iter.Seq[[]byte])
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) AddString(item string)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) AppendBinary(b []byte) ([]byte, error)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) BitLen() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Clear()
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Clone() *github.com/lock14/collections/bloom.BytesFilter
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Compatible(other *github.com/lock14/collections/bloom.BytesFilter) bool
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) EstimatedCount() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) EstimatedFalsePositiveRate() float64
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Has(item []byte) bool
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) HasString(item string) bool
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) HashCount() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) MarshalBinary() ([]byte, error)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) SetBits() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) String() string
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) Union(other *github.com/lock14/collections/bloom.BytesFilter)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.BytesFilter) UnmarshalBinary(data []byte) error
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Add(item T)
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) AddAll(seq iter.Seq[T])
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) BitLen() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Clear()
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Clone() *github.com/lock14/collections/bloom.Filter[T]
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Compatible(other *github.com/lock14/collections/bloom.Filter[T]) bool
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) EstimatedCount() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) EstimatedFalsePositiveRate() float64
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Has(item T) bool
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) HashCount() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) SetBits() int
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) String() string
+pkg github.com/lock14/collections/bloom, method (*github.com/lock14/collections/bloom.Filter[T]) Union(other *github.com/lock14/collections/bloom.Filter[T])
+pkg github.com/lock14/collections/bloom, type BytesFilter struct
+pkg github.com/lock14/collections/bloom, type Filter[T comparable] struct
+pkg github.com/lock14/collections/countmin, func github.com/lock14/collections/countmin.New(epsilon float64, delta float64) *github.com/lock14/collections/countmin.Sketch
+pkg github.com/lock14/collections/countmin, func github.com/lock14/collections/countmin.NewWithParams(width int, depth int) *github.com/lock14/collections/countmin.Sketch
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Add(item []byte, count uint64)
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) AddString(item string, count uint64)
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) AppendBinary(b []byte) ([]byte, error)
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Clear()
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Clone() *github.com/lock14/collections/countmin.Sketch
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Compatible(other *github.com/lock14/collections/countmin.Sketch) bool
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Depth() int
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Estimate(item []byte) uint64
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) EstimateString(item string) uint64
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) MarshalBinary() ([]byte, error)
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) String() string
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Total() uint64
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Union(other *github.com/lock14/collections/countmin.Sketch)
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) UnmarshalBinary(data []byte) error
+pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Width() int
+pkg github.com/lock14/collections/countmin, type Sketch struct
+pkg github.com/lock14/collections/disjointset, func github.com/lock14/collections/disjointset.New[T comparable](opts ...github.com/lock14/collections/disjointset.Option) *github.com/lock14/collections/disjointset.DisjointSet[T]
+pkg github.com/lock14/collections/disjointset, func github.com/lock14/collections/disjointset.WithCapacity(capacity int) github.com/lock14/collections/disjointset.Option
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Add(x T) bool
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) AddAll(seq iter.Seq[T])
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Clear()
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Connected(a T, b T) bool
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Find(x T) (T, bool)
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Has(x T) bool
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Len() int
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) SetCount() int
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) SetSize(x T) (int, bool)
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) String() string
+pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Union(a T, b T) bool
+pkg github.com/lock14/collections/disjointset, type DisjointSet[T comparable] struct
+pkg github.com/lock14/collections/disjointset, type Option func(*github.com/lock14/collections/disjointset.config)
+pkg github.com/lock14/collections/graph, func github.com/lock14/collections/graph.NewDirected[V comparable](opts ...github.com/lock14/collections/graph.Option) *github.com/lock14/collections/graph.Directed[V]
+pkg github.com/lock14/collections/graph, func github.com/lock14/collections/graph.NewUndirected[V comparable](opts ...github.com/lock14/collections/graph.Option) *github.com/lock14/collections/graph.Undirected[V]
+pkg github.com/lock14/collections/graph, func github.com/lock14/collections/graph.WithCapacity(capacity int) github.com/lock14/collections/graph.Option
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) AddEdge(from V, to V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) AddVertex(v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Ancestors(target V) []V
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Clear()
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Clone() *github.com/lock14/collections/graph.Directed[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Degree(v V) (int, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) DeleteEdge(from V, to V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) DeleteVertex(v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) EdgeCount() int
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Edges() iter.Seq2[V, V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Equal(other *github.com/lock14/collections/graph.Directed[V]) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) FindCycle() ([]V, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) HasEdge(from V, to V) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) HasVertex(v V) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) InDegree(v V) (int, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) OutDegree(v V) (int, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Predecessors(v V) iter.Seq[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Reachable(start V) []V
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) ShortestPath(start V, goal V) ([]V, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) String() string
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) StronglyConnectedComponents() [][]V
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Successors(v V) iter.Seq[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) TopologicalSort() ([]V, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) VertexCount() int
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Directed[V]) Vertices() iter.Seq[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) AddEdge(u V, v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) AddVertex(v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Clear()
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Clone() *github.com/lock14/collections/graph.Undirected[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) ConnectedComponents() [][]V
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Degree(v V) (int, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) DeleteEdge(u V, v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) DeleteVertex(v V)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) EdgeCount() int
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Edges() iter.Seq2[V, V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Equal(other *github.com/lock14/collections/graph.Undirected[V]) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) HasEdge(u V, v V) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) HasVertex(v V) bool
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Neighbors(v V) iter.Seq[V]
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Reachable(start V) []V
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) ShortestPath(start V, goal V) ([]V, bool)
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) String() string
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) VertexCount() int
+pkg github.com/lock14/collections/graph, method (*github.com/lock14/collections/graph.Undirected[V]) Vertices() iter.Seq[V]
+pkg github.com/lock14/collections/graph, type Directed[V comparable] struct
+pkg github.com/lock14/collections/graph, type Option func(c *github.com/lock14/collections/graph.config)
+pkg github.com/lock14/collections/graph, type Undirected[V comparable] struct
+pkg github.com/lock14/collections/hashring, const DefaultReplicas untyped int
+pkg github.com/lock14/collections/hashring, func github.com/lock14/collections/hashring.New(opts ...github.com/lock14/collections/hashring.Option) *github.com/lock14/collections/hashring.Ring
+pkg github.com/lock14/collections/hashring, func github.com/lock14/collections/hashring.WithReplicas(replicas int) github.com/lock14/collections/hashring.Option
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Add(node string)
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) AddWeighted(node string, weight int)
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Clear()
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Delete(node string)
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Get(key string) (string, bool)
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) GetBytes(key []byte) (string, bool)
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) GetN(key string, n int) []string
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) GetNBytes(key []byte, n int) []string
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Has(node string) bool
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Len() int
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Nodes() iter.Seq[string]
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) String() string
+pkg github.com/lock14/collections/hashring, method (*github.com/lock14/collections/hashring.Ring) Weight(node string) (int, bool)
+pkg github.com/lock14/collections/hashring, type Option func(*github.com/lock14/collections/hashring.config)
+pkg github.com/lock14/collections/hashring, type Ring struct
+pkg github.com/lock14/collections/hashset, func github.com/lock14/collections/hashset.New[T comparable](opts ...github.com/lock14/collections/hashset.Option) *github.com/lock14/collections/hashset.HashSet[T]
+pkg github.com/lock14/collections/hashset, func github.com/lock14/collections/hashset.WithCapacity(capacity int) github.com/lock14/collections/hashset.Option
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Add(item T)
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) AddAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Clear()
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Delete(item T)
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) DeleteAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) DeleteFunc(del func(T) bool)
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Difference(other *github.com/lock14/collections/hashset.HashSet[T])
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Equal(other *github.com/lock14/collections/hashset.HashSet[T]) bool
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Has(item T) bool
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) HasAll(sequence iter.Seq[T]) bool
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Intersect(other *github.com/lock14/collections/hashset.HashSet[T])
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Len() int
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) RetainFunc(keep func(T) bool)
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) String() string
+pkg github.com/lock14/collections/hashset, method (*github.com/lock14/collections/hashset.HashSet[T]) Union(other *github.com/lock14/collections/hashset.HashSet[T])
+pkg github.com/lock14/collections/hashset, type HashSet[T comparable] struct
+pkg github.com/lock14/collections/hashset, type Option func(*github.com/lock14/collections/hashset.config)
+pkg github.com/lock14/collections/heap, const DefaultCapacity untyped int
+pkg github.com/lock14/collections/heap, func github.com/lock14/collections/heap.NewFunc[T any](cmpFunc func(a T, b T) int, opts ...github.com/lock14/collections/heap.Option) *github.com/lock14/collections/heap.Heap[T]
+pkg github.com/lock14/collections/heap, func github.com/lock14/collections/heap.NewMax[T cmp.Ordered](opts ...github.com/lock14/collections/heap.Option) *github.com/lock14/collections/heap.Heap[T]
+pkg github.com/lock14/collections/heap, func github.com/lock14/collections/heap.New[T cmp.Ordered](opts ...github.com/lock14/collections/heap.Option) *github.com/lock14/collections/heap.Heap[T]
+pkg github.com/lock14/collections/heap, func github.com/lock14/collections/heap.WithCapacity(capacity int) github.com/lock14/collections/heap.Option
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) AddAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) Clear()
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) Len() int
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) Peek() (T, bool)
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) Pop() (T, bool)
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) Push(t T)
+pkg github.com/lock14/collections/heap, method (*github.com/lock14/collections/heap.Heap[T]) String() string
+pkg github.com/lock14/collections/heap, type Heap[T any] struct
+pkg github.com/lock14/collections/heap, type Option func(*github.com/lock14/collections/heap.config)
+pkg github.com/lock14/collections/hll, const DefaultPrecision untyped int
+pkg github.com/lock14/collections/hll, const MaxPrecision untyped int
+pkg github.com/lock14/collections/hll, const MinPrecision untyped int
+pkg github.com/lock14/collections/hll, func github.com/lock14/collections/hll.New(opts ...github.com/lock14/collections/hll.Option) *github.com/lock14/collections/hll.Sketch
+pkg github.com/lock14/collections/hll, func github.com/lock14/collections/hll.WithPrecision(precision int) github.com/lock14/collections/hll.Option
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Add(item []byte)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) AddAll(seq iter.Seq[[]byte])
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) AddHash(hash uint64)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) AddString(item string)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) AppendBinary(b []byte) ([]byte, error)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Clear()
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Clone() *github.com/lock14/collections/hll.Sketch
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Compatible(other *github.com/lock14/collections/hll.Sketch) bool
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Count() uint64
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) MarshalBinary() ([]byte, error)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Precision() int
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) String() string
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) Union(other *github.com/lock14/collections/hll.Sketch)
+pkg github.com/lock14/collections/hll, method (*github.com/lock14/collections/hll.Sketch) UnmarshalBinary(data []byte) error
+pkg github.com/lock14/collections/hll, type Option func(*github.com/lock14/collections/hll.config)
+pkg github.com/lock14/collections/hll, type Sketch struct
+pkg github.com/lock14/collections/intervaltree, func github.com/lock14/collections/intervaltree.NewFunc[K, V any](cmpFunc func(a K, b K) int) *github.com/lock14/collections/intervaltree.Tree[K, V]
+pkg github.com/lock14/collections/intervaltree, func github.com/lock14/collections/intervaltree.New[K cmp.Ordered, V any]() *github.com/lock14/collections/intervaltree.Tree[K, V]
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) All() iter.Seq[github.com/lock14/collections/intervaltree.Entry[K, V]]
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Clear()
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Containing(point K) iter.Seq[github.com/lock14/collections/intervaltree.Entry[K, V]]
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Delete(start K, end K)
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Get(start K, end K) (V, bool)
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Has(start K, end K) bool
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) HasOverlap(start K, end K) bool
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Len() int
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Overlapping(start K, end K) iter.Seq[github.com/lock14/collections/intervaltree.Entry[K, V]]
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) Set(start K, end K, value V)
+pkg github.com/lock14/collections/intervaltree, method (*github.com/lock14/collections/intervaltree.Tree[K, V]) String() string
+pkg github.com/lock14/collections/intervaltree, type Entry[K any, V any] struct
+pkg github.com/lock14/collections/intervaltree, type Entry[K any, V any] struct, End K
+pkg github.com/lock14/collections/intervaltree, type Entry[K any, V any] struct, Start K
+pkg github.com/lock14/collections/intervaltree, type Entry[K any, V any] struct, Value V
+pkg github.com/lock14/collections/intervaltree, type Tree[K any, V any] struct
+pkg github.com/lock14/collections/labeledgraph, func github.com/lock14/collections/labeledgraph.NewDirected[V comparable, L any](opts ...github.com/lock14/collections/labeledgraph.Option) *github.com/lock14/collections/labeledgraph.Directed[V, L]
+pkg github.com/lock14/collections/labeledgraph, func github.com/lock14/collections/labeledgraph.NewUndirected[V comparable, L any](opts ...github.com/lock14/collections/labeledgraph.Option) *github.com/lock14/collections/labeledgraph.Undirected[V, L]
+pkg github.com/lock14/collections/labeledgraph, func github.com/lock14/collections/labeledgraph.ShortestPathDirected[V comparable, L any, W github.com/lock14/collections/labeledgraph.Weight](g *github.com/lock14/collections/labeledgraph.Directed[V, L], start V, goal V, weight func(L) W) ([]V, W, bool)
+pkg github.com/lock14/collections/labeledgraph, func github.com/lock14/collections/labeledgraph.ShortestPathUndirected[V comparable, L any, W github.com/lock14/collections/labeledgraph.Weight](g *github.com/lock14/collections/labeledgraph.Undirected[V, L], start V, goal V, weight func(L) W) ([]V, W, bool)
+pkg github.com/lock14/collections/labeledgraph, func github.com/lock14/collections/labeledgraph.WithCapacity(capacity int) github.com/lock14/collections/labeledgraph.Option
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) AddEdge(from V, to V, label L)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) AddVertex(v V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Ancestors(target V) []V
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Clear()
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Clone() *github.com/lock14/collections/labeledgraph.Directed[V, L]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Degree(v V) (int, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) DeleteEdge(from V, to V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) DeleteVertex(v V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) EdgeCount() int
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Edges() iter.Seq[github.com/lock14/collections/labeledgraph.Edge[V, L]]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Equal(other *github.com/lock14/collections/labeledgraph.Directed[V, L], labelEq func(L, L) bool) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) FindCycle() ([]V, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) HasEdge(from V, to V) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) HasVertex(v V) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) InDegree(v V) (int, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Label(from V, to V) (L, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) OutDegree(v V) (int, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Predecessors(v V) iter.Seq2[V, L]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Reachable(start V) []V
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) SetLabel(from V, to V, label L) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) String() string
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) StronglyConnectedComponents() [][]V
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Successors(v V) iter.Seq2[V, L]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) TopologicalSort() ([]V, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) VertexCount() int
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Directed[V, L]) Vertices() iter.Seq[V]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) AddEdge(u V, v V, label L)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) AddVertex(v V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Clear()
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Clone() *github.com/lock14/collections/labeledgraph.Undirected[V, L]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) ConnectedComponents() [][]V
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Degree(v V) (int, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) DeleteEdge(u V, v V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) DeleteVertex(v V)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) EdgeCount() int
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Edges() iter.Seq[github.com/lock14/collections/labeledgraph.Edge[V, L]]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Equal(other *github.com/lock14/collections/labeledgraph.Undirected[V, L], labelEq func(L, L) bool) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) HasEdge(u V, v V) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) HasVertex(v V) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Label(u V, v V) (L, bool)
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Neighbors(v V) iter.Seq2[V, L]
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Reachable(start V) []V
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) SetLabel(u V, v V, label L) bool
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) String() string
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) VertexCount() int
+pkg github.com/lock14/collections/labeledgraph, method (*github.com/lock14/collections/labeledgraph.Undirected[V, L]) Vertices() iter.Seq[V]
+pkg github.com/lock14/collections/labeledgraph, type Directed[V comparable, L any] struct
+pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] struct
+pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] struct, From V
+pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] struct, Label L
+pkg github.com/lock14/collections/labeledgraph, type Edge[V comparable, L any] struct, To V
+pkg github.com/lock14/collections/labeledgraph, type Option func(c *github.com/lock14/collections/labeledgraph.config)
+pkg github.com/lock14/collections/labeledgraph, type Undirected[V comparable, L any] struct
+pkg github.com/lock14/collections/labeledgraph, type Weight interface
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.NewLRU[K comparable, V any](maxElements int, opts ...github.com/lock14/collections/linkedhashmap.Option) *github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.New[K comparable, V any](opts ...github.com/lock14/collections/linkedhashmap.Option) *github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.WithAccessOrder() github.com/lock14/collections/linkedhashmap.Option
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.WithCapacity(capacity int) github.com/lock14/collections/linkedhashmap.Option
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.WithInsertionOrder() github.com/lock14/collections/linkedhashmap.Option
+pkg github.com/lock14/collections/linkedhashmap, func github.com/lock14/collections/linkedhashmap.WithMaxElements(maxElements int) github.com/lock14/collections/linkedhashmap.Option
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) All() iter.Seq2[K, V]
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Backward() iter.Seq2[K, V]
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) BackwardKeys() iter.Seq[K]
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) BackwardValues() iter.Seq[V]
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Clear()
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Delete(key K)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) First() (K, V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Get(key K) (V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Has(key K) bool
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Keys() iter.Seq[K]
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Last() (K, V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Len() int
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Peek(key K) (V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) PopFirst() (K, V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) PopLast() (K, V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Set(key K, value V)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) SetAll(seq iter.Seq2[K, V])
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) SetEvict(key K, value V) (K, V, bool)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) SetFirst(key K, value V)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) SetLast(key K, value V)
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) String() string
+pkg github.com/lock14/collections/linkedhashmap, method (*github.com/lock14/collections/linkedhashmap.LinkedHashMap[K, V]) Values() iter.Seq[V]
+pkg github.com/lock14/collections/linkedhashmap, type LinkedHashMap[K comparable, V any] struct
+pkg github.com/lock14/collections/linkedhashmap, type Option func(*github.com/lock14/collections/linkedhashmap.config)
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.NewLRU[T comparable](maxElements int, opts ...github.com/lock14/collections/linkedhashset.Option) *github.com/lock14/collections/linkedhashset.LinkedHashSet[T]
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.New[T comparable](opts ...github.com/lock14/collections/linkedhashset.Option) *github.com/lock14/collections/linkedhashset.LinkedHashSet[T]
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.WithAccessOrder() github.com/lock14/collections/linkedhashset.Option
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.WithCapacity(capacity int) github.com/lock14/collections/linkedhashset.Option
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.WithInsertionOrder() github.com/lock14/collections/linkedhashset.Option
+pkg github.com/lock14/collections/linkedhashset, func github.com/lock14/collections/linkedhashset.WithMaxElements(maxElements int) github.com/lock14/collections/linkedhashset.Option
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Add(item T)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) AddAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) AddEvict(item T) (T, bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) AddFirst(item T)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) AddLast(item T)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Backward() iter.Seq[T]
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Clear()
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Delete(item T)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) DeleteAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) DeleteFunc(del func(T) bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Difference(other *github.com/lock14/collections/linkedhashset.LinkedHashSet[T])
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Equal(other *github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) bool
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) First() (T, bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Has(item T) bool
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) HasAll(sequence iter.Seq[T]) bool
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Intersect(other *github.com/lock14/collections/linkedhashset.LinkedHashSet[T])
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Last() (T, bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Len() int
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) PopFirst() (T, bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) PopLast() (T, bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) RetainFunc(keep func(T) bool)
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) String() string
+pkg github.com/lock14/collections/linkedhashset, method (*github.com/lock14/collections/linkedhashset.LinkedHashSet[T]) Union(other *github.com/lock14/collections/linkedhashset.LinkedHashSet[T])
+pkg github.com/lock14/collections/linkedhashset, type LinkedHashSet[T comparable] struct
+pkg github.com/lock14/collections/linkedhashset, type Option func(*github.com/lock14/collections/linkedhashset.config)
+pkg github.com/lock14/collections/multiset, func github.com/lock14/collections/multiset.New[T comparable](opts ...github.com/lock14/collections/multiset.Option) *github.com/lock14/collections/multiset.MultiSet[T]
+pkg github.com/lock14/collections/multiset, func github.com/lock14/collections/multiset.WithCapacity(capacity int) github.com/lock14/collections/multiset.Option
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Add(elem T)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) AddAll(seq iter.Seq[T])
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) AddN(elem T, n int)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Clear()
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Count(elem T) int
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Counts() iter.Seq2[T, int]
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Delete(elem T)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) DeleteAll(elem T)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) DeleteN(elem T, n int)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Has(elem T) bool
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) Len() int
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) SetCount(elem T, n int)
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) String() string
+pkg github.com/lock14/collections/multiset, method (*github.com/lock14/collections/multiset.MultiSet[T]) UniqueLen() int
+pkg github.com/lock14/collections/multiset, type MultiSet[T comparable] struct
+pkg github.com/lock14/collections/multiset, type Option func(*github.com/lock14/collections/multiset.config)
+pkg github.com/lock14/collections/prioritymap, func github.com/lock14/collections/prioritymap.NewFunc[K comparable, P any](cmpFunc func(a P, b P) int, opts ...github.com/lock14/collections/prioritymap.Option) *github.com/lock14/collections/prioritymap.PriorityMap[K, P]
+pkg github.com/lock14/collections/prioritymap, func github.com/lock14/collections/prioritymap.NewMax[K comparable, P cmp.Ordered](opts ...github.com/lock14/collections/prioritymap.Option) *github.com/lock14/collections/prioritymap.PriorityMap[K, P]
+pkg github.com/lock14/collections/prioritymap, func github.com/lock14/collections/prioritymap.New[K comparable, P cmp.Ordered](opts ...github.com/lock14/collections/prioritymap.Option) *github.com/lock14/collections/prioritymap.PriorityMap[K, P]
+pkg github.com/lock14/collections/prioritymap, func github.com/lock14/collections/prioritymap.WithCapacity(capacity int) github.com/lock14/collections/prioritymap.Option
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) All() iter.Seq2[K, P]
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Clear()
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Delete(key K)
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Get(key K) (P, bool)
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Has(key K) bool
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Keys() iter.Seq[K]
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Len() int
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Peek() (K, P, bool)
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Pop() (K, P, bool)
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Set(key K, priority P)
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) SetAll(seq iter.Seq2[K, P])
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) String() string
+pkg github.com/lock14/collections/prioritymap, method (*github.com/lock14/collections/prioritymap.PriorityMap[K, P]) Values() iter.Seq[P]
+pkg github.com/lock14/collections/prioritymap, type Option func(*github.com/lock14/collections/prioritymap.config)
+pkg github.com/lock14/collections/prioritymap, type PriorityMap[K comparable, P any] struct
+pkg github.com/lock14/collections/ringbuffer, func github.com/lock14/collections/ringbuffer.New[T any](capacity int) *github.com/lock14/collections/ringbuffer.RingBuffer[T]
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Backward() iter.Seq[T]
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Cap() int
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Clear()
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) First() (T, bool)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Get(index int) T
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Last() (T, bool)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Len() int
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) PopBack() (T, bool)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) PopFront() (T, bool)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Push(value T) (T, bool)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) PushAll(seq iter.Seq[T])
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) Set(index int, value T)
+pkg github.com/lock14/collections/ringbuffer, method (*github.com/lock14/collections/ringbuffer.RingBuffer[T]) String() string
+pkg github.com/lock14/collections/ringbuffer, type RingBuffer[T any] struct
+pkg github.com/lock14/collections/rope, func github.com/lock14/collections/rope.New(text string) *github.com/lock14/collections/rope.Rope
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) ByteAt(offset int) byte
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Chunks() iter.Seq[string]
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Clear()
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Clone() *github.com/lock14/collections/rope.Rope
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Delete(start int, end int)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Insert(offset int, text string)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Len() int
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Line(line int) string
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) LineColToOffset(line int, col int) int
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) LineCount() int
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) LineStart(line int) int
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Lines() iter.Seq[string]
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) OffsetToLineCol(offset int) (int, int)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Replace(start int, end int, text string)
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) Slice(start int, end int) string
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) String() string
+pkg github.com/lock14/collections/rope, method (*github.com/lock14/collections/rope.Rope) WriteTo(w io.Writer) (int64, error)
+pkg github.com/lock14/collections/rope, type Rope struct
+pkg github.com/lock14/collections/treemap, const DefaultDegree untyped int
+pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.NewFunc[K, V any](cmpFunc func(a K, b K) int, opts ...github.com/lock14/collections/treemap.Option) *github.com/lock14/collections/treemap.TreeMap[K, V]
+pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.New[K cmp.Ordered, V any](opts ...github.com/lock14/collections/treemap.Option) *github.com/lock14/collections/treemap.TreeMap[K, V]
+pkg github.com/lock14/collections/treemap, func github.com/lock14/collections/treemap.WithDegree(degree int) github.com/lock14/collections/treemap.Option
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) All() iter.Seq2[K, V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Backward() iter.Seq2[K, V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) BackwardKeys() iter.Seq[K]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) BackwardValues() iter.Seq[V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Between(from K, to K) iter.Seq2[K, V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Ceiling(key K) (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Clear()
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Delete(key K)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) First() (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Floor(key K) (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) From(from K) iter.Seq2[K, V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Get(key K) (V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Has(key K) bool
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Higher(key K) (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Keys() iter.Seq[K]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Last() (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Len() int
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Lower(key K) (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) PopFirst() (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) PopLast() (K, V, bool)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Set(key K, value V)
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) SetAll(seq iter.Seq2[K, V])
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) String() string
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) To(to K) iter.Seq2[K, V]
+pkg github.com/lock14/collections/treemap, method (*github.com/lock14/collections/treemap.TreeMap[K, V]) Values() iter.Seq[V]
+pkg github.com/lock14/collections/treemap, type Option func(*github.com/lock14/collections/treemap.config)
+pkg github.com/lock14/collections/treemap, type TreeMap[K any, V any] struct
+pkg github.com/lock14/collections/treeset, const DefaultDegree untyped int
+pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.NewFunc[T any](cmpFunc func(a T, b T) int, opts ...github.com/lock14/collections/treeset.Option) *github.com/lock14/collections/treeset.TreeSet[T]
+pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.New[T cmp.Ordered](opts ...github.com/lock14/collections/treeset.Option) *github.com/lock14/collections/treeset.TreeSet[T]
+pkg github.com/lock14/collections/treeset, func github.com/lock14/collections/treeset.WithDegree(degree int) github.com/lock14/collections/treeset.Option
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Add(item T)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) AddAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) All() iter.Seq[T]
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Backward() iter.Seq[T]
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Between(from T, to T) iter.Seq[T]
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Ceiling(item T) (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Clear()
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Delete(item T)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) DeleteAll(sequence iter.Seq[T])
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) DeleteFunc(del func(T) bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Difference(other *github.com/lock14/collections/treeset.TreeSet[T])
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Equal(other *github.com/lock14/collections/treeset.TreeSet[T]) bool
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) First() (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Floor(item T) (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) From(from T) iter.Seq[T]
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Has(item T) bool
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) HasAll(sequence iter.Seq[T]) bool
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Higher(item T) (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Intersect(other *github.com/lock14/collections/treeset.TreeSet[T])
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Last() (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Len() int
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Lower(item T) (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) PopFirst() (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) PopLast() (T, bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) RetainFunc(keep func(T) bool)
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) String() string
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) To(to T) iter.Seq[T]
+pkg github.com/lock14/collections/treeset, method (*github.com/lock14/collections/treeset.TreeSet[T]) Union(other *github.com/lock14/collections/treeset.TreeSet[T])
+pkg github.com/lock14/collections/treeset, type Option func(*github.com/lock14/collections/treeset.config)
+pkg github.com/lock14/collections/treeset, type TreeSet[T any] struct
+pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewMap[V any]() *github.com/lock14/collections/trie.StringMap[V]
+pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewSet() *github.com/lock14/collections/trie.StringSet
+pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewSliceMap[E comparable, V any]() *github.com/lock14/collections/trie.SliceMap[E, V]
+pkg github.com/lock14/collections/trie, func github.com/lock14/collections/trie.NewSliceSet[E comparable]() *github.com/lock14/collections/trie.SliceSet[E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) All() iter.Seq2[[]E, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Clear()
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Delete(key []E)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) DeletePrefix(prefix []E)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) EntriesWithPrefix(prefix []E) iter.Seq2[[]E, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Get(key []E) (V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Has(key []E) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) HasPrefix(prefix []E) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Keys() iter.Seq[[]E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) KeysWithPrefix(prefix []E) iter.Seq[[]E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Len() int
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) LongestPrefixOf(query []E) ([]E, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) PrefixesOf(query []E) iter.Seq2[[]E, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Set(key []E, value V)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) SetAll(seq iter.Seq2[[]E, V])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) ShortestPrefixOf(query []E) ([]E, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) String() string
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) Values() iter.Seq[V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceMap[E, V]) ValuesWithPrefix(prefix []E) iter.Seq[V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Add(item []E)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) AddAll(sequence iter.Seq[[]E])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) All() iter.Seq[[]E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Clear()
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Delete(item []E)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) DeleteAll(sequence iter.Seq[[]E])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) DeleteFunc(del func([]E) bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) DeletePrefix(prefix []E)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Difference(other *github.com/lock14/collections/trie.SliceSet[E])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) ElementsWithPrefix(prefix []E) iter.Seq[[]E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Equal(other *github.com/lock14/collections/trie.SliceSet[E]) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Has(item []E) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) HasAll(sequence iter.Seq[[]E]) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) HasPrefix(prefix []E) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Intersect(other *github.com/lock14/collections/trie.SliceSet[E])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Len() int
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) LongestPrefixOf(query []E) ([]E, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) PrefixesOf(query []E) iter.Seq[[]E]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) RetainFunc(keep func([]E) bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) ShortestPrefixOf(query []E) ([]E, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) String() string
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.SliceSet[E]) Union(other *github.com/lock14/collections/trie.SliceSet[E])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) All() iter.Seq2[string, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Clear()
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Delete(key string)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) DeletePrefix(prefix string)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) EntriesWithPrefix(prefix string) iter.Seq2[string, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Get(key string) (V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Has(key string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) HasPrefix(prefix string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Keys() iter.Seq[string]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) KeysWithPrefix(prefix string) iter.Seq[string]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Len() int
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) LongestPrefixOf(query string) (string, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) PrefixesOf(query string) iter.Seq2[string, V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Set(key string, value V)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) SetAll(seq iter.Seq2[string, V])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) ShortestPrefixOf(query string) (string, V, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) String() string
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) Values() iter.Seq[V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringMap[V]) ValuesWithPrefix(prefix string) iter.Seq[V]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Add(item string)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) AddAll(sequence iter.Seq[string])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) All() iter.Seq[string]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Clear()
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Delete(item string)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) DeleteAll(sequence iter.Seq[string])
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) DeleteFunc(del func(string) bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) DeletePrefix(prefix string)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Difference(other *github.com/lock14/collections/trie.StringSet)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) ElementsWithPrefix(prefix string) iter.Seq[string]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Equal(other *github.com/lock14/collections/trie.StringSet) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Has(item string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasAll(sequence iter.Seq[string]) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) HasPrefix(prefix string) bool
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Intersect(other *github.com/lock14/collections/trie.StringSet)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Len() int
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) LongestPrefixOf(query string) (string, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) PrefixesOf(query string) iter.Seq[string]
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) RetainFunc(keep func(string) bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) ShortestPrefixOf(query string) (string, bool)
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) String() string
+pkg github.com/lock14/collections/trie, method (*github.com/lock14/collections/trie.StringSet) Union(other *github.com/lock14/collections/trie.StringSet)
+pkg github.com/lock14/collections/trie, type SliceMap[E comparable, V any] struct
+pkg github.com/lock14/collections/trie, type SliceSet[E comparable] struct
+pkg github.com/lock14/collections/trie, type StringMap[V any] struct
+pkg github.com/lock14/collections/trie, type StringSet struct
