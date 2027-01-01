@@ -2,7 +2,9 @@
 // the Aho-Corasick automaton.
 //
 // [Matcher] scans input text in a single linear pass and reports every match,
-// including overlapping patterns. It implements [fmt.Stringer] and performs
+// including overlapping patterns. It compiles patterns into a byte-class flat
+// DFA when table size fits within a fixed memory cap, and falls back to a flat
+// sparse CSR automaton otherwise. It implements [fmt.Stringer] and performs
 // zero heap allocations during read operations ([Matcher.Contains],
 // [Matcher.ContainsString], [Matcher.Count], [Matcher.CountString],
 // [Matcher.FindAll], and [Matcher.FindAllString]). Choose ahocorasick for
@@ -13,7 +15,7 @@
 // Let M be the total byte length of all patterns, n be the byte length of the
 // searched text, and k be the number of reported matches:
 //
-//   - New, NewBytes: O(M) build time and space
+//   - New, NewBytes: O(M * classCount) in DFA mode; O(M) in sparse fallback
 //   - Contains, ContainsString, Count, CountString: O(n), 0 allocs/op
 //   - FindAll, FindAllString: O(n + k), 0 allocs/op
 //   - PatternCount: O(1)
@@ -35,10 +37,9 @@ package ahocorasick
 import (
 	"fmt"
 	"iter"
-	"slices"
 )
 
-const denseThreshold = 8
+const maxDFACells = 1 << 20 // 1M int32 cells = 4 MiB cap before sparse CSR fallback
 
 var _ fmt.Stringer = (*Matcher)(nil)
 
@@ -51,15 +52,7 @@ type Match struct {
 	End     int
 }
 
-type edge struct {
-	b    byte
-	next int32
-}
-
-type state struct {
-	edges    []edge
-	dense    *[256]int32
-	fail     int32
+type stateOut struct {
 	dictLink int32
 	outStart int32
 	outLen   int32
@@ -68,166 +61,312 @@ type state struct {
 // Matcher is a compiled Aho-Corasick automaton. Its zero value is an empty
 // matcher that reports no matches.
 type Matcher struct {
-	states   []state
-	outputs  []int
-	patLens  []int
-	patCount int
+	byteClass   [256]uint8
+	dfa         []int32 // non-nil in DFA mode; len == numStates << strideShift
+	strideShift uint8
+	// Flat CSR sparse fallback (non-nil iff dfa == nil and patCount > 0):
+	edgeStart []int32 // len == numStates + 1
+	edgeByte  []byte
+	edgeNext  []int32
+	fail      []int32
+	// Shared per-state output metadata:
+	matchCount []int32 // total matches ending at state (self + dictLink chain)
+	outs       []stateOut
+	outputs    []int32
+	patLens    []int32
+	patCount   int
 }
 
 // New compiles an Aho-Corasick Matcher from string patterns. It panics if any
 // pattern is empty.
 func New(patterns []string) *Matcher {
-	raw := make([][]byte, len(patterns))
-	for i, p := range patterns {
-		raw[i] = []byte(p)
-	}
-	return NewBytes(raw)
+	return buildMatcher(patterns, maxDFACells)
 }
 
 // NewBytes compiles an Aho-Corasick Matcher from byte-slice patterns. It
 // panics if any pattern is empty.
 func NewBytes(patterns [][]byte) *Matcher {
+	return buildMatcher(patterns, maxDFACells)
+}
+
+func buildMatcher[S ~string | ~[]byte](patterns []S, dfaLimit int64) *Matcher {
 	if len(patterns) == 0 {
 		return &Matcher{}
 	}
-	m := &Matcher{
-		states:  []state{{}},
-		patLens: make([]int, len(patterns)),
-	}
-	m.patCount = len(patterns)
-	outBuckets := make([][]int, 1)
 
-	for idx, pat := range patterns {
+	// Pass 1: validate patterns, collect active bytes, and compute byte classes.
+	var seen [256]bool
+	totalBytes := 0
+	patLens := make([]int32, len(patterns))
+	for i, pat := range patterns {
 		if len(pat) == 0 {
 			panic("ahocorasick: pattern cannot be empty")
 		}
-		m.patLens[idx] = len(pat)
+		patLens[i] = int32(len(pat))
+		totalBytes += len(pat)
+		for j := range len(pat) {
+			seen[pat[j]] = true
+		}
+	}
+
+	var byteClass [256]uint8
+	seenCount := 0
+	for b := range 256 {
+		if seen[b] {
+			byteClass[b] = uint8(seenCount)
+			seenCount++
+		}
+	}
+	classCount := seenCount
+	if seenCount < 256 {
+		unseenClass := uint8(seenCount)
+		for b := range 256 {
+			if !seen[b] {
+				byteClass[b] = unseenClass
+			}
+		}
+		classCount = seenCount + 1
+	}
+
+	var strideShift uint8
+	for (1 << strideShift) < classCount {
+		strideShift++
+	}
+	stride := 1 << strideShift
+
+	// Pass 2: build flat trie using rootEdge lookup and linked edge arrays.
+	maxStates := totalBytes + 1
+	var rootEdge [256]int32
+	headEdge := make([]int32, 1, maxStates)
+	headEdge[0] = -1
+	edgeFrom := make([]int32, 0, totalBytes)
+	edgeByte := make([]byte, 0, totalBytes)
+	edgeTo := make([]int32, 0, totalBytes)
+	edgeLink := make([]int32, 0, totalBytes)
+
+	outHead := make([]int32, 1, maxStates)
+	outHead[0] = -1
+	outPat := make([]int32, 0, len(patterns))
+	outPrev := make([]int32, 0, len(patterns))
+	outLen := make([]int32, 1, maxStates)
+
+	for idx, pat := range patterns {
 		cur := int32(0)
-		for _, b := range pat {
-			next := m.findTransition(cur, b)
+		for j := range len(pat) {
+			b := pat[j]
+			var next int32
+			if cur == 0 {
+				next = rootEdge[b]
+			} else {
+				for e := headEdge[cur]; e != -1; e = edgeLink[e] {
+					if edgeByte[e] == b {
+						next = edgeTo[e]
+						break
+					}
+				}
+			}
 			if next == 0 {
-				next = int32(len(m.states))
-				m.states = append(m.states, state{})
-				outBuckets = append(outBuckets, nil)
-				m.addTransition(cur, b, next)
+				next = int32(len(headEdge))
+				headEdge = append(headEdge, -1)
+				outHead = append(outHead, -1)
+				outLen = append(outLen, 0)
+				eIdx := int32(len(edgeByte))
+				edgeFrom = append(edgeFrom, cur)
+				edgeByte = append(edgeByte, b)
+				edgeTo = append(edgeTo, next)
+				edgeLink = append(edgeLink, headEdge[cur])
+				headEdge[cur] = eIdx
+				if cur == 0 {
+					rootEdge[b] = next
+				}
 			}
 			cur = next
 		}
-		outBuckets[cur] = append(outBuckets[cur], idx)
+		oIdx := int32(len(outPat))
+		outPat = append(outPat, int32(idx))
+		outPrev = append(outPrev, outHead[cur])
+		outHead[cur] = oIdx
+		outLen[cur]++
 	}
 
-	m.buildFailureLinks(outBuckets)
-
-	// Flatten per-state outputs into a single contiguous slice.
-	totalOut := 0
-	for _, b := range outBuckets {
-		totalOut += len(b)
-	}
-	m.outputs = make([]int, 0, totalOut)
-	for i, b := range outBuckets {
-		if len(b) > 0 {
-			m.states[i].outStart = int32(len(m.outputs))
-			m.states[i].outLen = int32(len(b))
-			m.outputs = append(m.outputs, b...)
+	numStates := len(headEdge)
+	outs := make([]stateOut, numStates)
+	outputs := make([]int32, len(outPat))
+	cursor := int32(0)
+	for st := range numStates {
+		cnt := outLen[st]
+		if cnt == 0 {
+			continue
 		}
+		outs[st].outStart = cursor
+		outs[st].outLen = cnt
+		// Reverse LIFO list so duplicate/same-end patterns emit in ascending
+		// pattern-index order.
+		pos := cursor + cnt - 1
+		for o := outHead[st]; o != -1; o = outPrev[o] {
+			outputs[pos] = outPat[o]
+			pos--
+		}
+		cursor += cnt
 	}
+
+	m := &Matcher{
+		byteClass:  byteClass,
+		matchCount: make([]int32, numStates),
+		outs:       outs,
+		outputs:    outputs,
+		patLens:    patLens,
+		patCount:   len(patterns),
+	}
+
+	// Pass 3: compile flat DFA when within cap, else flat sparse CSR fallback.
+	if int64(numStates)*int64(stride) <= dfaLimit {
+		m.buildDFA(numStates, strideShift, stride, headEdge, edgeByte, edgeTo, edgeLink)
+		return m
+	}
+	m.buildSparse(numStates, edgeFrom, edgeByte, edgeTo)
 	return m
 }
 
-func (m *Matcher) findTransition(st int32, b byte) int32 {
-	s := &m.states[st]
-	if s.dense != nil {
-		return s.dense[b]
+func (m *Matcher) buildDFA(numStates int, strideShift uint8, stride int, headEdge []int32, edgeByte []byte, edgeTo []int32, edgeLink []int32) {
+	dfa := make([]int32, numStates<<strideShift)
+	fail := make([]int32, numStates)
+	queue := make([]int32, 0, numStates)
+	outs := m.outs
+	byteClass := &m.byteClass
+
+	for e := headEdge[0]; e != -1; e = edgeLink[e] {
+		child := edgeTo[e]
+		cls := int(byteClass[edgeByte[e]])
+		dfa[cls] = child
+		m.matchCount[child] = outs[child].outLen
+		queue = append(queue, child)
 	}
-	lo, hi := 0, len(s.edges)
-	for lo < hi {
-		mid := int(uint(lo+hi) >> 1)
-		if s.edges[mid].b < b {
-			lo = mid + 1
-		} else {
-			hi = mid
+
+	for head := 0; head < len(queue); head++ {
+		u := queue[head]
+		f := fail[u]
+		uRow := int(u) << strideShift
+		fRow := int(f) << strideShift
+		copy(dfa[uRow:uRow+stride], dfa[fRow:fRow+stride])
+
+		for e := headEdge[u]; e != -1; e = edgeLink[e] {
+			child := edgeTo[e]
+			cls := int(byteClass[edgeByte[e]])
+			failChild := dfa[fRow+cls]
+			dfa[uRow+cls] = child
+			fail[child] = failChild
+			if outs[failChild].outLen > 0 {
+				outs[child].dictLink = failChild
+			} else {
+				outs[child].dictLink = outs[failChild].dictLink
+			}
+			m.matchCount[child] = outs[child].outLen + m.matchCount[failChild]
+			queue = append(queue, child)
 		}
 	}
-	if lo < len(s.edges) && s.edges[lo].b == b {
-		return s.edges[lo].next
+
+	m.dfa = dfa
+	m.strideShift = strideShift
+}
+
+func (m *Matcher) buildSparse(numStates int, edgeFrom []int32, edgeByte []byte, edgeTo []int32) {
+	outs := m.outs
+	edgeStart := make([]int32, numStates+1)
+	for _, from := range edgeFrom {
+		edgeStart[from+1]++
+	}
+	for i := 1; i <= numStates; i++ {
+		edgeStart[i] += edgeStart[i-1]
+	}
+
+	csrByte := make([]byte, len(edgeByte))
+	csrNext := make([]int32, len(edgeByte))
+	writePos := make([]int32, numStates)
+	copy(writePos, edgeStart[:numStates])
+	for i := range len(edgeByte) {
+		from := edgeFrom[i]
+		p := writePos[from]
+		writePos[from] = p + 1
+		csrByte[p] = edgeByte[i]
+		csrNext[p] = edgeTo[i]
+	}
+	// Sort each state's outgoing edges by byte for binary search.
+	for st := range numStates {
+		lo := edgeStart[st]
+		hi := edgeStart[st+1]
+		for i := lo + 1; i < hi; i++ {
+			kb := csrByte[i]
+			kn := csrNext[i]
+			j := i - 1
+			for j >= lo && csrByte[j] > kb {
+				csrByte[j+1] = csrByte[j]
+				csrNext[j+1] = csrNext[j]
+				j--
+			}
+			csrByte[j+1] = kb
+			csrNext[j+1] = kn
+		}
+	}
+
+	m.edgeStart = edgeStart
+	m.edgeByte = csrByte
+	m.edgeNext = csrNext
+	m.fail = make([]int32, numStates)
+
+	queue := make([]int32, 0, numStates)
+	for i := edgeStart[0]; i < edgeStart[1]; i++ {
+		child := csrNext[i]
+		m.matchCount[child] = outs[child].outLen
+		queue = append(queue, child)
+	}
+	for head := 0; head < len(queue); head++ {
+		u := queue[head]
+		for i := edgeStart[u]; i < edgeStart[u+1]; i++ {
+			b := csrByte[i]
+			child := csrNext[i]
+			f := m.fail[u]
+			for f != 0 && m.findSparse(f, b) == 0 {
+				f = m.fail[f]
+			}
+			failChild := m.findSparse(f, b)
+			m.fail[child] = failChild
+			if outs[failChild].outLen > 0 {
+				outs[child].dictLink = failChild
+			} else {
+				outs[child].dictLink = outs[failChild].dictLink
+			}
+			m.matchCount[child] = outs[child].outLen + m.matchCount[failChild]
+			queue = append(queue, child)
+		}
+	}
+}
+
+func (m *Matcher) findSparse(st int32, b byte) int32 {
+	lo := m.edgeStart[st]
+	hi := m.edgeStart[st+1]
+	for lo < hi {
+		mid := int32(uint(lo+hi) >> 1)
+		mb := m.edgeByte[mid]
+		if mb < b {
+			lo = mid + 1
+		} else if mb > b {
+			hi = mid
+		} else {
+			return m.edgeNext[mid]
+		}
 	}
 	return 0
 }
 
-func (m *Matcher) addTransition(st int32, b byte, next int32) {
-	s := &m.states[st]
-	if s.dense != nil {
-		s.dense[b] = next
-		return
-	}
-	if len(s.edges) >= denseThreshold {
-		var table [256]int32
-		for _, e := range s.edges {
-			table[e.b] = e.next
+func (m *Matcher) stepSparse(st int32, b byte) int32 {
+	for st != 0 {
+		if next := m.findSparse(st, b); next != 0 {
+			return next
 		}
-		table[b] = next
-		s.dense = &table
-		s.edges = nil
-		return
+		st = m.fail[st]
 	}
-	lo, hi := 0, len(s.edges)
-	for lo < hi {
-		mid := int(uint(lo+hi) >> 1)
-		if s.edges[mid].b < b {
-			lo = mid + 1
-		} else {
-			hi = mid
-		}
-	}
-	s.edges = slices.Insert(s.edges, lo, edge{b: b, next: next})
-}
-
-func (m *Matcher) forEachEdge(st int32, fn func(byte, int32)) {
-	s := &m.states[st]
-	if s.dense != nil {
-		for b, next := range s.dense {
-			if next != 0 {
-				fn(byte(b), next)
-			}
-		}
-		return
-	}
-	for _, e := range s.edges {
-		fn(e.b, e.next)
-	}
-}
-
-func (m *Matcher) buildFailureLinks(outBuckets [][]int) {
-	queue := make([]int32, 0, len(m.states))
-	m.forEachEdge(0, func(_ byte, child int32) {
-		queue = append(queue, child)
-	})
-	for head := 0; head < len(queue); head++ {
-		u := queue[head]
-		m.forEachEdge(u, func(b byte, child int32) {
-			f := m.states[u].fail
-			for f != 0 && m.findTransition(f, b) == 0 {
-				f = m.states[f].fail
-			}
-			if target := m.findTransition(f, b); target != 0 {
-				m.states[child].fail = target
-			}
-			failSt := m.states[child].fail
-			if len(outBuckets[failSt]) > 0 {
-				m.states[child].dictLink = failSt
-			} else {
-				m.states[child].dictLink = m.states[failSt].dictLink
-			}
-			queue = append(queue, child)
-		})
-	}
-}
-
-func (m *Matcher) step(st int32, b byte) int32 {
-	for st != 0 && m.findTransition(st, b) == 0 {
-		st = m.states[st].fail
-	}
-	return m.findTransition(st, b)
+	return m.findSparse(0, b)
 }
 
 // FindAll yields every Match found in text in order of end offset, including
@@ -237,21 +376,28 @@ func (m *Matcher) FindAll(text []byte) iter.Seq[Match] {
 		if m.patCount == 0 {
 			return
 		}
+		mc := m.matchCount
 		st := int32(0)
-		for i, b := range text {
-			st = m.step(st, b)
-			end := i + 1
-			for cur := st; cur != 0; cur = m.states[cur].dictLink {
-				s := &m.states[cur]
-				for j := range s.outLen {
-					patIdx := m.outputs[s.outStart+j]
-					if !yield(Match{
-						Pattern: patIdx,
-						Start:   end - m.patLens[patIdx],
-						End:     end,
-					}) {
+		if dfa := m.dfa; dfa != nil {
+			shift := m.strideShift
+			bc := &m.byteClass
+			for i, b := range text {
+				st = dfa[(int(st)<<shift)|int(bc[b])]
+				if mc[st] != 0 {
+					end := i + 1
+					if !m.emitMatches(st, end, yield) {
 						return
 					}
+				}
+			}
+			return
+		}
+		for i, b := range text {
+			st = m.stepSparse(st, b)
+			if mc[st] != 0 {
+				end := i + 1
+				if !m.emitMatches(st, end, yield) {
+					return
 				}
 			}
 		}
@@ -265,25 +411,49 @@ func (m *Matcher) FindAllString(text string) iter.Seq[Match] {
 		if m.patCount == 0 {
 			return
 		}
+		mc := m.matchCount
 		st := int32(0)
-		for i := range len(text) {
-			st = m.step(st, text[i])
-			end := i + 1
-			for cur := st; cur != 0; cur = m.states[cur].dictLink {
-				s := &m.states[cur]
-				for j := range s.outLen {
-					patIdx := m.outputs[s.outStart+j]
-					if !yield(Match{
-						Pattern: patIdx,
-						Start:   end - m.patLens[patIdx],
-						End:     end,
-					}) {
+		if dfa := m.dfa; dfa != nil {
+			shift := m.strideShift
+			bc := &m.byteClass
+			for i := range len(text) {
+				st = dfa[(int(st)<<shift)|int(bc[text[i]])]
+				if mc[st] != 0 {
+					end := i + 1
+					if !m.emitMatches(st, end, yield) {
 						return
 					}
 				}
 			}
+			return
+		}
+		for i := range len(text) {
+			st = m.stepSparse(st, text[i])
+			if mc[st] != 0 {
+				end := i + 1
+				if !m.emitMatches(st, end, yield) {
+					return
+				}
+			}
 		}
 	}
+}
+
+func (m *Matcher) emitMatches(st int32, end int, yield func(Match) bool) bool {
+	for cur := st; cur != 0; cur = m.outs[cur].dictLink {
+		o := m.outs[cur]
+		for j := range o.outLen {
+			patIdx := m.outputs[o.outStart+j]
+			if !yield(Match{
+				Pattern: int(patIdx),
+				Start:   end - int(m.patLens[patIdx]),
+				End:     end,
+			}) {
+				return false
+			}
+		}
+	}
+	return true
 }
 
 // Contains reports whether any pattern occurs in text.
@@ -291,10 +461,22 @@ func (m *Matcher) Contains(text []byte) bool {
 	if m.patCount == 0 {
 		return false
 	}
+	mc := m.matchCount
 	st := int32(0)
+	if dfa := m.dfa; dfa != nil {
+		shift := m.strideShift
+		bc := &m.byteClass
+		for _, b := range text {
+			st = dfa[(int(st)<<shift)|int(bc[b])]
+			if mc[st] != 0 {
+				return true
+			}
+		}
+		return false
+	}
 	for _, b := range text {
-		st = m.step(st, b)
-		if m.states[st].outLen > 0 || m.states[st].dictLink != 0 {
+		st = m.stepSparse(st, b)
+		if mc[st] != 0 {
 			return true
 		}
 	}
@@ -307,10 +489,22 @@ func (m *Matcher) ContainsString(text string) bool {
 	if m.patCount == 0 {
 		return false
 	}
+	mc := m.matchCount
 	st := int32(0)
+	if dfa := m.dfa; dfa != nil {
+		shift := m.strideShift
+		bc := &m.byteClass
+		for i := range len(text) {
+			st = dfa[(int(st)<<shift)|int(bc[text[i]])]
+			if mc[st] != 0 {
+				return true
+			}
+		}
+		return false
+	}
 	for i := range len(text) {
-		st = m.step(st, text[i])
-		if m.states[st].outLen > 0 || m.states[st].dictLink != 0 {
+		st = m.stepSparse(st, text[i])
+		if mc[st] != 0 {
 			return true
 		}
 	}
@@ -323,13 +517,21 @@ func (m *Matcher) Count(text []byte) int {
 	if m.patCount == 0 {
 		return 0
 	}
+	mc := m.matchCount
 	total := 0
 	st := int32(0)
-	for _, b := range text {
-		st = m.step(st, b)
-		for cur := st; cur != 0; cur = m.states[cur].dictLink {
-			total += int(m.states[cur].outLen)
+	if dfa := m.dfa; dfa != nil {
+		shift := m.strideShift
+		bc := &m.byteClass
+		for _, b := range text {
+			st = dfa[(int(st)<<shift)|int(bc[b])]
+			total += int(mc[st])
 		}
+		return total
+	}
+	for _, b := range text {
+		st = m.stepSparse(st, b)
+		total += int(mc[st])
 	}
 	return total
 }
@@ -340,13 +542,21 @@ func (m *Matcher) CountString(text string) int {
 	if m.patCount == 0 {
 		return 0
 	}
+	mc := m.matchCount
 	total := 0
 	st := int32(0)
-	for i := range len(text) {
-		st = m.step(st, text[i])
-		for cur := st; cur != 0; cur = m.states[cur].dictLink {
-			total += int(m.states[cur].outLen)
+	if dfa := m.dfa; dfa != nil {
+		shift := m.strideShift
+		bc := &m.byteClass
+		for i := range len(text) {
+			st = dfa[(int(st)<<shift)|int(bc[text[i]])]
+			total += int(mc[st])
 		}
+		return total
+	}
+	for i := range len(text) {
+		st = m.stepSparse(st, text[i])
+		total += int(mc[st])
 	}
 	return total
 }
@@ -358,5 +568,5 @@ func (m *Matcher) PatternCount() int {
 
 // String returns a compact summary of the matcher.
 func (m *Matcher) String() string {
-	return fmt.Sprintf("ahocorasick[patterns=%d states=%d]", m.patCount, len(m.states))
+	return fmt.Sprintf("ahocorasick[patterns=%d states=%d]", m.patCount, len(m.matchCount))
 }
