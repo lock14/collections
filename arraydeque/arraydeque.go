@@ -201,17 +201,25 @@ func (d *ArrayDeque[T]) Len() int {
 // All returns an iterator over all elements in this deque from front to back.
 func (d *ArrayDeque[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s, i, rem := d.slice, d.front, d.size
-		if rem == 0 {
+		if d.size == 0 {
 			return
 		}
-		for range rem {
-			if !yield(s[i]) {
+		if d.front < d.back {
+			for _, v := range d.slice[d.front:d.back] {
+				if !yield(v) {
+					return
+				}
+			}
+			return
+		}
+		for _, v := range d.slice[d.front:] {
+			if !yield(v) {
 				return
 			}
-			i++
-			if i == len(s) {
-				i = 0
+		}
+		for _, v := range d.slice[:d.back] {
+			if !yield(v) {
+				return
 			}
 		}
 	}
@@ -221,21 +229,25 @@ func (d *ArrayDeque[T]) All() iter.Seq[T] {
 // front.
 func (d *ArrayDeque[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		s, rem := d.slice, d.size
-		if rem == 0 {
+		if d.size == 0 {
 			return
 		}
-		i := d.back - 1
-		if i < 0 {
-			i = len(s) - 1
+		if d.front < d.back {
+			for i := d.back - 1; i >= d.front; i-- {
+				if !yield(d.slice[i]) {
+					return
+				}
+			}
+			return
 		}
-		for range rem {
-			if !yield(s[i]) {
+		for i := d.back - 1; i >= 0; i-- {
+			if !yield(d.slice[i]) {
 				return
 			}
-			i--
-			if i < 0 {
-				i = len(s) - 1
+		}
+		for i := len(d.slice) - 1; i >= d.front; i-- {
+			if !yield(d.slice[i]) {
+				return
 			}
 		}
 	}

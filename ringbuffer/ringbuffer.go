@@ -61,12 +61,20 @@ func New[T any](capacity int) *RingBuffer[T] {
 	}
 }
 
+func panicZeroCapacity() {
+	panic("ringbuffer: capacity is zero; construct with New")
+}
+
+func panicIndexOutOfRange(index, size int) {
+	panic(fmt.Sprintf("ringbuffer: index %d out of range [0, %d)", index, size))
+}
+
 // Push appends value to the back of the buffer. When the buffer is full, it
 // overwrites the oldest element and returns (evicted, true); otherwise it
 // returns (zero, false). It panics if the buffer has zero capacity.
 func (r *RingBuffer[T]) Push(value T) (T, bool) {
 	if len(r.data) == 0 {
-		panic("ringbuffer: capacity is zero; construct with New")
+		panicZeroCapacity()
 	}
 	if r.size == len(r.data) {
 		evicted := r.data[r.head]
@@ -181,7 +189,7 @@ func (r *RingBuffer[T]) Last() (T, bool) {
 // It panics if index is out of bounds.
 func (r *RingBuffer[T]) Get(index int) T {
 	if index < 0 || index >= r.size {
-		panic(fmt.Sprintf("ringbuffer: index %d out of range [0, %d)", index, r.size))
+		panicIndexOutOfRange(index, r.size)
 	}
 	idx := r.head + index
 	if idx >= len(r.data) {
@@ -194,7 +202,7 @@ func (r *RingBuffer[T]) Get(index int) T {
 // It panics if index is out of bounds.
 func (r *RingBuffer[T]) Set(index int, value T) {
 	if index < 0 || index >= r.size {
-		panic(fmt.Sprintf("ringbuffer: index %d out of range [0, %d)", index, r.size))
+		panicIndexOutOfRange(index, r.size)
 	}
 	idx := r.head + index
 	if idx >= len(r.data) {
@@ -233,18 +241,20 @@ func (r *RingBuffer[T]) Clear() {
 // immediately when yield returns false.
 func (r *RingBuffer[T]) All() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		head := r.head
-		size := r.size
-		capacity := len(r.data)
 		if r.inBulk {
 			r.selfIter = true
 		}
-		for i := range size {
-			idx := head + i
-			if idx >= capacity {
-				idx -= capacity
+		if r.size == 0 {
+			return
+		}
+		data, head, end := r.data, r.head, r.head+r.size
+		for _, v := range data[head:min(end, len(data))] {
+			if !yield(v) {
+				return
 			}
-			if !yield(r.data[idx]) {
+		}
+		for _, v := range data[:max(0, end-len(data))] {
+			if !yield(v) {
 				return
 			}
 		}
@@ -255,18 +265,20 @@ func (r *RingBuffer[T]) All() iter.Seq[T] {
 // immediately when yield returns false.
 func (r *RingBuffer[T]) Backward() iter.Seq[T] {
 	return func(yield func(T) bool) {
-		head := r.head
-		size := r.size
-		capacity := len(r.data)
 		if r.inBulk {
 			r.selfIter = true
 		}
-		for i := size - 1; i >= 0; i-- {
-			idx := head + i
-			if idx >= capacity {
-				idx -= capacity
+		if r.size == 0 {
+			return
+		}
+		data, head, end := r.data, r.head, r.head+r.size
+		for i := end - len(data) - 1; i >= 0; i-- {
+			if !yield(data[i]) {
+				return
 			}
-			if !yield(r.data[idx]) {
+		}
+		for i := min(end, len(data)) - 1; i >= head; i-- {
+			if !yield(data[i]) {
 				return
 			}
 		}

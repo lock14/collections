@@ -12,7 +12,6 @@ func assertDisjointSetInvariants[T comparable](t *rapid.T, d *DisjointSet[T]) {
 	t.Helper()
 	proptest.Equal(t, "len(elems) == len(index)", len(d.elems), len(d.index))
 	proptest.Equal(t, "len(parent) == len(elems)", len(d.parent), len(d.elems))
-	proptest.Equal(t, "len(size) == len(elems)", len(d.size), len(d.elems))
 
 	rootCount := 0
 	totalSize := 0
@@ -20,9 +19,9 @@ func assertDisjointSetInvariants[T comparable](t *rapid.T, d *DisjointSet[T]) {
 		id, ok := d.index[e]
 		proptest.True(t, "elem in index", ok)
 		proptest.Equal(t, "index bijection", id, i)
-		if d.parent[i] == i {
+		if d.parent[i] < 0 {
 			rootCount++
-			totalSize += d.size[i]
+			totalSize += -d.parent[i]
 		}
 	}
 	proptest.Equal(t, "SetCount == rootCount", d.sets, rootCount)

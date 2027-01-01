@@ -127,9 +127,12 @@ func TestDisjointSet_Operations(t *testing.T) {
 		t.Fatalf("Union(0, 2) = false, want true")
 	}
 	// Union smaller component {4} into larger component {0,1,2,3} to cover
-	// the swap branch.
+	// the swap branch and verify the larger root is preserved.
 	if !d.Union(4, 0) {
 		t.Fatalf("Union(4, 0) = false, want true")
+	}
+	if r, _ := d.Find(4); r != 0 {
+		t.Fatalf("expected larger component root 0 to be preserved, got %d", r)
 	}
 
 	if d.SetCount() != 2 {
