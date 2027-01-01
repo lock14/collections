@@ -68,9 +68,9 @@ func WithReplicas(replicas int) Option {
 	}
 }
 
-type vnode struct {
-	hash uint64
-	node string
+type vnodePair struct {
+	hash  uint64
+	owner uint32
 }
 
 // Ring is a deterministic consistent hashing ring mapping keys to weighted
@@ -78,7 +78,9 @@ type vnode struct {
 type Ring struct {
 	replicas int
 	weights  map[string]int
-	vnodes   []vnode
+	nodes    []string // sorted physical node names, indexed by owner ID
+	hashes   []uint64 // sorted virtual-node hashes (noscan)
+	owners   []uint32 // parallel owner IDs into nodes (noscan)
 }
 
 // New creates an empty Ring configured by opts. It panics if replicas <= 0 or
@@ -119,7 +121,7 @@ func (r *Ring) AddWeighted(node string, weight int) {
 	if existed && prev == weight {
 		return
 	}
-	_ = checkedVnodeCount(len(r.vnodes), prev*r.replicas, weight, r.replicas)
+	_ = checkedVnodeCount(len(r.hashes), prev*r.replicas, weight, r.replicas)
 	if r.weights == nil {
 		r.weights = make(map[string]int)
 	}
@@ -153,7 +155,9 @@ func (r *Ring) Delete(node string) {
 // Clear removes all nodes from the ring.
 func (r *Ring) Clear() {
 	r.weights = nil
-	r.vnodes = nil
+	r.nodes = nil
+	r.hashes = nil
+	r.owners = nil
 }
 
 // Has reports whether node is present in the ring.
@@ -176,7 +180,7 @@ func (r *Ring) Len() int {
 // Get returns the primary node responsible for key and reports whether the
 // ring is non-empty.
 func (r *Ring) Get(key string) (string, bool) {
-	if len(r.vnodes) == 0 {
+	if len(r.hashes) == 0 {
 		return "", false
 	}
 	return r.lookupHash(dethash.Sum64String(key)), true
@@ -185,7 +189,7 @@ func (r *Ring) Get(key string) (string, bool) {
 // GetBytes returns the primary node responsible for key and reports whether
 // the ring is non-empty.
 func (r *Ring) GetBytes(key []byte) (string, bool) {
-	if len(r.vnodes) == 0 {
+	if len(r.hashes) == 0 {
 		return "", false
 	}
 	return r.lookupHash(dethash.Sum64(key)), true
@@ -194,7 +198,7 @@ func (r *Ring) GetBytes(key []byte) (string, bool) {
 // GetN returns up to min(n, r.Len()) distinct physical nodes responsible for
 // key in clockwise ring order. It returns nil if n <= 0 or the ring is empty.
 func (r *Ring) GetN(key string, n int) []string {
-	if n <= 0 || len(r.vnodes) == 0 {
+	if n <= 0 || len(r.hashes) == 0 {
 		return nil
 	}
 	return r.lookupNHash(dethash.Sum64String(key), n)
@@ -204,7 +208,7 @@ func (r *Ring) GetN(key string, n int) []string {
 // for key in clockwise ring order. It returns nil if n <= 0 or the ring is
 // empty.
 func (r *Ring) GetNBytes(key []byte, n int) []string {
-	if n <= 0 || len(r.vnodes) == 0 {
+	if n <= 0 || len(r.hashes) == 0 {
 		return nil
 	}
 	return r.lookupNHash(dethash.Sum64(key), n)
@@ -224,30 +228,31 @@ func (r *Ring) Nodes() iter.Seq[string] {
 
 // String returns a sorted summary of nodes in the ring.
 func (r *Ring) String() string {
-	if len(r.weights) == 0 {
+	if len(r.nodes) == 0 {
 		return "hashring[]"
 	}
-	names := make([]string, 0, len(r.weights))
-	for n := range r.weights {
-		names = append(names, n)
-	}
-	slices.Sort(names)
-	return "hashring[" + strings.Join(names, " ") + "]"
+	return "hashring[" + strings.Join(r.nodes, " ") + "]"
 }
 
 func (r *Ring) rebuild() {
-	total := 0
-	for _, w := range r.weights {
-		total += w * r.replicas
-	}
-	if total == 0 {
-		r.vnodes = nil
+	if len(r.weights) == 0 {
+		r.nodes = nil
+		r.hashes = nil
+		r.owners = nil
 		return
 	}
-	vnodes := make([]vnode, 0, total)
-	var buf []byte
+	nodes := make([]string, 0, len(r.weights))
+	total := 0
 	for node, w := range r.weights {
-		count := w * r.replicas
+		nodes = append(nodes, node)
+		total += w * r.replicas
+	}
+	slices.Sort(nodes)
+
+	pairs := make([]vnodePair, 0, total)
+	var buf []byte
+	for ownerIdx, node := range nodes {
+		count := r.weights[node] * r.replicas
 		need := len(node) + 5
 		if cap(buf) < need {
 			buf = make([]byte, need)
@@ -256,51 +261,68 @@ func (r *Ring) rebuild() {
 		}
 		copy(buf, node)
 		buf[len(node)] = 0
+		owner := uint32(ownerIdx)
 		for i := range count {
 			binary.LittleEndian.PutUint32(buf[len(node)+1:], uint32(i))
-			vnodes = append(vnodes, vnode{
-				hash: dethash.Sum64(buf),
-				node: node,
+			pairs = append(pairs, vnodePair{
+				hash:  dethash.Sum64(buf),
+				owner: owner,
 			})
 		}
 	}
-	slices.SortFunc(vnodes, func(a, b vnode) int {
-		return cmp.Or(cmp.Compare(a.hash, b.hash), cmp.Compare(a.node, b.node))
+	slices.SortFunc(pairs, func(a, b vnodePair) int {
+		return cmp.Or(cmp.Compare(a.hash, b.hash), cmp.Compare(a.owner, b.owner))
 	})
-	r.vnodes = vnodes
+	hashes := make([]uint64, total)
+	owners := make([]uint32, total)
+	for i, p := range pairs {
+		hashes[i] = p.hash
+		owners[i] = p.owner
+	}
+	r.nodes = nodes
+	r.hashes = hashes
+	r.owners = owners
 }
 
 func (r *Ring) searchIndex(h uint64) int {
-	lo, hi := 0, len(r.vnodes)
+	lo, hi := 0, len(r.hashes)
 	for lo < hi {
 		mid := int(uint(lo+hi) >> 1)
-		if r.vnodes[mid].hash < h {
+		if r.hashes[mid] < h {
 			lo = mid + 1
 		} else {
 			hi = mid
 		}
 	}
-	if lo == len(r.vnodes) {
+	if lo == len(r.hashes) {
 		return 0
 	}
 	return lo
 }
 
 func (r *Ring) lookupHash(h uint64) string {
-	return r.vnodes[r.searchIndex(h)].node
+	return r.nodes[r.owners[r.searchIndex(h)]]
 }
 
 func (r *Ring) lookupNHash(h uint64, n int) []string {
-	if n > len(r.weights) {
-		n = len(r.weights)
-	}
+	n = min(n, len(r.nodes))
+	total := len(r.hashes)
 	start := r.searchIndex(h)
 	out := make([]string, 0, n)
 	if n <= 8 {
-		for offset := range len(r.vnodes) {
-			candidate := r.vnodes[(start+offset)%len(r.vnodes)].node
-			if !slices.Contains(out, candidate) {
-				out = append(out, candidate)
+		var seen [8]uint32
+		seenLen := 0
+		idx := start
+		for range total {
+			owner := r.owners[idx]
+			idx++
+			if idx == total {
+				idx = 0
+			}
+			if !slices.Contains(seen[:seenLen], owner) {
+				seen[seenLen] = owner
+				seenLen++
+				out = append(out, r.nodes[owner])
 				if len(out) == n {
 					break
 				}
@@ -308,12 +330,17 @@ func (r *Ring) lookupNHash(h uint64, n int) []string {
 		}
 		return out
 	}
-	seen := make(map[string]struct{}, n)
-	for offset := range len(r.vnodes) {
-		candidate := r.vnodes[(start+offset)%len(r.vnodes)].node
-		if _, ok := seen[candidate]; !ok {
-			seen[candidate] = struct{}{}
-			out = append(out, candidate)
+	seen := make([]bool, len(r.nodes))
+	idx := start
+	for range total {
+		owner := r.owners[idx]
+		idx++
+		if idx == total {
+			idx = 0
+		}
+		if !seen[owner] {
+			seen[owner] = true
+			out = append(out, r.nodes[owner])
 			if len(out) == n {
 				break
 			}
