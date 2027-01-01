@@ -74,6 +74,8 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	dq.PushBack(2)
 	assertZeroAllocs(t, "arraydeque/PeekFront", func() { allocSinkInt, allocSinkBool = dq.PeekFront() })
 	assertZeroAllocs(t, "arraydeque/PeekBack", func() { allocSinkInt, allocSinkBool = dq.PeekBack() })
+	assertZeroAllocs(t, "arraydeque/Get", func() { allocSinkInt = dq.Get(0) })
+	assertZeroAllocs(t, "arraydeque/Set", func() { dq.Set(0, 1) })
 	assertZeroAllocs(t, "arraydeque/Len", func() { allocSinkInt = dq.Len() })
 	assertZeroAllocs(t, "arraydeque/PushPop", func() {
 		dq.PushBack(3)
@@ -325,6 +327,16 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	assertZeroAllocs(t, "trie/SliceSet.Len", func() { allocSinkInt = sls.Len() })
 	assertZeroAllocs(t, "trie/StringMap.LongestPrefixOf", func() { allocSinkString, allocSinkInt, allocSinkBool = sm.LongestPrefixOf("alphabet") })
 	assertZeroAllocs(t, "trie/StringSet.LongestPrefixOf", func() { allocSinkString, allocSinkBool = ss.LongestPrefixOf("alphabet") })
+	trieQuery := []byte("alphabet")
+	assertZeroAllocs(t, "trie/StringMap.GetBytes", func() { allocSinkInt, allocSinkBool = sm.GetBytes(trieKey) })
+	assertZeroAllocs(t, "trie/StringMap.HasBytes", func() { allocSinkBool = sm.HasBytes(trieKey) })
+	assertZeroAllocs(t, "trie/StringMap.HasPrefixBytes", func() { allocSinkBool = sm.HasPrefixBytes(trieKey[:2]) })
+	assertZeroAllocs(t, "trie/StringMap.LongestPrefixOfBytes", func() { _, allocSinkInt, allocSinkBool = sm.LongestPrefixOfBytes(trieQuery) })
+	assertZeroAllocs(t, "trie/StringMap.ShortestPrefixOfBytes", func() { _, allocSinkInt, allocSinkBool = sm.ShortestPrefixOfBytes(trieQuery) })
+	assertZeroAllocs(t, "trie/StringSet.HasBytes", func() { allocSinkBool = ss.HasBytes(trieKey) })
+	assertZeroAllocs(t, "trie/StringSet.HasPrefixBytes", func() { allocSinkBool = ss.HasPrefixBytes(trieKey[:2]) })
+	assertZeroAllocs(t, "trie/StringSet.LongestPrefixOfBytes", func() { _, allocSinkBool = ss.LongestPrefixOfBytes(trieQuery) })
+	assertZeroAllocs(t, "trie/StringSet.ShortestPrefixOfBytes", func() { _, allocSinkBool = ss.ShortestPrefixOfBytes(trieQuery) })
 	// SliceMap.LongestPrefixOf and SliceSet.LongestPrefixOf intentionally allocate
 	// a defensive copy of the matched prefix slice so callers cannot alias query.
 }

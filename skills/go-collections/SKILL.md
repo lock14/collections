@@ -48,8 +48,8 @@ go doc github.com/lock14/collections/<pkg>
 | Mergeable frequency estimation | `countmin` | `New`, `NewWithParams` |
 | Single-pass multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
 | Deterministic consistent hash sharding | `hashring` | `New` |
-| Prefix lookup, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
-| FIFO queue or double-ended ring buffer | `arraydeque` | `New` |
+| Prefix lookup, zero-alloc byte reads, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
+| FIFO queue or indexed double-ended ring buffer | `arraydeque` | `New` |
 | Unlabeled undirected or directed graph | `graph` | `NewUndirected`, `NewDirected` |
 | Edge-labeled or weighted graph | `labeledgraph` | `NewUndirected`, `NewDirected` |
 | Hash-backed unique element set | `hashset` | `New` |

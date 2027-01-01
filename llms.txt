@@ -17,7 +17,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
 
 - [ahocorasick](https://pkg.go.dev/github.com/lock14/collections/ahocorasick): Single-pass multi-pattern byte and
   string matcher.
-- [arraydeque](https://pkg.go.dev/github.com/lock14/collections/arraydeque): Ring-buffer double-ended queue.
+- [arraydeque](https://pkg.go.dev/github.com/lock14/collections/arraydeque): Indexed ring-buffer double-ended queue.
 - [bimap](https://pkg.go.dev/github.com/lock14/collections/bimap): Bidirectional 1-to-1 hash map.
 - [bitset](https://pkg.go.dev/github.com/lock14/collections/bitset): Word-aligned dense integer set with binary
   encoding.
@@ -54,7 +54,7 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
   queries.
 - [treeset](https://pkg.go.dev/github.com/lock14/collections/treeset): B-tree sorted set with range and proximity
   queries.
-- [trie](https://pkg.go.dev/github.com/lock14/collections/trie): Compressed radix tries for `string` and `[]E` keys.
+- [trie](https://pkg.go.dev/github.com/lock14/collections/trie): Compressed radix tries for `string` (with zero-alloc `[]byte` reads) and `[]E` keys.
 
 ## Core invariants
 

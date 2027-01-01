@@ -66,6 +66,12 @@ func TestGC_SlotRetention(t *testing.T) {
 		d.PushBack(pc)
 		d.Clear()
 		assertCollected(t, "Clear", wpc, d)
+
+		pOld, wpOld := newTrackedPayload(5)
+		pNew, _ := newTrackedPayload(6)
+		d.PushBack(pOld)
+		d.Set(0, pNew)
+		assertCollected(t, "SetOverwrite", wpOld, d)
 	})
 
 	t.Run("bimap", func(t *testing.T) {

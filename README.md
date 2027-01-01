@@ -105,7 +105,7 @@ Concrete implementations live in dedicated subpackages:
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
 | [`ahocorasick`](https://pkg.go.dev/github.com/lock14/collections/ahocorasick) | Pattern matching | `Matcher` | Single-pass multi-pattern byte and string matcher with zero-allocation reads (`New` and `NewBytes`) |
-| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Ring-buffer deque (`New`) |
+| [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Indexed ring-buffer deque (`New`) |
 | [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map (`New`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set with binary encoding (`New`) |
 | [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte` and `string` filter (`New`, `NewWithParams`, `NewBytes`, and `NewBytesWithParams`) |
@@ -126,7 +126,7 @@ Concrete implementations live in dedicated subpackages:
 | [`rope`](https://pkg.go.dev/github.com/lock14/collections/rope) | Text rope | `Rope` | B-tree text rope with byte-offset and line and column indexing plus `io` interfaces (`New`) |
 | [`treemap`](https://pkg.go.dev/github.com/lock14/collections/treemap) | Sorted map | `TreeMap[K, V]` | B-tree sorted map (`New` and `NewFunc`) |
 | [`treeset`](https://pkg.go.dev/github.com/lock14/collections/treeset) | Sorted set | `TreeSet[T]` | B-tree sorted set (`New` and `NewFunc`) |
-| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` and `[]E` keys (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
+| [`trie`](https://pkg.go.dev/github.com/lock14/collections/trie) | Prefix tree | `StringMap`, `StringSet`, `SliceMap`, `SliceSet` | Compressed radix tries for `string` (with `[]byte` reads) and `[]E` keys (`NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet`) |
 
 ## Runtime behavior and concurrency
 

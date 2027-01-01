@@ -91,6 +91,63 @@ func TestArrayDeque_Properties(t *testing.T) {
 		})
 	})
 
+	proptest.Check(t, "GetSet/Matches_slice_model_across_wraparound", func(t *rapid.T) {
+		capVal := rapid.IntRange(0, 8).Draw(t, "capacity")
+		d := New[int](WithCapacity(capVal))
+		var model []int
+
+		t.Repeat(map[string]func(*rapid.T){
+			"": func(t *rapid.T) {
+				assertRingInvariants(t, d)
+				proptest.Equal(t, "Len", d.Len(), len(model))
+				for i, want := range model {
+					proptest.Equal(t, "Get", d.Get(i), want)
+				}
+			},
+			"PushFront": func(t *rapid.T) {
+				v := rapid.IntRange(-100, 100).Draw(t, "v")
+				d.PushFront(v)
+				model = append([]int{v}, model...)
+			},
+			"PushBack": func(t *rapid.T) {
+				v := rapid.IntRange(-100, 100).Draw(t, "v")
+				d.PushBack(v)
+				model = append(model, v)
+			},
+			"PopFront": func(t *rapid.T) {
+				if len(model) == 0 {
+					return
+				}
+				got, ok := d.PopFront()
+				proptest.True(t, "PopFront ok", ok)
+				proptest.Equal(t, "PopFront", got, model[0])
+				model = model[1:]
+			},
+			"PopBack": func(t *rapid.T) {
+				if len(model) == 0 {
+					return
+				}
+				got, ok := d.PopBack()
+				proptest.True(t, "PopBack ok", ok)
+				proptest.Equal(t, "PopBack", got, model[len(model)-1])
+				model = model[:len(model)-1]
+			},
+			"Set": func(t *rapid.T) {
+				if len(model) == 0 {
+					return
+				}
+				i := rapid.IntRange(0, len(model)-1).Draw(t, "i")
+				v := rapid.IntRange(-100, 100).Draw(t, "v")
+				d.Set(i, v)
+				model[i] = v
+			},
+			"Clear": func(_ *rapid.T) {
+				d.Clear()
+				model = nil
+			},
+		})
+	})
+
 	proptest.Check(t, "RingBuffer/Wrapped_growth_across_512_and_2048_thresholds", func(t *rapid.T) {
 		capVal := rapid.SampledFrom([]int{0, 1, 4, 16}).Draw(t, "capacity")
 		count := rapid.SampledFrom([]int{0, 17, 65, 520, 2100}).Draw(t, "count")
