@@ -689,4 +689,35 @@ func TestTreeMap_SetAll(t *testing.T) {
 	if got := dst.String(); got != "map[1:a 2:b 3:c]" {
 		t.Fatalf("String() after SetAll = %q, want %q", got, "map[1:a 2:b 3:c]")
 	}
+
+	// Self-iterating SetAll must buffer derived keys so inserts do not re-enter
+	// the active scan.
+	self := New[int, int]()
+	for i := 1; i <= 5; i++ {
+		self.Set(i, i*10)
+	}
+	seen := 0
+	self.SetAll(func(yield func(int, int) bool) {
+		for k, v := range self.All() {
+			seen++
+			if seen > 10 {
+				return
+			}
+			if !yield(k+10, v+100) {
+				return
+			}
+		}
+	})
+	if self.Len() != 10 {
+		t.Fatalf("expected Len() == 10 after self-iter SetAll, got %d", self.Len())
+	}
+	for i := 1; i <= 5; i++ {
+		if v, ok := self.Get(i); !ok || v != i*10 {
+			t.Fatalf("Get(%d) = (%d, %v), want (%d, true)", i, v, ok, i*10)
+		}
+		if v, ok := self.Get(i + 10); !ok || v != i*10+100 {
+			t.Fatalf("Get(%d) = (%d, %v), want (%d, true)", i+10, v, ok, i*10+100)
+		}
+	}
+	assertBTreeInvariants(t, self)
 }

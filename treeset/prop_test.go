@@ -286,6 +286,65 @@ func TestTreeSet_Complexity(t *testing.T) {
 		t.Fatalf("AddAll comparisons (%d) != loop Add comparisons (%d)", *calls1, *calls2)
 	}
 
+	// Self-intersection takes the O(1) fast path without invoking the comparator.
+	*calls = 0
+	s.Intersect(s)
+	proptest.AssertMaxCalls(t, "Intersect_Self_ZeroComparisons", *calls, 0)
+	if s.Len() != n {
+		t.Fatalf("expected Len() == %d after self Intersect, got %d", n, s.Len())
+	}
+
+	// Asymmetric Difference scales as O(min(n, m) log max(n, m)).
+	smallCmp, smallCalls := proptest.CountingComparator(cmp.Compare[int])
+	small := NewFunc[int](smallCmp)
+	small.AddAll(slices.Values([]int{0, 1, 2, 3, 4}))
+	*smallCalls = 0
+	*calls = 0
+	small.Difference(s)
+	if got := slices.Collect(small.All()); !slices.Equal(got, []int{1, 3}) {
+		t.Fatalf("small.Difference(s) = %v, want [1 3]", got)
+	}
+	if s.Len() != n {
+		t.Fatalf("expected s unmodified after small.Difference(s), got len %d", s.Len())
+	}
+	proptest.AssertCallsInRange(t, "Difference_SmallMinusLarge", *smallCalls+*calls, 1, 400)
+
+	bigCmp, bigCalls := proptest.CountingComparator(cmp.Compare[int])
+	big := NewFunc[int](bigCmp)
+	for i := range 2_000 {
+		big.Add(i)
+	}
+	tinyCmp, tinyCalls := proptest.CountingComparator(cmp.Compare[int])
+	tiny := NewFunc[int](tinyCmp)
+	tiny.AddAll(slices.Values([]int{0, 1, 2, 3, 4}))
+	*bigCalls = 0
+	*tinyCalls = 0
+	big.Difference(tiny)
+	if big.Len() != 1995 || big.Has(0) || !big.Has(5) {
+		t.Fatalf("unexpected big.Difference(tiny) state: len=%d", big.Len())
+	}
+	proptest.AssertMaxCalls(t, "Difference_LargeMinusSmall_OtherCalls", *tinyCalls, 0)
+	proptest.AssertCallsInRange(t, "Difference_LargeMinusSmall_SelfCalls", *bigCalls, 1, 300)
+
+	// Equal-size overlapping Difference takes the direct-delete branch without
+	// probing other.
+	eqACmp, eqACalls := proptest.CountingComparator(cmp.Compare[int])
+	eqA := NewFunc[int](eqACmp)
+	eqBCmp, eqBCalls := proptest.CountingComparator(cmp.Compare[int])
+	eqB := NewFunc[int](eqBCmp)
+	for i := range 20 {
+		eqA.Add(i)
+		eqB.Add(i)
+	}
+	*eqACalls = 0
+	*eqBCalls = 0
+	eqA.Difference(eqB)
+	if eqA.Len() != 0 {
+		t.Fatalf("expected eqA empty after equal-size Difference, got len %d", eqA.Len())
+	}
+	proptest.AssertMaxCalls(t, "Difference_EqualSize_OtherCalls", *eqBCalls, 0)
+	proptest.AssertCallsInRange(t, "Difference_EqualSize_SelfCalls", *eqACalls, 1, 250)
+
 	var sink int
 	var sinkBool bool
 	proptest.AssertZeroAllocs(t, "Has", func() { sinkBool = s.Has(1024) })
