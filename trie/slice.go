@@ -56,15 +56,11 @@ type SliceSet[E comparable] struct {
 }
 
 func newSliceMap[E comparable, V any]() *SliceMap[E, V] {
-	return &SliceMap[E, V]{
-		root: &sliceNode[E, V]{},
-	}
+	return &SliceMap[E, V]{}
 }
 
 func newSliceSet[E comparable]() *SliceSet[E] {
-	return &SliceSet[E]{
-		m: *newSliceMap[E, struct{}](),
-	}
+	return &SliceSet[E]{}
 }
 
 func (m *SliceMap[E, V]) ensureRoot() {
@@ -236,7 +232,7 @@ func (m *SliceMap[E, V]) DeletePrefix(prefix []E) {
 
 // Clear removes all key-value pairs from the map.
 func (m *SliceMap[E, V]) Clear() {
-	m.root = &sliceNode[E, V]{}
+	m.root = nil
 	m.size = 0
 }
 
@@ -792,6 +788,18 @@ func (n *sliceNode[E, V]) replaceChild(elem E, child *sliceNode[E, V]) {
 func (n *sliceNode[E, V]) deleteChild(elem E) {
 	if n.edgeMap != nil {
 		delete(n.edgeMap, elem)
+		if len(n.edgeMap) == 0 {
+			n.edgeMap = nil
+			return
+		}
+		if len(n.edgeMap) <= sliceSmallLimit/2 {
+			edges := make([]sliceEdge[E, V], 0, len(n.edgeMap))
+			for k, child := range n.edgeMap {
+				edges = append(edges, sliceEdge[E, V]{elem: k, child: child})
+			}
+			n.edges = edges
+			n.edgeMap = nil
+		}
 		return
 	}
 	for i := range n.edges {
@@ -806,11 +814,6 @@ func (n *sliceNode[E, V]) deleteChild(elem E) {
 }
 
 func (n *sliceNode[E, V]) soleChild() *sliceNode[E, V] {
-	if n.edgeMap != nil {
-		for _, child := range n.edgeMap {
-			return child
-		}
-	}
 	return n.edges[0].child
 }
 

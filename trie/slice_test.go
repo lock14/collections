@@ -866,3 +866,49 @@ func TestSliceTrie_DeepKeyAndPanicSafety(t *testing.T) {
 		t.Fatalf("flags leaked after AddAll panic: inBulk=%v selfIter=%v", s.m.inBulk, s.m.selfIter)
 	}
 }
+
+func TestSliceMap_EdgeMapDemotionAndLazyClear(t *testing.T) {
+	t.Parallel()
+	m := NewSliceMap[int, int]()
+	if m.root != nil {
+		t.Fatal("expected lazy nil root on new SliceMap")
+	}
+	for i := range 10 {
+		m.Set([]int{i}, i)
+	}
+	if m.root.edgeMap == nil || len(m.root.edgeMap) != 10 {
+		t.Fatalf("expected promotion to edgeMap with 10 entries, got %v", m.root.edgeMap)
+	}
+	for i := 5; i < 10; i++ {
+		m.Delete([]int{i})
+	}
+	if m.root.edgeMap == nil {
+		t.Fatal("expected edgeMap to remain while child count > sliceSmallLimit/2")
+	}
+	m.Delete([]int{4})
+	if m.root.edgeMap != nil || len(m.root.edges) != 4 {
+		t.Fatalf("expected demotion to edges slice of len 4, got edgeMap=%v edges=%d", m.root.edgeMap, len(m.root.edges))
+	}
+	for i := range 4 {
+		if v, ok := m.Get([]int{i}); !ok || v != i {
+			t.Fatalf("Get([%d]) = (%d, %v), want (%d, true)", i, v, ok, i)
+		}
+	}
+
+	// Re-promote and delete all via edgeMap path directly to exercise len==0 cleanup.
+	for i := 4; i < 10; i++ {
+		m.Set([]int{i}, i)
+	}
+	for i := range 10 {
+		m.DeletePrefix([]int{i})
+	}
+	if m.root.edgeMap != nil || len(m.root.edges) != 0 {
+		t.Fatalf("expected empty node after deleting all children")
+	}
+
+	m.Set([]int{1, 2}, 99)
+	m.Clear()
+	if m.root != nil || m.Len() != 0 {
+		t.Fatalf("expected nil root and Len 0 after Clear, got root=%v len=%d", m.root, m.Len())
+	}
+}
