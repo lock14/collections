@@ -16,6 +16,7 @@
 // searched text, and k be the number of reported matches:
 //
 //   - New, NewBytes: O(M * classCount) in DFA mode; O(M) in sparse fallback
+//     (treating byte alphabet |Σ| <= 256 as constant)
 //   - Contains, ContainsString, Count, CountString: O(n), 0 allocs/op
 //   - FindAll, FindAllString: O(n + k), 0 allocs/op
 //   - PatternCount: O(1)
@@ -346,7 +347,7 @@ func (m *Matcher) findSparse(st int32, b byte) int32 {
 	lo := m.edgeStart[st]
 	hi := m.edgeStart[st+1]
 	for lo < hi {
-		mid := int32(uint(lo+hi) >> 1)
+		mid := int32((uint32(lo) + uint32(hi)) >> 1)
 		mb := m.edgeByte[mid]
 		if mb < b {
 			lo = mid + 1

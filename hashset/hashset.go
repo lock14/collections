@@ -22,7 +22,8 @@
 // value of [HashSet] is an empty set ready to use and initializes lazily on
 // first insertion. [HashSet.Delete] acts as a silent no-op when absent.
 //
-// [New] panics if capacity is negative or an option is nil.
+// [New] panics if capacity is negative or an option is nil. [HashSet.Add]
+// panics if item is NaN.
 //
 // # Concurrency
 //
@@ -78,8 +79,16 @@ func New[T comparable](opts ...Option) *HashSet[T] {
 	}
 }
 
-// Add inserts item into the set.
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
+// Add inserts item into the set. It panics if item is NaN.
 func (s *HashSet[T]) Add(item T) {
+	if isNaN(item) {
+		panic("hashset: element cannot be NaN")
+	}
 	if s.m == nil {
 		s.m = make(map[T]struct{})
 	}
@@ -172,6 +181,9 @@ func (s *HashSet[T]) Intersect(other *HashSet[T]) {
 		if _, exists := other.m[item]; !exists {
 			delete(s.m, item)
 		}
+	}
+	if len(s.m) == 0 {
+		s.m = nil
 	}
 }
 

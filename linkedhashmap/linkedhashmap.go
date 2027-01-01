@@ -9,10 +9,11 @@
 //
 // # Complexity
 //
-//   - Get, Peek, Set, SetEvict, SetFirst, SetLast, Delete, Has: average O(1)
-//     (amortized O(1) on Delete/Pop when arena compaction runs)
+//   - Get, Peek, Set, SetEvict, SetFirst, SetLast, Delete, Has, PopFirst,
+//     PopLast: average O(1) (amortized O(1) on Delete/Pop when arena
+//     compaction runs)
 //   - SetAll: average O(k) for k input entries
-//   - First, Last, PopFirst, PopLast, Len, Clear: O(1)
+//   - First, Last, Len, Clear: O(1)
 //   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
 //
 // # Construction and behavior
@@ -23,11 +24,12 @@
 // map ready to use and initializes lazily on first mutation.
 //
 // [New] and [NewLRU] panic if capacity is negative, maxElements is less than
-// 1, or an option is nil. [LinkedHashMap.First], [LinkedHashMap.Last],
-// [LinkedHashMap.PopFirst], and [LinkedHashMap.PopLast] return
-// (zero, zero, false) when empty. Evicting an entry during bounded Set,
-// SetEvict, SetFirst, or SetLast reuses the evicted arena slot in place for
-// zero-allocation steady-state LRU operation.
+// 1, or an option is nil. [LinkedHashMap.Set], [LinkedHashMap.SetEvict],
+// [LinkedHashMap.SetFirst], and [LinkedHashMap.SetLast] panic if key is NaN.
+// [LinkedHashMap.First], [LinkedHashMap.Last], [LinkedHashMap.PopFirst], and
+// [LinkedHashMap.PopLast] return (zero, zero, false) when empty. Evicting an
+// entry during bounded Set, SetEvict, SetFirst, or SetLast reuses the evicted
+// arena slot in place for zero-allocation steady-state LRU operation.
 //
 // # Concurrency
 //
@@ -182,12 +184,20 @@ func (m *LinkedHashMap[K, V]) Set(key K, value V) {
 	_, _, _ = m.SetEvict(key, value)
 }
 
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
 // SetEvict associates value with key in the map, returning the evicted eldest
 // key-value pair and true if inserting a new key caused eviction at
 // maxElements. If key already existed or no entry was evicted, it returns
 // (zero, zero, false). The evicted slot is reused in place for zero-allocation
-// steady-state LRU operation.
+// steady-state LRU operation. It panics if key is NaN.
 func (m *LinkedHashMap[K, V]) SetEvict(key K, value V) (K, V, bool) {
+	if isNaN(key) {
+		panic("linkedhashmap: key cannot be NaN")
+	}
 	var zeroK K
 	var zeroV V
 	m.ensureInit()
@@ -247,8 +257,11 @@ func (m *LinkedHashMap[K, V]) SetAll(seq iter.Seq2[K, V]) {
 
 // SetFirst inserts or updates key at the front of the map. If key is new and
 // the map is at maxElements, the back entry is evicted and its slot is reused
-// in place.
+// in place. It panics if key is NaN.
 func (m *LinkedHashMap[K, V]) SetFirst(key K, value V) {
+	if isNaN(key) {
+		panic("linkedhashmap: key cannot be NaN")
+	}
 	m.ensureInit()
 	if idx, ok := m.hashtable[key]; ok {
 		m.entryPtr(idx).val = value
@@ -273,8 +286,11 @@ func (m *LinkedHashMap[K, V]) SetFirst(key K, value V) {
 
 // SetLast inserts or updates key at the end of the map. If key is new and the
 // map is at maxElements, the front entry is evicted and its slot is reused in
-// place.
+// place. It panics if key is NaN.
 func (m *LinkedHashMap[K, V]) SetLast(key K, value V) {
+	if isNaN(key) {
+		panic("linkedhashmap: key cannot be NaN")
+	}
 	m.ensureInit()
 	if idx, ok := m.hashtable[key]; ok {
 		m.entryPtr(idx).val = value
@@ -665,9 +681,6 @@ func (m *LinkedHashMap[K, V]) freeSlot(idx int32) {
 	if p.live == 0 && len(m.freePages) > 1 {
 		m.pages[pid] = nil
 		m.activePages--
-		if !p.inFree {
-			m.freePages = append(m.freePages, pid)
-		}
 		return
 	}
 	if !p.inFree {
@@ -747,7 +760,8 @@ func (m *LinkedHashMap[K, V]) maybeShrink() {
 		}
 		return
 	}
-	if m.activePages >= 4 && n*4 <= m.activePages*pageSize {
+	if (m.activePages >= 4 && n*4 <= m.activePages*pageSize) ||
+		(len(m.pages) >= 4 && m.activePages*4 <= len(m.pages)) {
 		numPages := (n + pageSize - 1) / pageSize
 		newPages := make([]*page[K, V], numPages)
 		for i := range numPages {

@@ -214,11 +214,12 @@ func (r *Ring) GetNBytes(key []byte, n int) []string {
 	return r.lookupNHash(dethash.Sum64(key), n)
 }
 
-// Nodes returns an iterator over all physical nodes in the ring. It stops
-// immediately when yield returns false.
+// Nodes returns an iterator over all physical nodes in the ring in sorted
+// order. It stops immediately when yield returns false.
 func (r *Ring) Nodes() iter.Seq[string] {
 	return func(yield func(string) bool) {
-		for node := range r.weights {
+		nodes := r.nodes
+		for _, node := range nodes {
 			if !yield(node) {
 				return
 			}

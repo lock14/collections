@@ -25,11 +25,12 @@
 // [Sketch.UnmarshalBinary].
 //
 // Zero-value reads (Estimate, EstimateString, Total, Width, Depth, Compatible,
-// Clone, Clear, String) behave safely as an empty sketch. Calling
-// MarshalBinary or AppendBinary on a zero-value [Sketch] returns an error.
-// Calling Add or AddString on a zero-value [Sketch] panics. [New] and
-// [NewWithParams] panic on invalid bounds or overflow. [Sketch.Union] panics
-// if the sketches are incompatible.
+// Clone, Clear, String) behave safely as an empty sketch. Unlike
+// bloom.BytesFilter, two zero-value [Sketch] instances report Compatible ==
+// false and Union panics on them. Calling MarshalBinary or AppendBinary on a
+// zero-value [Sketch] returns an error. Calling Add or AddString on a
+// zero-value [Sketch] panics. [New] and [NewWithParams] panic on invalid
+// bounds or overflow. [Sketch.Union] panics if the sketches are incompatible.
 //
 // # Concurrency
 //
@@ -100,7 +101,7 @@ func validateDims(width, depth int) {
 	if uint64(width) > math.MaxUint32 || uint64(depth) > math.MaxUint32 {
 		panic("countmin: width and depth must fit in uint32")
 	}
-	if width > math.MaxInt/depth {
+	if uint64(width)*uint64(depth) > uint64(math.MaxInt)/8 {
 		panic("countmin: table size overflows int")
 	}
 }

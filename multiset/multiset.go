@@ -21,7 +21,8 @@
 // initialization.
 //
 // [MultiSet.AddN], [MultiSet.DeleteN], and [MultiSet.SetCount] panic if n is
-// negative. [MultiSet.Add] and [MultiSet.AddN] panic if elem is NaN.
+// negative. [MultiSet.Add], [MultiSet.AddN], and [MultiSet.SetCount] panic if
+// elem is NaN.
 // [MultiSet.Delete], [MultiSet.DeleteN], and [MultiSet.DeleteAll] act as
 // silent no-ops when the element is absent, and delete the underlying entry
 // once its count reaches zero. [MultiSet.Len] returns the total multiplicity
@@ -205,10 +206,14 @@ func (s *MultiSet[T]) DeleteAll(elem T) {
 }
 
 // SetCount sets the multiplicity of elem to n. If n == 0, elem is removed. It
-// panics if n < 0 or if the resulting total count overflows int.
+// panics if n < 0, if elem is NaN, or if the resulting total count overflows
+// int.
 func (s *MultiSet[T]) SetCount(elem T, n int) {
 	if n < 0 {
 		panic("multiset: count cannot be negative")
+	}
+	if isNaN(elem) {
+		panic("multiset: element cannot be NaN")
 	}
 	old := s.counts[elem]
 	if n == 0 {

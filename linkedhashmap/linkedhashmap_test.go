@@ -2,6 +2,7 @@ package linkedhashmap
 
 import (
 	"maps"
+	"math"
 	"slices"
 	"testing"
 )
@@ -351,8 +352,8 @@ func TestLinkedHashMap_ArenaCompactAndFreeList(t *testing.T) {
 		}
 	}
 
-	// Map-only shrink: fill 600 entries (10 pages), drain 9 full pages in FIFO
-	// order so activePages == 1 (no full compact needed) while peakMapLen >= 512.
+	// FIFO spike-and-drain compacts pages and resets peakMapLen well before
+	// draining all the way to 0.
 	m.Clear()
 	for i := range 600 {
 		m.Set(i, i)
@@ -360,11 +361,11 @@ func TestLinkedHashMap_ArenaCompactAndFreeList(t *testing.T) {
 	for range 576 {
 		m.PopFirst()
 	}
-	if m.Len() != 24 || m.activePages != 1 {
-		t.Fatalf("after FIFO drain: len=%d activePages=%d", m.Len(), m.activePages)
+	if m.Len() != 24 || m.activePages != 1 || len(m.pages) > 2 {
+		t.Fatalf("after FIFO drain: len=%d activePages=%d pages=%d", m.Len(), m.activePages, len(m.pages))
 	}
-	if m.peakMapLen > 75 {
-		t.Fatalf("expected map-only shrink to reset peakMapLen <= 75, got %d", m.peakMapLen)
+	if m.peakMapLen > 128 {
+		t.Fatalf("expected FIFO drain compaction to reset peakMapLen <= 128, got %d", m.peakMapLen)
 	}
 
 	// Draining a large map straight to 0 resets storage via maybeShrink.
@@ -584,8 +585,9 @@ func TestLinkedHashMap_MaybeShrinkBoundaries(t *testing.T) {
 	for range 511 - 63 {
 		p511.PopFirst()
 	}
-	if p511.Len() != 63 || p511.peakMapLen != 511 {
-		t.Fatalf("peakMapLen=511 shrunk prematurely: len=%d peak=%d", p511.Len(), p511.peakMapLen)
+	// peakMapLen == 511 drained to 63 compacts via activePages*4 <= len(pages).
+	if p511.Len() != 63 || len(p511.pages) > 2 {
+		t.Fatalf("peakMapLen=511 did not compact pages: len=%d pages=%d", p511.Len(), len(p511.pages))
 	}
 
 	// peakMapLen == 512 drained to 65 does not shrink; drained to 64 shrinks (peakMapLen == 64).
@@ -599,8 +601,97 @@ func TestLinkedHashMap_MaybeShrinkBoundaries(t *testing.T) {
 	if p512.Len() != 65 || p512.peakMapLen != 512 {
 		t.Fatalf("peakMapLen=512 shrunk at 65: len=%d peak=%d", p512.Len(), p512.peakMapLen)
 	}
-	p512.PopFirst()
-	if p512.Len() != 64 || p512.peakMapLen != 64 {
-		t.Fatalf("peakMapLen=512 did not shrink at 64: len=%d peak=%d", p512.Len(), p512.peakMapLen)
+	// Map-only shrink path: keep activePages == 3 across 8 pages (so neither
+	// arena compaction nor page-slice compaction triggers) while draining
+	// peakMapLen=512 down to 64 live entries.
+	ms := New[int, int]()
+	for i := range 512 {
+		ms.Set(i, i)
+	}
+	// Keep 62 entries on page 0, 1 on page 1, 1 on page 2 => 64 live, 3 activePages.
+	for i := 62; i < 512; i++ {
+		if i != pageSize && i != 2*pageSize {
+			ms.Delete(i)
+		}
+	}
+	if ms.Len() != 64 || ms.activePages != 3 || ms.peakMapLen != 64 {
+		t.Fatalf("expected map-only shrink: len=%d active=%d peak=%d", ms.Len(), ms.activePages, ms.peakMapLen)
+	}
+	if v, ok := ms.Get(pageSize); !ok || v != pageSize {
+		t.Fatalf("Get(%d) after map-only shrink = (%d, %v)", pageSize, v, ok)
+	}
+
+	// Exact page-slice compaction boundaries:
+	// len(pages)==3 with activePages==1 does not compact;
+	// len(pages)==4 with activePages==2 does not compact;
+	// len(pages)==4 with activePages==1 compacts.
+	p3 := New[int, int]()
+	for i := range 2*pageSize + 1 {
+		p3.Set(i, i)
+	}
+	for range 2 * pageSize {
+		p3.PopFirst()
+	}
+	if len(p3.pages) != 3 || p3.activePages != 1 {
+		t.Fatalf("expected no page-slice compact at 1/3, got active=%d pages=%d", p3.activePages, len(p3.pages))
+	}
+	p4 := New[int, int]()
+	for i := range 3*pageSize + 1 {
+		p4.Set(i, i)
+	}
+	for range 2 * pageSize {
+		p4.PopFirst()
+	}
+	if len(p4.pages) != 4 || p4.activePages != 2 {
+		t.Fatalf("expected no page-slice compact at 2/4, got active=%d pages=%d", p4.activePages, len(p4.pages))
+	}
+	for range pageSize {
+		p4.PopFirst()
+	}
+	if len(p4.pages) != 1 || p4.activePages != 1 {
+		t.Fatalf("expected page-slice compact at 1/4, got active=%d pages=%d", p4.activePages, len(p4.pages))
+	}
+}
+
+func TestLinkedHashMap_NaNPanicsAndFIFODrain(t *testing.T) {
+	t.Parallel()
+
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{name: "Set_NaN", fn: func() { New[float64, int]().Set(math.NaN(), 1) }},
+		{name: "SetEvict_NaN", fn: func() { NewLRU[float64, int](2).SetEvict(math.NaN(), 1) }},
+		{name: "SetFirst_NaN", fn: func() { New[float64, int]().SetFirst(math.NaN(), 1) }},
+		{name: "SetLast_NaN", fn: func() { New[float64, int]().SetLast(math.NaN(), 1) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		})
+	}
+
+	// FIFO spike-and-drain shrinks len(pages) and len(freePages).
+	m := New[int, int]()
+	const peak = 16 * pageSize
+	for i := range peak {
+		m.Set(i, i)
+	}
+	for range peak - 5 {
+		m.PopFirst()
+	}
+	if m.Len() != 5 {
+		t.Fatalf("Len() = %d, want 5", m.Len())
+	}
+	if len(m.pages) > 4 {
+		t.Fatalf("len(pages) = %d after FIFO drain, want <= 4", len(m.pages))
+	}
+	if len(m.freePages) > 4 {
+		t.Fatalf("len(freePages) = %d after FIFO drain, want <= 4", len(m.freePages))
 	}
 }

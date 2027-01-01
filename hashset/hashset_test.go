@@ -1,6 +1,7 @@
 package hashset
 
 import (
+	"math"
 	"slices"
 	"testing"
 )
@@ -192,4 +193,31 @@ func TestHashSet_IntersectShrinkThreshold(t *testing.T) {
 	if s9[1].Len() != 1 || !s9[1].Has(1) {
 		t.Fatalf("Intersect(len=9, other=1) = %s, want [1]", s9[1].String())
 	}
+}
+
+func TestHashSet_NaNPanicAndIntersectReclaim(t *testing.T) {
+	t.Parallel()
+
+	s := New[int]()
+	other := New[int]()
+	for i := range 20 {
+		s.Add(i)
+	}
+	for i := 20; i < 30; i++ {
+		other.Add(i)
+	}
+	s.Intersect(other)
+	if s.Len() != 0 || s.m != nil {
+		t.Fatalf("expected emptied set with nil map after disjoint Intersect, got len=%d m==nil:%v", s.Len(), s.m == nil)
+	}
+
+	t.Run("Add_NaN", func(t *testing.T) {
+		t.Parallel()
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected panic on Add(NaN)")
+			}
+		}()
+		New[float64]().Add(math.NaN())
+	})
 }

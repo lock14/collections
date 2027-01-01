@@ -117,20 +117,49 @@ func TestArrayDeque_Properties(t *testing.T) {
 
 	proptest.Check(t, "SelfAddAll/All_and_Backward_safe_self_concatenation", func(t *rapid.T) {
 		xs := rapid.SliceOfN(rapid.IntRange(-20, 20), 0, 20).Draw(t, "xs")
+		rotate := rapid.IntRange(0, 6).Draw(t, "rotate")
 
-		d1 := New[int](WithCapacity(4))
-		d1.AddAll(slices.Values(xs))
+		makeDeque := func(init []int, capSize int) *ArrayDeque[int] {
+			d := New[int](WithCapacity(capSize))
+			for i := range rotate {
+				d.PushBack(i)
+				d.PopFront()
+			}
+			d.AddAll(slices.Values(init))
+			return d
+		}
+
+		d1 := makeDeque(xs, 4)
 		d1.AddAll(d1.All())
 		assertRingInvariants(t, d1)
 		proptest.SliceEqual(t, "AddAll(All)", proptest.CollectSeq(d1.All()), append(slices.Clone(xs), xs...))
 
-		d2 := New[int](WithCapacity(4))
-		d2.AddAll(slices.Values(xs))
+		d2 := makeDeque(xs, 4)
 		d2.AddAll(d2.Backward())
 		assertRingInvariants(t, d2)
 		rev := slices.Clone(xs)
 		slices.Reverse(rev)
 		proptest.SliceEqual(t, "AddAll(Backward)", proptest.CollectSeq(d2.All()), append(slices.Clone(xs), rev...))
+
+		// Verify self-concatenation across the doublingThreshold (512).
+		large := make([]int, 512)
+		for i := range large {
+			large[i] = i
+		}
+		d3 := New[int](WithCapacity(512))
+		d3.AddAll(slices.Values(large))
+		d3.AddAll(d3.All())
+		assertRingInvariants(t, d3)
+		wantLarge := append(slices.Clone(large), large...)
+		proptest.SliceEqual(t, "large AddAll(All)", proptest.CollectSeq(d3.All()), wantLarge)
+
+		d4 := New[int](WithCapacity(512))
+		d4.AddAll(slices.Values(large))
+		d4.AddAll(d4.Backward())
+		assertRingInvariants(t, d4)
+		revLarge := slices.Clone(large)
+		slices.Reverse(revLarge)
+		proptest.SliceEqual(t, "large AddAll(Backward)", proptest.CollectSeq(d4.All()), append(slices.Clone(large), revLarge...))
 	})
 
 	proptest.Check(t, "ZeroValue/Untouched_reads_comma_ok_and_mutations", func(t *rapid.T) {

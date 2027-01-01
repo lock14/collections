@@ -134,7 +134,67 @@ func (g *Directed[V, L]) DeleteVertex(v V) {
 	g.freeVerts = append(g.freeVerts, vid)
 	if len(g.vertexID) == 0 {
 		g.Clear()
+		return
 	}
+	g.maybeCompact()
+}
+
+func (g *Directed[V, L]) maybeCompact() {
+	nV := len(g.vertexID)
+	nE := g.edgeCount
+	totalArena := len(g.verts) + len(g.edges)
+	if totalArena < 64 || (nV+nE)*4 > totalArena {
+		return
+	}
+	oldVerts := g.verts
+	oldEdges := g.edges
+	remap := make(map[int32]int32, nV)
+	newVertexID := make(map[V]int32, nV)
+	newVerts := make([]directedVertex[V], nV)
+	newID := int32(0)
+	for v, oldID := range g.vertexID {
+		remap[oldID] = newID
+		newVertexID[v] = newID
+		newVerts[newID] = directedVertex[V]{key: v, alive: true}
+		newID++
+	}
+	newEdges := make([]directedEdge[L], 0, nE)
+	newEdgeIndex := make(map[uint64]int32, nE)
+	for oldID, nu := range remap {
+		for eIdx := oldVerts[oldID].outHead; eIdx != 0; {
+			e := &oldEdges[eIdx-1]
+			nv := remap[e.to]
+			neIdx := int32(len(newEdges)) + 1
+			outH := newVerts[nu].outHead
+			inH := newVerts[nv].inHead
+			newEdges = append(newEdges, directedEdge[L]{
+				from:    nu,
+				to:      nv,
+				outNext: outH,
+				inNext:  inH,
+				label:   e.label,
+				alive:   true,
+			})
+			if outH != 0 {
+				newEdges[outH-1].outPrev = neIdx
+			}
+			newVerts[nu].outHead = neIdx
+			newVerts[nu].outDeg++
+			if inH != 0 {
+				newEdges[inH-1].inPrev = neIdx
+			}
+			newVerts[nv].inHead = neIdx
+			newVerts[nv].inDeg++
+			newEdgeIndex[edgeKey(nu, nv)] = neIdx
+			eIdx = e.outNext
+		}
+	}
+	g.vertexID = newVertexID
+	g.verts = newVerts
+	g.freeVerts = nil
+	g.edges = newEdges
+	g.edgeIndex = newEdgeIndex
+	g.freeEdges = nil
 }
 
 // AddEdge adds the directed edge from -> to with label, inserting missing
@@ -201,6 +261,7 @@ func (g *Directed[V, L]) DeleteEdge(from, to V) {
 		return
 	}
 	g.unlinkDirectedEdge(eIdx)
+	g.maybeCompact()
 }
 
 // SetLabel updates the label of existing directed edge from -> to and reports
@@ -312,7 +373,7 @@ func (g *Directed[V, L]) Degree(v V) (int, bool) {
 		return 0, false
 	}
 	vt := &g.verts[vid]
-	return int(vt.inDeg + vt.outDeg), true
+	return int(vt.inDeg) + int(vt.outDeg), true
 }
 
 // Clone returns a structural copy of the graph with independent vertex and

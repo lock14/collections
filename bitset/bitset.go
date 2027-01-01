@@ -15,16 +15,15 @@
 //
 //   - SetBit, Add: O(1) within capacity; O(bit/64) when growing capacity
 //   - ClearBit, Delete: O(1), or O(w) when clearing the highest set bit
-//   - GetBit, Has, Last, BitLen, Capacity: O(1)
-//   - Len: O(1) when cached; O(w) on the first call after Flip, FlipRange,
-//     DeleteAll, Union, Intersect, or Difference
+//   - GetBit, Has, Last, BitLen, Capacity, Len: O(1)
 //   - First, PopFirst, PopLast, Lower, Floor, Ceiling, Higher: O(w) worst case
 //   - FlipRange, Clear, MarshalBinary, AppendBinary, UnmarshalBinary: O(w)
 //   - SetBits, All, Backward, From, To, Between, DeleteFunc, RetainFunc,
 //     String: O(w + n)
 //   - Flip: O(Capacity/64)
 //   - Union, Intersect, Difference, Equal, Intersects: O(w)
-//   - HasAll, DeleteAll: O(m) for input sequence of size m
+//   - HasAll: O(m) for input sequence of size m
+//   - DeleteAll: O(m + w) worst case for input sequence of size m
 //   - Clone: O(w)
 //
 // # Construction and behavior
@@ -279,6 +278,12 @@ func (s *BitSet) DeleteFunc(del func(int) bool) {
 	if del == nil {
 		panic("bitset: predicate cannot be nil")
 	}
+	completed := false
+	defer func() {
+		if !completed {
+			s.recomputeStats()
+		}
+	}()
 	lastNonZero := -1
 	count := 0
 	for i := range s.maxWordInUse {
@@ -299,6 +304,7 @@ func (s *BitSet) DeleteFunc(del func(int) bool) {
 	}
 	s.maxWordInUse = lastNonZero + 1
 	s.size = count
+	completed = true
 }
 
 // RetainFunc retains only elements for which keep returns true. It panics if
@@ -307,6 +313,12 @@ func (s *BitSet) RetainFunc(keep func(int) bool) {
 	if keep == nil {
 		panic("bitset: predicate cannot be nil")
 	}
+	completed := false
+	defer func() {
+		if !completed {
+			s.recomputeStats()
+		}
+	}()
 	lastNonZero := -1
 	count := 0
 	for i := range s.maxWordInUse {
@@ -326,6 +338,21 @@ func (s *BitSet) RetainFunc(keep func(int) bool) {
 		}
 	}
 	s.maxWordInUse = lastNonZero + 1
+	s.size = count
+	completed = true
+}
+
+func (s *BitSet) recomputeStats() {
+	maxWord := 0
+	count := 0
+	for i := range s.maxWordInUse {
+		w := s.bits[i]
+		if w != 0 {
+			maxWord = i + 1
+			count += bits.OnesCount64(w)
+		}
+	}
+	s.maxWordInUse = maxWord
 	s.size = count
 }
 

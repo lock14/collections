@@ -19,8 +19,10 @@
 //   - Add, AddString, AddHash: amortized O(1), 0 allocs/op in steady state
 //   - Precision, Clear: O(1), 0 allocs/op
 //   - AddAll: amortized O(k) for k input elements
-//   - Count, Union, Clone, MarshalBinary, AppendBinary, UnmarshalBinary:
-//     O(s) in sparse mode, O(m) in dense mode
+//   - Count, Clone, UnmarshalBinary: O(s) in sparse mode, O(m) in dense mode
+//   - MarshalBinary, AppendBinary: O(s log s) in sparse mode, O(m) in dense mode
+//   - Union: O(s) in sparse mode (O(s + m) when promoting to dense), O(m) in
+//     dense mode
 //
 // # Construction and behavior
 //

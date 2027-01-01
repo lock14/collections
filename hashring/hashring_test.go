@@ -191,4 +191,21 @@ func TestRing_AddWeightedOverflowAndGetNMapPath(t *testing.T) {
 		}
 		seen[node] = struct{}{}
 	}
+
+	// Nodes() yields sorted order; GetN/GetNBytes handle n <= 0.
+	if got := slices.Collect(r.Nodes()); !slices.IsSorted(got) || len(got) != 32 {
+		t.Fatalf("Nodes() not sorted or wrong len: len=%d", len(got))
+	}
+	if r.GetN("key", 0) != nil || r.GetNBytes([]byte("key"), -1) != nil {
+		t.Fatal("expected nil for n <= 0")
+	}
+
+	// Embedded null bytes and downward weight updates.
+	rn := New(WithReplicas(4))
+	rn.AddWeighted("a\x001", 3)
+	rn.AddWeighted("a\x002", 2)
+	rn.AddWeighted("a\x001", 1)
+	if w, ok := rn.Weight("a\x001"); !ok || w != 1 {
+		t.Fatalf("Weight after downward update = (%d, %v), want (1, true)", w, ok)
+	}
 }

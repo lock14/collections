@@ -460,3 +460,70 @@ func TestBitSet_EagerLen(t *testing.T) {
 		t.Fatalf("after UnmarshalBinary size=%d Len=%d, want 4", s.size, s.Len())
 	}
 }
+
+func TestBitSet_FuncPanicRecoveryAndNegativeIndices(t *testing.T) {
+	t.Parallel()
+
+	// DeleteFunc mid-iteration panic keeps size and maxWordInUse consistent.
+	s := New()
+	for _, v := range []int{1, 65, 130} {
+		s.SetBit(v)
+	}
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected DeleteFunc panic")
+			}
+		}()
+		s.DeleteFunc(func(v int) bool {
+			if v == 130 {
+				panic("stop")
+			}
+			return v == 65
+		})
+	}()
+	if s.Len() != 2 || s.BitLen() != 131 {
+		t.Fatalf("after DeleteFunc panic: Len=%d BitLen=%d, want 2, 131", s.Len(), s.BitLen())
+	}
+
+	// RetainFunc mid-iteration panic keeps size and maxWordInUse consistent.
+	s2 := New()
+	for _, v := range []int{1, 65, 130} {
+		s2.SetBit(v)
+	}
+	func() {
+		defer func() {
+			if r := recover(); r == nil {
+				t.Fatal("expected RetainFunc panic")
+			}
+		}()
+		s2.RetainFunc(func(v int) bool {
+			if v == 65 {
+				panic("stop")
+			}
+			return v != 1
+		})
+	}()
+	if s2.Len() != 2 || s2.BitLen() != 131 {
+		t.Fatalf("after RetainFunc panic: Len=%d BitLen=%d, want 2, 131", s2.Len(), s2.BitLen())
+	}
+
+	// Negative bit indices panic in GetBit, ClearBit, and FlipRange.
+	for _, tc := range []struct {
+		name string
+		fn   func()
+	}{
+		{"GetBit(-1)", func() { _ = s.GetBit(-1) }},
+		{"ClearBit(-1)", func() { s.ClearBit(-1) }},
+		{"FlipRange(-1,5)", func() { s.FlipRange(-1, 5) }},
+	} {
+		func() {
+			defer func() {
+				if r := recover(); r == nil {
+					t.Fatalf("expected panic for %s", tc.name)
+				}
+			}()
+			tc.fn()
+		}()
+	}
+}

@@ -15,8 +15,8 @@
 //   - All, Backward, DeleteFunc, RetainFunc: O(n)
 //   - AddAll, HasAll, DeleteAll: average O(m) for input size m
 //   - Union: average O(m) for *LinkedHashSet
-//   - Intersect, Difference, Equal: average O(min(n, m)) or O(n) for
-//     *LinkedHashSet
+//   - Intersect: average O(n) for *LinkedHashSet
+//   - Difference, Equal: average O(min(n, m)) or O(n) for *LinkedHashSet
 //
 // # Construction and behavior
 //
@@ -25,11 +25,12 @@
 // use. [LinkedHashSet.Delete] acts as a silent no-op when absent.
 //
 // [New] and [NewLRU] panic if capacity is negative, maxElements is less than
-// 1, or an option is nil. [LinkedHashSet.First], [LinkedHashSet.Last],
-// [LinkedHashSet.PopFirst], and [LinkedHashSet.PopLast] return (zero, false)
-// when empty. Evicting an element during bounded Add, AddEvict, AddFirst, or
-// AddLast reuses the evicted arena slot in place for zero-allocation
-// steady-state LRU operation.
+// 1, or an option is nil. [LinkedHashSet.Add], [LinkedHashSet.AddEvict],
+// [LinkedHashSet.AddFirst], and [LinkedHashSet.AddLast] panic if item is NaN.
+// [LinkedHashSet.First], [LinkedHashSet.Last], [LinkedHashSet.PopFirst], and
+// [LinkedHashSet.PopLast] return (zero, false) when empty. Evicting an element
+// during bounded Add, AddEvict, AddFirst, or AddLast reuses the evicted arena
+// slot in place for zero-allocation steady-state LRU operation.
 //
 // # Concurrency
 //
@@ -172,10 +173,19 @@ func (s *LinkedHashSet[T]) Add(item T) {
 	_, _ = s.AddEvict(item)
 }
 
+func isNaN[T comparable](v T) bool {
+	w := v
+	return v != w
+}
+
 // AddEvict inserts item into the set, returning the evicted eldest element and
 // true if inserting a new element caused eviction at maxElements. If item
-// already existed or no element was evicted, it returns (zero, false).
+// already existed or no element was evicted, it returns (zero, false). It
+// panics if item is NaN.
 func (s *LinkedHashSet[T]) AddEvict(item T) (T, bool) {
+	if isNaN(item) {
+		panic("linkedhashset: element cannot be NaN")
+	}
 	var zero T
 	s.ensureInit()
 	if idx, ok := s.hashtable[item]; ok {
@@ -208,8 +218,11 @@ func (s *LinkedHashSet[T]) insertNewAtTail(item T) (T, bool) {
 
 // AddFirst inserts item at the front of the set. If item already exists, it
 // moves to the front. If item is new and exceeds maxElements, the back element
-// is evicted.
+// is evicted. It panics if item is NaN.
 func (s *LinkedHashSet[T]) AddFirst(item T) {
+	if isNaN(item) {
+		panic("linkedhashset: element cannot be NaN")
+	}
 	s.ensureInit()
 	if idx, ok := s.hashtable[item]; ok {
 		s.moveToFront(idx)
@@ -232,8 +245,11 @@ func (s *LinkedHashSet[T]) AddFirst(item T) {
 
 // AddLast inserts item at the end of the set. If item already exists, it moves
 // to the back. If item is new and exceeds maxElements, the front element is
-// evicted.
+// evicted. It panics if item is NaN.
 func (s *LinkedHashSet[T]) AddLast(item T) {
+	if isNaN(item) {
+		panic("linkedhashset: element cannot be NaN")
+	}
 	s.ensureInit()
 	if idx, ok := s.hashtable[item]; ok {
 		s.moveToBack(idx)
@@ -334,7 +350,7 @@ func (s *LinkedHashSet[T]) DeleteAll(sequence iter.Seq[T]) {
 }
 
 // DeleteFunc removes every element for which del returns true. It panics if
-// del is nil.
+// del is nil. The predicate must not mutate the set.
 func (s *LinkedHashSet[T]) DeleteFunc(del func(T) bool) {
 	if del == nil {
 		panic("linkedhashset: predicate cannot be nil")
@@ -352,7 +368,7 @@ func (s *LinkedHashSet[T]) DeleteFunc(del func(T) bool) {
 }
 
 // RetainFunc retains only elements for which keep returns true. It panics if
-// keep is nil.
+// keep is nil. The predicate must not mutate the set.
 func (s *LinkedHashSet[T]) RetainFunc(keep func(T) bool) {
 	if keep == nil {
 		panic("linkedhashset: predicate cannot be nil")
@@ -655,9 +671,6 @@ func (s *LinkedHashSet[T]) freeSlot(idx int32) {
 	if p.live == 0 && len(s.freePages) > 1 {
 		s.pages[pid] = nil
 		s.activePages--
-		if !p.inFree {
-			s.freePages = append(s.freePages, pid)
-		}
 		return
 	}
 	if !p.inFree {
@@ -737,7 +750,8 @@ func (s *LinkedHashSet[T]) maybeShrink() {
 		}
 		return
 	}
-	if s.activePages >= 4 && n*4 <= s.activePages*pageSize {
+	if (s.activePages >= 4 && n*4 <= s.activePages*pageSize) ||
+		(len(s.pages) >= 4 && s.activePages*4 <= len(s.pages)) {
 		numPages := (n + pageSize - 1) / pageSize
 		newPages := make([]*setPage[T], numPages)
 		for i := range numPages {

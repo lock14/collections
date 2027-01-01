@@ -207,6 +207,27 @@ func TestFilter_OperationsAndCloneUnion(t *testing.T) {
 	}
 }
 
+func TestEstimateCount_MonotonicAndOverflowSafe(t *testing.T) {
+	t.Parallel()
+
+	// Monotonicity across every fill count for numHashes=1, numBits=100.
+	prev := 0
+	for set := 0; set <= 100; set++ {
+		got := estimateCount(100, 1, set)
+		if got < prev || got > 100 {
+			t.Fatalf("estimateCount(100, 1, %d) = %d (prev=%d), want monotonic in [0, 100]", set, got, prev)
+		}
+		prev = got
+	}
+	// Near-saturation on large filters must clamp instead of overflowing int32/int64.
+	if got := estimateCount(1<<27, 1, (1<<27)-1); got != 1<<27 {
+		t.Fatalf("estimateCount(1<<27, 1, full-1) = %d, want %d", got, 1<<27)
+	}
+	if got := estimateCount(1<<30, 7, (1<<30)-1); got != 1<<30 {
+		t.Fatalf("estimateCount(1<<30, 7, full-1) = %d, want %d", got, 1<<30)
+	}
+}
+
 func TestFilter_CompatibilityAndZeroClone(t *testing.T) {
 	t.Parallel()
 
