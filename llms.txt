@@ -25,6 +25,8 @@ Inspect exact signatures with `go doc github.com/lock14/collections/<pkg>`:
   deterministic serializable `BytesFilter`.
 - [countmin](https://pkg.go.dev/github.com/lock14/collections/countmin): Mergeable serializable Count-Min Sketch for
   frequency estimation.
+- [ddsketch](https://pkg.go.dev/github.com/lock14/collections/ddsketch): Signed mergeable serializable DDSketch for
+  quantile estimation.
 - [disjointset](https://pkg.go.dev/github.com/lock14/collections/disjointset): Union-find with union by size and path
   halving.
 - [graph](https://pkg.go.dev/github.com/lock14/collections/graph): Unlabeled `Undirected[V]` and `Directed[V]` graphs

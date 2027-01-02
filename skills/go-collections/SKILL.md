@@ -2,8 +2,8 @@
 name: go-collections
 description: >-
   Choose and use github.com/lock14/collections generic Go 1.24+ data structures including sorted B-tree maps and sets,
-  bounded LRU caches, 4-ary and indexed priority queues, Bloom filters, HyperLogLog, Count-Min sketches,
-  Aho-Corasick pattern matchers, consistent hash rings, text ropes, union-find, bidirectional maps, multisets,
+  bounded LRU caches, 4-ary and indexed priority queues, Bloom filters, HyperLogLog, Count-Min sketches, DDSketch
+  quantile estimators, Aho-Corasick pattern matchers, consistent hash rings, text ropes, union-find, bidirectional maps, multisets,
   interval trees, ring buffers, bitsets, radix tries, deques, and typed graphs. Use when a Go project
   needs these specialized structures or references github.com/lock14/collections. Do not add this dependency when
   built-in slices or maps suffice.
@@ -46,6 +46,7 @@ go doc github.com/lock14/collections/<pkg>
 | Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams` |
 | Mergeable cardinality estimation | `hll` | `New` |
 | Mergeable frequency estimation | `countmin` | `New`, `NewWithParams` |
+| Mergeable quantile or percentile estimation (p50, p95, p99) | `ddsketch` | `New` |
 | Single-pass or streaming multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
 | Deterministic consistent hash sharding | `hashring` | `New` |
 | Prefix lookup, zero-alloc byte reads, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
@@ -82,10 +83,12 @@ go doc github.com/lock14/collections/<pkg>
   - This applies to `treemap.TreeMap`, `treeset.TreeSet`, `heap.Heap`, `prioritymap.PriorityMap`, and
     `intervaltree.Tree`.
   - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, and `countmin.Sketch`.
-  - Zero-value `hll.Sketch` is ready to use at `DefaultPrecision`.
-- **Non-generic options**: Pass options such as `WithCapacity(n)`, `WithMaxElements(n)`, `WithReplicas(n)`,
-  `WithPrecision(p)`, `WithAccessOrder()`, and `WithInsertionOrder()` without type parameters. Use `NewFunc` to supply
-  a custom comparator.
+  - Zero-value `hll.Sketch` and `ddsketch.Sketch` are ready to use at their default parameters.
+- **Non-generic options**:
+  - Pass sizing options without type parameters: `WithCapacity(n)`, `WithMaxElements(n)`, `WithReplicas(n)`,
+    `WithPrecision(p)`, `WithRelativeAccuracy(a)`, and `WithMaxBins(b)`.
+  - Pass ordering options without type parameters: `WithAccessOrder()` and `WithInsertionOrder()`. Use `NewFunc` for
+    a custom comparator.
 - **Typed graphs**:
   - `graph` and `labeledgraph` encode directedness directly in the `Undirected` and `Directed` types.
   - `labeledgraph` neighbor iterators (`Neighbors`, `Successors`, `Predecessors`) return `iter.Seq2[V, L]`. Callers

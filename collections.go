@@ -9,7 +9,7 @@
 //
 // Concrete implementations live in dedicated subpackages under
 // github.com/lock14/collections: ahocorasick, arraydeque, bimap, bitset,
-// bloom, countmin, disjointset, graph, hashring, hashset, heap, hll,
+// bloom, countmin, ddsketch, disjointset, graph, hashring, hashset, heap, hll,
 // intervaltree, labeledgraph, linkedhashmap, linkedhashset, multiset,
 // prioritymap, ringbuffer, rope, treemap, treeset, and trie.
 //
@@ -25,7 +25,8 @@
 //     PopFront, PopBack, PeekFront, PeekBack, First, Last, PopFirst, and
 //     PopLast) return (zero, false) or (zero, zero, false).
 //   - Zero-value safety: Concrete types without a required comparator or
-//     initialization parameters (including hll.Sketch at DefaultPrecision) are
+//     initialization parameters (including hll.Sketch at DefaultPrecision and
+//     ddsketch.Sketch at DefaultRelativeAccuracy and DefaultMaxBins) are
 //     usable at their zero value. Comparator-backed and initialized-only types
 //     (treemap, treeset, heap, bloom, prioritymap, ringbuffer, intervaltree,
 //     and countmin) treat zero-value reads as empty and panic clearly on

@@ -12,6 +12,7 @@ import (
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/countmin"
+	"github.com/lock14/collections/ddsketch"
 	"github.com/lock14/collections/disjointset"
 	"github.com/lock14/collections/graph"
 	"github.com/lock14/collections/hashring"
@@ -32,7 +33,7 @@ import (
 )
 
 // TestConcurrentFrozenReads verifies that read-only methods on populated
-// instances across all 23 public packages are safe for concurrent reads under
+// instances across all 24 public packages are safe for concurrent reads under
 // -race. Mutating-on-read APIs (access-order LinkedHashMap.Get and
 // path-halving DisjointSet.Find / Connected / SetSize) are intentionally
 // excluded; their non-mutating counterparts (Peek, Has, Len, SetCount, All)
@@ -68,6 +69,12 @@ func TestConcurrentFrozenReads(t *testing.T) {
 
 	cm := countmin.NewWithParams(64, 4)
 	cm.AddString("alpha", 3)
+
+	dds := ddsketch.New()
+	dds.Add(-10)
+	dds.Add(0)
+	dds.Add(42)
+	var ddsZero ddsketch.Sketch
 
 	ds := disjointset.New[int]()
 	ds.Union(1, 2)
@@ -205,6 +212,26 @@ func TestConcurrentFrozenReads(t *testing.T) {
 				}
 				if _, err := cm.MarshalBinary(); err != nil {
 					errs <- "countmin MarshalBinary error"
+					return
+				}
+				if q, ok := dds.Quantile(0.5); !ok || q != 0 {
+					errs <- "ddsketch Quantile mismatch"
+					return
+				}
+				if minV, ok := dds.Min(); !ok || minV != -10 {
+					errs <- "ddsketch Min mismatch"
+					return
+				}
+				if maxV, ok := dds.Max(); !ok || maxV != 42 {
+					errs <- "ddsketch Max mismatch"
+					return
+				}
+				if _, err := dds.MarshalBinary(); err != nil {
+					errs <- "ddsketch MarshalBinary error"
+					return
+				}
+				if ddsZero.Count() != 0 || ddsZero.RelativeAccuracy() != ddsketch.DefaultRelativeAccuracy || len(ddsZero.String()) == 0 {
+					errs <- "ddsketch zero-value read mismatch"
 					return
 				}
 				if !ds.Has(1) || ds.Len() != 3 || ds.SetCount() != 2 || len(slices.Collect(ds.All())) != 3 {
