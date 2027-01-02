@@ -4,6 +4,7 @@ import (
 	"encoding/binary"
 	"math"
 	"slices"
+	"strings"
 	"testing"
 )
 
@@ -258,51 +259,123 @@ func TestSketch_UnmarshalBinaryValidation(t *testing.T) {
 	}
 
 	cases := []struct {
-		name string
-		data []byte
+		name    string
+		data    []byte
+		wantErr string
 	}{
-		{"truncated_header", raw[:10]},
-		{"bad_magic", mutate(raw, func(b []byte) { b[0] = 'X' })},
-		{"bad_version", mutate(raw, func(b []byte) { b[4] = 2 })},
-		{"reserved_nonzero", mutate(raw, func(b []byte) { b[5] = 1 })},
-		{"alpha_nan", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(math.NaN())) })},
-		{"alpha_low", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(1e-7)) })},
-		{"alpha_high", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(0.9)) })},
-		{"maxbins_low", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[16:20], 1) })},
-		{"maxbins_high", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[16:20], MaxMaxBins+1) })},
-		{"trailing_byte", append(slices.Clone(raw), 0x00)},
-		{"empty_nonzero_min", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(1.0)) })},
-		{"empty_nonzero_max", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(1.0)) })},
-		{"empty_pos_nonzero_offset", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint32(b[44:48], 1) })},
-		{"empty_neg_nonzero_offset", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint32(b[52:56], 1) })},
-		{"nonfinite_min", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(math.Inf(-1))) })},
-		{"nonfinite_max", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(math.Inf(1))) })},
-		{"negzero_min", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], negZeroBits) })},
-		{"negzero_max", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], negZeroBits) })},
+		{"truncated_header", raw[:10], "truncated header"},
+		{"bad_magic", mutate(raw, func(b []byte) { b[0] = 'X' }), "invalid magic"},
+		{"bad_version", mutate(raw, func(b []byte) { b[4] = 2 }), "unsupported version"},
+		{"reserved_nonzero", mutate(raw, func(b []byte) { b[5] = 1 }), "reserved header"},
+		{"alpha_nan", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(math.NaN())) }), "relative accuracy"},
+		{"alpha_pos_inf", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(math.Inf(1))) }), "relative accuracy"},
+		{"alpha_neg_inf", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(math.Inf(-1))) }), "relative accuracy"},
+		{"alpha_low", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(1e-7)) }), "relative accuracy"},
+		{"alpha_high", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(0.9)) }), "relative accuracy"},
+		{"maxbins_low", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[16:20], 1) }), "max bins"},
+		{"maxbins_high", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[16:20], MaxMaxBins+1) }), "max bins"},
+		{"trailing_byte", append(slices.Clone(raw), 0x00), "trailing bytes"},
+		{"empty_nonzero_min", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(1.0)) }), "zero min/max"},
+		{"empty_nonzero_max", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(1.0)) }), "zero min/max"},
+		{"empty_pos_nonzero_offset", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint32(b[44:48], 1) }), "zero offset"},
+		{"empty_neg_nonzero_offset", mutate(emptyRaw, func(b []byte) { binary.LittleEndian.PutUint32(b[52:56], 1) }), "zero offset"},
+		{"nonfinite_min", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(math.Inf(-1))) }), "non-finite min/max"},
+		{"nonfinite_max", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(math.Inf(1))) }), "non-finite min/max"},
+		{"negzero_min", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[28:36], negZeroBits) }), "negative zero"},
+		{"negzero_max", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint64(b[36:44], negZeroBits) }), "negative zero"},
 		{"min_gt_max", mutate(raw, func(b []byte) {
 			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(500.0))
 			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(1.0))
-		})},
+		}), "min exceeds max"},
 		{"pos_max_below_normal", mutate(raw, func(b []byte) {
 			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(-100.0))
 			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(0.0))
-		})},
+		}), "positive store"},
 		{"neg_min_above_neg_normal", mutate(raw, func(b []byte) {
 			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(0.0))
 			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(500.0))
-		})},
-		{"pos_len_exceeds_maxbins", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[48:52], 17) })},
-		{"pos_offset_oob", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[44:48], uint32(math.MaxInt32)) })},
-		{"pos_truncated_varint", raw[:wireHeaderSize+9]},
-		{"pos_first_bin_zero", mutate(raw, func(b []byte) { b[wireHeaderSize+8] = 0 })},
+		}), "negative store"},
+		{"pos_empty_with_pos_max", func() []byte {
+			z := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			z.Add(0)
+			b, _ := z.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(10.0))
+			return b
+		}(), "empty positive store"},
+		{"neg_empty_with_neg_min", func() []byte {
+			z := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			z.Add(0)
+			b, _ := z.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(-10.0))
+			return b
+		}(), "empty negative store"},
+		{"pos_only_with_zero_min", func() []byte {
+			p := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			p.Add(10)
+			p.Add(20)
+			b, _ := p.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(0.0))
+			return b
+		}(), "positive-only sketch"},
+		{"neg_only_with_zero_max", func() []byte {
+			n := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			n.Add(-20)
+			n.Add(-10)
+			b, _ := n.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(0.0))
+			return b
+		}(), "negative-only sketch"},
+		{"zero_bucket_outside_min", func() []byte {
+			zp := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			zp.Add(0)
+			zp.Add(10)
+			b, _ := zp.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(10.0))
+			return b
+		}(), "zero bucket"},
+		{"single_obs_min_ne_max", func() []byte {
+			one := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			one.Add(10)
+			b, _ := one.MarshalBinary()
+			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(20.0))
+			return b
+		}(), "single observation"},
+		{"pos_len_exceeds_maxbins", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[48:52], 17) }), "exceeds maxBins"},
+		{"pos_offset_oob_high", mutate(raw, func(b []byte) { binary.LittleEndian.PutUint32(b[44:48], uint32(math.MaxInt32)) }), "out of bounds"},
+		{"pos_offset_oob_low", mutate(raw, func(b []byte) {
+			neg := int32(math.MinInt32)
+			binary.LittleEndian.PutUint32(b[44:48], uint32(neg))
+		}), "out of bounds"},
+		{"pos_truncated_bins_dos", mutate(emptyRaw, func(b []byte) {
+			binary.LittleEndian.PutUint64(b[8:16], math.Float64bits(MinRelativeAccuracy))
+			binary.LittleEndian.PutUint32(b[16:20], MaxMaxBins)
+			binary.LittleEndian.PutUint32(b[48:52], MaxMaxBins)
+		}), "truncated store bins"},
+		{"pos_invalid_uvarint", func() []byte {
+			// Replace first bin with an unterminated continuation byte sequence while keeping len >= 60.
+			out := slices.Clone(raw)
+			out[wireHeaderSize+8] = 0x80
+			out[wireHeaderSize+9] = 0x80
+			for i := wireHeaderSize + 10; i < len(out); i++ {
+				out[i] = 0x80
+			}
+			return out
+		}(), "invalid uvarint"},
+		{"pos_first_bin_zero", mutate(raw, func(b []byte) { b[wireHeaderSize+8] = 0 }), "boundary bin"},
 		{"pos_noncanonical_uvarint", func() []byte {
 			// Replace first bin uvarint with non-canonical 2-byte encoding [0x81, 0x00].
 			out := slices.Clone(raw[:wireHeaderSize+8])
 			out = append(out, 0x81, 0x00)
 			out = append(out, raw[wireHeaderSize+9:]...)
 			return out
-		}()},
-		{"neg_truncated_header", raw[:wireHeaderSize+8+len(s.pos.bins)+4]},
+		}(), "non-canonical uvarint"},
+		{"neg_truncated_header", func() []byte {
+			posOnly := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
+			posOnly.Add(1.5)
+			posOnly.Add(250.0)
+			b, _ := posOnly.MarshalBinary()
+			return b[:len(b)-4]
+		}(), "truncated store header"},
 	}
 
 	sentinel := New(WithRelativeAccuracy(0.02), WithMaxBins(8))
@@ -312,8 +385,12 @@ func TestSketch_UnmarshalBinaryValidation(t *testing.T) {
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
 			dst := sentinel.Clone()
-			if err := dst.UnmarshalBinary(tc.data); err == nil {
+			err := dst.UnmarshalBinary(tc.data)
+			if err == nil {
 				t.Fatalf("%s: expected error", tc.name)
+			}
+			if !strings.Contains(err.Error(), tc.wantErr) {
+				t.Fatalf("%s: error %q does not contain %q", tc.name, err.Error(), tc.wantErr)
 			}
 			gotRaw, _ := dst.MarshalBinary()
 			if !slices.Equal(gotRaw, wantRaw) {
@@ -389,5 +466,25 @@ func TestSketch_BoundaryValues(t *testing.T) {
 	nRaw, _ := negOnly.MarshalBinary()
 	if err := dec.UnmarshalBinary(nRaw); err != nil {
 		t.Fatalf("negOnly UnmarshalBinary: %v", err)
+	}
+
+	// Verify downward in-place shift reuses capacity without exceeding maxBins.
+	desc := New(WithRelativeAccuracy(0.05), WithMaxBins(64))
+	for i := 50; i >= 1; i-- {
+		desc.Add(float64(i))
+	}
+	if desc.Count() != 50 {
+		t.Fatalf("desc Count = %d, want 50", desc.Count())
+	}
+	if p50, ok := desc.Quantile(0.5); !ok || math.Abs(p50-25)/25 > 0.06 {
+		t.Fatalf("desc p50 = %v, ok=%v", p50, ok)
+	}
+
+	// Verify valueOf clamps +Inf at extreme alpha=0.5 and MaxFloat64.
+	extreme := New(WithRelativeAccuracy(MaxRelativeAccuracy), WithMaxBins(16))
+	extreme.Add(math.MaxFloat64)
+	extreme.Add(math.MaxFloat64 / 2)
+	if q, ok := extreme.Quantile(0.5); !ok || math.IsInf(q, 0) || q > math.MaxFloat64 {
+		t.Fatalf("extreme Quantile(0.5) = %v, ok=%v", q, ok)
 	}
 }

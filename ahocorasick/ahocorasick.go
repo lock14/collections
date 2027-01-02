@@ -23,7 +23,9 @@
 //   - FindAll, FindAllString: O(n + k), 0 allocs/op
 //   - StartState, HasMatch, MatchCount, PatternLen, PatternCount: O(1),
 //     0 allocs/op
-//   - Step: O(1) in DFA mode; O(log deg) in sparse mode, 0 allocs/op
+//   - Step: O(1) in DFA mode; amortized O(log deg) for forward scans and
+//     O(L * log deg) worst case in sparse mode (where L is max pattern
+//     length), 0 allocs/op
 //   - MatchesAt: O(matches at state), 0 allocs/op
 //
 // # Construction and behavior
@@ -598,7 +600,8 @@ func (m *Matcher) validateState(state State) {
 }
 
 // Step advances the automaton from state by one byte b and returns the next
-// state. It panics if state is not valid for m.
+// state. It panics if state is out of range for m. Callers must not pass a
+// State obtained from a different Matcher.
 func (m *Matcher) Step(state State, b byte) State {
 	m.validateState(state)
 	if m.patCount == 0 {
@@ -611,7 +614,8 @@ func (m *Matcher) Step(state State, b byte) State {
 }
 
 // HasMatch reports whether one or more patterns end at state. It panics if
-// state is not valid for m.
+// state is out of range for m. Callers must not pass a State obtained from a
+// different Matcher.
 func (m *Matcher) HasMatch(state State) bool {
 	m.validateState(state)
 	if m.patCount == 0 {
@@ -621,7 +625,8 @@ func (m *Matcher) HasMatch(state State) bool {
 }
 
 // MatchCount returns the number of patterns ending at state, including
-// overlapping suffix patterns. It panics if state is not valid for m.
+// overlapping suffix patterns. It panics if state is out of range for m.
+// Callers must not pass a State obtained from a different Matcher.
 func (m *Matcher) MatchCount(state State) int {
 	m.validateState(state)
 	if m.patCount == 0 {
@@ -632,8 +637,9 @@ func (m *Matcher) MatchCount(state State) int {
 
 // MatchesAt yields every Match ending at state with End set to end and Start
 // set to end - PatternLen(match.Pattern), in the same order as FindAll. It
-// stops immediately when yield returns false and panics if state is not valid
-// for m.
+// stops immediately when yield returns false and panics if state is out of
+// range for m. Callers must not pass a State obtained from a different
+// Matcher.
 func (m *Matcher) MatchesAt(state State, end int) iter.Seq[Match] {
 	m.validateState(state)
 	return func(yield func(Match) bool) {

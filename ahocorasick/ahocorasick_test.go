@@ -29,12 +29,7 @@ func TestMatcher_EmptyAndPanics(t *testing.T) {
 		t.Fatal("unexpected empty matcher match")
 	}
 
-	defer func() {
-		if r := recover(); r == nil {
-			t.Fatal("expected panic on empty pattern")
-		}
-	}()
-	_ = New([]string{"ok", ""})
+	assertPanics(t, "New empty pattern", func() { _ = New([]string{"ok", ""}) })
 }
 
 func TestMatcher_OverlappingAndDenseStates(t *testing.T) {
@@ -70,7 +65,18 @@ func TestMatcher_OverlappingAndDenseStates(t *testing.T) {
 		t.Fatalf("early break count = %d, want 2", c)
 	}
 
-	// Force dense transition table (> 8 outgoing edges from root).
+	// Verify ascending pattern-index order for duplicate patterns without sorting.
+	dup := New([]string{"she", "he", "she"})
+	wantDup := []Match{
+		{Pattern: 0, Start: 0, End: 3},
+		{Pattern: 2, Start: 0, End: 3},
+		{Pattern: 1, Start: 1, End: 3},
+	}
+	if got := slices.Collect(dup.FindAllString("she")); !slices.Equal(got, wantDup) {
+		t.Fatalf("duplicate FindAllString order = %v, want %v", got, wantDup)
+	}
+
+	// Build a multi-pattern matcher with a broad root fan-out.
 	densePats := []string{
 		"a", "b", "c", "d", "e", "f", "g", "h", "i", "j", "k", "l",
 		"ab", "ac", "ad", "ae", "af", "ag", "ah", "ai", "aj", "ak",
@@ -185,16 +191,15 @@ func TestMatcher_SparseFallbackAndFullAlphabet(t *testing.T) {
 		}
 	}
 
-	// NewBytes panics on nil or empty pattern slices.
+	// NewBytes accepts nil/empty slices and panics on nil or empty patterns.
+	if emptyB := NewBytes(nil); emptyB.PatternCount() != 0 || emptyB.Contains([]byte("x")) {
+		t.Fatal("unexpected match from NewBytes(nil)")
+	}
+	if emptyB := NewBytes([][]byte{}); emptyB.PatternCount() != 0 || emptyB.Contains([]byte("x")) {
+		t.Fatal("unexpected match from NewBytes(empty)")
+	}
 	for _, pat := range [][]byte{nil, {}} {
-		func() {
-			defer func() {
-				if r := recover(); r == nil {
-					t.Fatalf("expected panic for empty byte pattern %v", pat)
-				}
-			}()
-			_ = NewBytes([][]byte{pat})
-		}()
+		assertPanics(t, "NewBytes empty pattern", func() { _ = NewBytes([][]byte{pat}) })
 	}
 }
 
