@@ -2,32 +2,29 @@
 
 ## Supported versions
 
-Security updates apply to the following versions of `collections`:
+While `collections` is pre-1.0, security fixes apply only to the latest minor release and `main`. Earlier `0.x` releases
+do not receive backports:
 
 | Version | Supported |
 | :--- | :--- |
-| `0.3.x` | Yes |
-| `0.2.x` | Yes |
-| `0.1.x` | Yes |
+| Latest `0.x` release | Yes |
 | `main` branch | Yes |
-| `< 0.1.0` | No |
+| Earlier `0.x` releases | No |
 
 ## Reporting a vulnerability
 
 Report suspected security vulnerabilities privately rather than opening public GitHub issues or discussions. Submit a
 report through [GitHub Private Vulnerability Reporting](https://github.com/lock14/collections/security/advisories/new).
 
-### What to include in a report
+### Helpful details
 
-Include the following details to help triage and resolve the issue quickly:
+Include any of the following details that help reproduce and triage the issue:
 
-- A clear description of the vulnerability and affected packages.
-- Steps to reproduce the issue or a minimal Go code reproducer.
-- An impact assessment such as denial of service, memory corruption, or unexpected data exposure.
-- Any suggested fixes or mitigations.
+- Affected package and a brief description of the problem.
+- A minimal Go reproducer or steps to reproduce.
+- Expected impact such as denial of service, panic, or unexpected data exposure.
 
-### Response timeline
+### Response expectations
 
-- **Acknowledgment**: Maintainers acknowledge vulnerability reports within 48 hours.
-- **Status update**: Maintainers provide a status update and estimated fix timeline within 7 days.
-- **Disclosure**: After verifying a fix, maintainers publish a patch release alongside a security advisory.
+Reports are reviewed on a best-effort basis with no fixed response SLA. Confirmed fixes land on `main` and ship in the
+next release.
