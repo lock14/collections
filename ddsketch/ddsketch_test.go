@@ -290,11 +290,25 @@ func TestSketch_UnmarshalBinaryValidation(t *testing.T) {
 		{"pos_max_below_normal", mutate(raw, func(b []byte) {
 			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(-100.0))
 			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(0.0))
-		}), "positive store"},
+		}), "inconsistent with non-empty positive store"},
 		{"neg_min_above_neg_normal", mutate(raw, func(b []byte) {
 			binary.LittleEndian.PutUint64(b[28:36], math.Float64bits(0.0))
 			binary.LittleEndian.PutUint64(b[36:44], math.Float64bits(500.0))
-		}), "negative store"},
+		}), "inconsistent with non-empty negative store"},
+		{"pos_max_bin_mismatch", func() []byte {
+			one := New(WithRelativeAccuracy(0.01), WithMaxBins(2048))
+			one.Add(1.0)
+			b, _ := one.MarshalBinary()
+			binary.LittleEndian.PutUint32(b[44:48], 35000)
+			return b
+		}(), "positive store max bin inconsistent with max"},
+		{"neg_min_bin_mismatch", func() []byte {
+			one := New(WithRelativeAccuracy(0.01), WithMaxBins(2048))
+			one.Add(-1.0)
+			b, _ := one.MarshalBinary()
+			binary.LittleEndian.PutUint32(b[52:56], 35000)
+			return b
+		}(), "negative store max bin inconsistent with min"},
 		{"pos_empty_with_pos_max", func() []byte {
 			z := New(WithRelativeAccuracy(0.05), WithMaxBins(16))
 			z.Add(0)
@@ -466,6 +480,28 @@ func TestSketch_BoundaryValues(t *testing.T) {
 	nRaw, _ := negOnly.MarshalBinary()
 	if err := dec.UnmarshalBinary(nRaw); err != nil {
 		t.Fatalf("negOnly UnmarshalBinary: %v", err)
+	}
+
+	// Verify ±1 rounding margin is accepted for both positive and negative max bin checks.
+	for _, tc := range []struct {
+		name string
+		val  float64
+		off  int
+		adj  int32
+	}{
+		{"pos_plus_one", 1.0, 44, 1},
+		{"pos_minus_one", 1.0, 44, -1},
+		{"neg_plus_one", -1.0, 52, 1},
+		{"neg_minus_one", -1.0, 52, -1},
+	} {
+		one := New(WithRelativeAccuracy(0.01), WithMaxBins(2048))
+		one.Add(tc.val)
+		b, _ := one.MarshalBinary()
+		orig := int32(binary.LittleEndian.Uint32(b[tc.off : tc.off+4]))
+		binary.LittleEndian.PutUint32(b[tc.off:tc.off+4], uint32(orig+tc.adj))
+		if err := dec.UnmarshalBinary(b); err != nil {
+			t.Fatalf("%s: expected ±1 margin to succeed, got %v", tc.name, err)
+		}
 	}
 
 	// Verify downward in-place shift reuses capacity without exceeding maxBins.

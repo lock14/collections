@@ -79,20 +79,20 @@ func checkStoreInvariants(t *rapid.T, name string, st *collapsingStore, maxBins 
 func checkInvariants(t *rapid.T, s *Sketch) {
 	t.Helper()
 	maxBins := s.effectiveMaxBins()
+	_, inv, _ := s.effectiveMapping()
+	loIdx, hiIdx := bucketIndexBounds(inv)
 	checkStoreInvariants(t, "pos", &s.pos, maxBins)
 	checkStoreInvariants(t, "neg", &s.neg, maxBins)
-	if s.Count() == 0 {
-		proptest.Equal(t, "empty minVal", math.Float64bits(s.minVal), uint64(0))
-		proptest.Equal(t, "empty maxVal", math.Float64bits(s.maxVal), uint64(0))
-		return
-	}
-	proptest.True(t, "minVal <= maxVal", s.minVal <= s.maxVal)
 	if s.pos.count > 0 {
-		proptest.True(t, "maxVal >= minNormal", s.maxVal >= minNormalFloat64)
+		posMax := int64(s.pos.offset) + int64(len(s.pos.bins)) - 1
+		proptest.True(t, "pos index in bounds", int64(s.pos.offset) >= int64(loIdx) && posMax <= int64(hiIdx))
 	}
 	if s.neg.count > 0 {
-		proptest.True(t, "minVal <= -minNormal", s.minVal <= -minNormalFloat64)
+		negMax := int64(s.neg.offset) + int64(len(s.neg.bins)) - 1
+		proptest.True(t, "neg index in bounds", int64(s.neg.offset) >= int64(loIdx) && negMax <= int64(hiIdx))
 	}
+	err := validateDecodedBounds(s.minVal, s.maxVal, math.Float64bits(s.minVal), math.Float64bits(s.maxVal), s.zeroCount, s.pos, s.neg, inv)
+	proptest.True(t, "validateDecodedBounds ok", err == nil)
 }
 
 func drawValue(t *rapid.T, label string) float64 {
@@ -382,9 +382,11 @@ func FuzzUnmarshalBinary(f *testing.F) {
 		if dec.Count() > 0 {
 			minV, okMin := dec.Min()
 			maxV, okMax := dec.Max()
+			p0, ok0 := dec.Quantile(0)
 			p50, okQ := dec.Quantile(0.5)
-			if !okMin || !okMax || !okQ || minV > p50 || p50 > maxV {
-				t.Fatalf("invalid decoded quantiles: min=%v p50=%v max=%v", minV, p50, maxV)
+			p1, ok1 := dec.Quantile(1)
+			if !okMin || !okMax || !ok0 || !okQ || !ok1 || p0 != minV || p1 != maxV || minV > p50 || p50 > maxV {
+				t.Fatalf("invalid decoded quantiles: min=%v p0=%v p50=%v p1=%v max=%v", minV, p0, p50, p1, maxV)
 			}
 		}
 		cl := dec.Clone()

@@ -12,10 +12,12 @@
 //
 // Let B be the configured maximum bins per sign store ([Sketch.MaxBins]):
 //
-//   - Add, AddN: amortized O(1), 0 allocs/op in steady state (O(B) when
-//     shifting, growing downward, or collapsing bins; O(B^2) worst case over
-//     a strictly descending sequence)
-//   - AddAll: amortized O(k) for k input values (O(k*B) if strictly descending)
+//   - Add, AddN: amortized O(1), 0 allocs/op in steady state; O(B) time and
+//     allocation when collapsing on strictly ascending inserts past B bins
+//     (O(k*B) over k ascending inserts), and O(B^2) total shift work cap on
+//     strictly descending inserts before folding into bins[0] at O(1)
+//   - AddAll: amortized O(k) in steady state (O(k*B) if collapsing on every
+//     step)
 //   - Quantile: O(B), 0 allocs/op
 //   - Min, Max, Count, RelativeAccuracy, MaxBins, Compatible: O(1),
 //     0 allocs/op
@@ -680,7 +682,7 @@ func (s *Sketch) UnmarshalBinary(data []byte) error {
 		return fmt.Errorf("ddsketch: %d trailing bytes", len(rest))
 	}
 
-	if err := validateDecodedBounds(minVal, maxVal, minBits, maxBits, zeroCount, pos.count, neg.count); err != nil {
+	if err := validateDecodedBounds(minVal, maxVal, minBits, maxBits, zeroCount, pos, neg, inv); err != nil {
 		return err
 	}
 
@@ -699,7 +701,8 @@ func (s *Sketch) UnmarshalBinary(data []byte) error {
 	return nil
 }
 
-func validateDecodedBounds(minVal, maxVal float64, minBits, maxBits, zeroCount, posCount, negCount uint64) error {
+func validateDecodedBounds(minVal, maxVal float64, minBits, maxBits, zeroCount uint64, pos, neg collapsingStore, invLogGamma float64) error {
+	posCount, negCount := pos.count, neg.count
 	total := satAdd(negCount, satAdd(zeroCount, posCount))
 	if total == 0 {
 		if minBits != 0 || maxBits != 0 {
@@ -741,7 +744,37 @@ func validateDecodedBounds(minVal, maxVal float64, minBits, maxBits, zeroCount, 
 	if total == 1 && minVal != maxVal {
 		return errors.New("ddsketch: single observation must have min equal to max")
 	}
+	return validateStoreMaxBin(pos, neg, minVal, maxVal, invLogGamma)
+}
+
+func validateStoreMaxBin(pos, neg collapsingStore, minVal, maxVal, invLogGamma float64) error {
+	loIdx, hiIdx := bucketIndexBounds(invLogGamma)
+	if pos.count > 0 {
+		posMax := int64(pos.offset) + int64(len(pos.bins)) - 1
+		wantMax := int64(indexForValue(maxVal, invLogGamma, loIdx, hiIdx))
+		if posMax-wantMax > 1 || wantMax-posMax > 1 {
+			return errors.New("ddsketch: positive store max bin inconsistent with max")
+		}
+	}
+	if neg.count > 0 {
+		negMax := int64(neg.offset) + int64(len(neg.bins)) - 1
+		wantMax := int64(indexForValue(-minVal, invLogGamma, loIdx, hiIdx))
+		if negMax-wantMax > 1 || wantMax-negMax > 1 {
+			return errors.New("ddsketch: negative store max bin inconsistent with min")
+		}
+	}
 	return nil
+}
+
+func indexForValue(v, invLogGamma float64, loIdx, hiIdx int32) int32 {
+	idx := int64(math.Ceil(math.Log(v) * invLogGamma))
+	if idx < int64(loIdx) {
+		return loIdx
+	}
+	if idx > int64(hiIdx) {
+		return hiIdx
+	}
+	return int32(idx)
 }
 
 func decodeStore(data []byte, maxBins int, loIdx, hiIdx int32) (collapsingStore, []byte, error) {
