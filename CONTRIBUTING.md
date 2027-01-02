@@ -51,12 +51,12 @@ String formatting (`fmt.Stringer`), zero-value safety, and panic behavior must m
 | Stringer for collections | `Set`, `Deque`, `Queue`, `DisjointSet`, `MultiSet`, `RingBuffer` | Space-separated `[e1 e2 e3]`, or `[]` when empty |
 | Stringer for maps | `Map` implementations and `PriorityMap` | Space-separated `map[k1:v1 k2:v2]`, or `map[]` when empty |
 | Stringer for graphs | `graph` and `labeledgraph` types | `graph[...]` for `Undirected` and `digraph[...]` for `Directed` (entries separated by `, `) |
-| Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
+| Stringer for specialized types | `ahocorasick`, `hashring`, `rope`, `hll`, `ddsketch`, `countmin`, `bloom`, `intervaltree` | Type-specific summary (plain text for `rope`, `[[s,e):v]` for `intervaltree`, compact metadata for sketches and matchers) |
 | Slice-like indexing | `Get`, `Set` | Panic with a clear index error (`0..size-1`) |
 | Empty extraction and peeks | `Pop`, `Peek`, `PeekFront`, `PeekBack`, `PopFront`, `PopBack`, `First`, `Last`, `PopFirst`, `PopLast` | Return `(zero, false)` or `(zero, zero, false)` via comma-OK; never panic on empty |
-| Zero-value safety | All concrete structs | Non-comparator types without required parameters (including `hll.Sketch` at `DefaultPrecision`) usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `countmin`) read empty and panic on mutation |
+| Zero-value safety | All concrete structs | Non-comparator types without required parameters (including `hll.Sketch` and `ddsketch.Sketch`) usable at zero value; initialized-only types (`treemap`, `treeset`, `heap`, `bloom`, `prioritymap`, `ringbuffer`, `intervaltree`, `countmin`) read empty and panic on mutation |
 | NaN keys and elements | `hashset`, `bimap`, `multiset`, `linkedhashmap`, `linkedhashset`, `bloom`, `disjointset`, `graph`, `labeledgraph`, `prioritymap`, `trie` slice variants | Panic on `NaN` insertion or update to prevent unremovable entries and invariant corruption (`bloom.Filter.Has` returns `false`) |
-| Invalid options | `WithCapacity`, `WithMaxElements`, `WithReplicas`, `WithPrecision`, `NewFunc(nil)` | Panic on negative capacity, non-positive limits, out-of-range precision, or nil comparator or option |
+| Invalid options | `WithCapacity`, `WithMaxElements`, `WithReplicas`, `WithPrecision`, `WithRelativeAccuracy`, `WithMaxBins`, `NewFunc(nil)` | Panic on negative capacity, non-positive limits, out-of-range precision or sketch bounds, or nil comparator or option |
 | Targeted deletion | `Set.Delete`, `Map.Delete`, `DeleteVertex`, `DeleteEdge` | Act as a silent no-op when the element, key, vertex, or edge is absent |
 | Key lookup and label update | `Map.Get(K)` and `LabeledGraph.SetLabel` | Return `(V, bool)` or `bool` using comma-OK semantics; never panic when absent |
 
@@ -100,7 +100,7 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
 
 | Receiver | Types |
 | :--- | :--- |
-| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]`, `*countmin.Sketch` |
+| `s` | `*HashSet[T]`, `*TreeSet[T]`, `*LinkedHashSet[T]`, `*BitSet`, `*MultiSet[T]`, `*StringSet`, `*SliceSet[E]`, `*countmin.Sketch`, `*ddsketch.Sketch` |
 | `m` | `*TreeMap[K, V]`, `*LinkedHashMap[K, V]`, `*BiMap[K, V]`, `*StringMap[V]`, `*SliceMap[E, V]`, `*ahocorasick.Matcher` |
 | `d` | `*ArrayDeque[T]`, `*DisjointSet[T]` |
 | `r` | `*RingBuffer[T]`, `*hashring.Ring`, `*rope.Rope` |
@@ -175,7 +175,7 @@ go test -race -run 'TestTreeMap_Properties' ./treemap -rapid.seed=123456789
 Packages with binary decoders or complex invariants define native Go `Fuzz*` targets inside `prop_test.go`. Run them
 with `go test -fuzz=^Fuzz -fuzztime=30s ./<pkg>`:
 
-- `bloom`, `hll`, `countmin`, and `bitset`
+- `bloom`, `hll`, `ddsketch`, `countmin`, and `bitset`
 - `rope`, `ahocorasick`, `trie`, and `intervaltree`
 
 ### Mutation testing and clean-room audits

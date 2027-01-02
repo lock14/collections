@@ -109,6 +109,7 @@ Concrete implementations live in dedicated subpackages:
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set with binary encoding (`New`) |
 | [`bloom`](https://pkg.go.dev/github.com/lock14/collections/bloom) | Probabilistic set | `Filter[T]`, `BytesFilter` | Generic `maphash.Comparable` filter and deterministic serializable `[]byte` and `string` filter (`New`, `NewWithParams`, `NewBytes`, and `NewBytesWithParams`) |
 | [`countmin`](https://pkg.go.dev/github.com/lock14/collections/countmin) | Probabilistic sketch | `Sketch` | Mergeable serializable Count-Min Sketch for frequency estimation (`New` and `NewWithParams`) |
+| [`ddsketch`](https://pkg.go.dev/github.com/lock14/collections/ddsketch) | Probabilistic sketch | `Sketch` | Signed mergeable serializable DDSketch for quantile estimation (`New`) |
 | [`disjointset`](https://pkg.go.dev/github.com/lock14/collections/disjointset) | Partition | `DisjointSet[T]` | Union-find structure with union by size and path halving (`New`) |
 | [`graph`](https://pkg.go.dev/github.com/lock14/collections/graph) | Graph | `Undirected[V]`, `Directed[V]` | Unlabeled graphs with topo sort, cycle detection, SCC, components, and BFS shortest paths (`NewUndirected`, `NewDirected`) |
 | [`hashring`](https://pkg.go.dev/github.com/lock14/collections/hashring) | Consistent hashing | `Ring` | Deterministic weighted consistent hash ring with zero-allocation lookups (`New`) |
@@ -137,8 +138,8 @@ handling, and concurrency:
   - Non-comparator types without required parameters work immediately at their zero value.
   - Initialized-only types treat zero-value reads as empty and panic on mutation. These include `treemap`, `treeset`,
     `heap`, `prioritymap`, and `intervaltree`.
-  - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, and `countmin`. Zero-value `hll.Sketch` is
-    ready to use at `DefaultPrecision`.
+  - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, and `countmin`. Zero-value `hll.Sketch` and
+    `ddsketch.Sketch` are ready to use at their default parameters.
 - **Comma-OK empty returns**:
   - Empty extractions return `(zero, false)` or `(zero, zero, false)`.
   - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.

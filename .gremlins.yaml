@@ -30,6 +30,9 @@ unleash:
       github.com/lock14/collections/countmin:
         efficacy: 74
         mutant-coverage: 98
+      github.com/lock14/collections/ddsketch:
+        efficacy: 80
+        mutant-coverage: 98
       github.com/lock14/collections/disjointset:
         efficacy: 80
         mutant-coverage: 95

@@ -12,6 +12,7 @@ import (
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/countmin"
+	"github.com/lock14/collections/ddsketch"
 	"github.com/lock14/collections/disjointset"
 	"github.com/lock14/collections/graph"
 	"github.com/lock14/collections/hashring"
@@ -32,12 +33,13 @@ import (
 )
 
 var (
-	allocSinkInt    int
-	allocSinkUint64 uint64
-	allocSinkBool   bool
-	allocSinkByte   byte
-	allocSinkString string
-	allocSinkState  ahocorasick.State
+	allocSinkInt     int
+	allocSinkUint64  uint64
+	allocSinkBool    bool
+	allocSinkByte    byte
+	allocSinkFloat64 float64
+	allocSinkString  string
+	allocSinkState   ahocorasick.State
 )
 
 func assertZeroAllocs(t *testing.T, name string, fn func()) {
@@ -50,7 +52,7 @@ func assertZeroAllocs(t *testing.T, name string, fn func()) {
 }
 
 // TestZeroAlloc_ReadPaths enforces zero heap allocations across read methods
-// and steady-state bounded updates for all 23 public packages.
+// and steady-state bounded updates for all 24 public packages.
 func TestZeroAlloc_ReadPaths(t *testing.T) {
 	ac := ahocorasick.New([]string{"alpha", "beta", "gamma"})
 	acBytes := []byte("xxalphayy")
@@ -135,6 +137,21 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	cmKey := []byte("alpha")
 	assertZeroAllocs(t, "countmin/Estimate", func() { allocSinkUint64 = cm.Estimate(cmKey) })
 	assertZeroAllocs(t, "countmin/EstimateString", func() { allocSinkUint64 = cm.EstimateString("alpha") })
+
+	dds := ddsketch.New()
+	for i := 1; i <= 64; i++ {
+		dds.Add(float64(i))
+	}
+	ddsOther := dds.Clone()
+	assertZeroAllocs(t, "ddsketch/Add", func() { dds.Add(32.0) })
+	assertZeroAllocs(t, "ddsketch/AddN", func() { dds.AddN(32.0, 2) })
+	assertZeroAllocs(t, "ddsketch/Quantile", func() { allocSinkFloat64, allocSinkBool = dds.Quantile(0.95) })
+	assertZeroAllocs(t, "ddsketch/Min", func() { allocSinkFloat64, allocSinkBool = dds.Min() })
+	assertZeroAllocs(t, "ddsketch/Max", func() { allocSinkFloat64, allocSinkBool = dds.Max() })
+	assertZeroAllocs(t, "ddsketch/Count", func() { allocSinkUint64 = dds.Count() })
+	assertZeroAllocs(t, "ddsketch/RelativeAccuracy", func() { allocSinkFloat64 = dds.RelativeAccuracy() })
+	assertZeroAllocs(t, "ddsketch/MaxBins", func() { allocSinkInt = dds.MaxBins() })
+	assertZeroAllocs(t, "ddsketch/Compatible", func() { allocSinkBool = dds.Compatible(ddsOther) })
 
 	ds := disjointset.New[int]()
 	ds.Union(1, 2)

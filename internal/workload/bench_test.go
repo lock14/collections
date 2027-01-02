@@ -13,6 +13,7 @@ import (
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/countmin"
+	"github.com/lock14/collections/ddsketch"
 	"github.com/lock14/collections/disjointset"
 	"github.com/lock14/collections/hashring"
 	"github.com/lock14/collections/hashset"
@@ -843,4 +844,19 @@ func BenchmarkWorkload_CountMin_HotKeys(b *testing.B) {
 			benchSinkInt = int(s.EstimateString(k))
 		}
 	}
+}
+
+func BenchmarkWorkload_DDSketch_Latencies(b *testing.B) {
+	const traceLen = 65536
+	latencies := make([]float64, traceLen)
+	for i := range latencies {
+		latencies[i] = 0.5 + float64((i*7919)%5000)*0.1
+	}
+	s := ddsketch.New()
+	b.ReportAllocs()
+	for i := 0; b.Loop(); i++ {
+		s.Add(latencies[i&(traceLen-1)])
+	}
+	q, _ := s.Quantile(0.99)
+	benchSinkInt = int(q)
 }

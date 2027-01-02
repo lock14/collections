@@ -12,6 +12,7 @@ import (
 	"github.com/lock14/collections/bitset"
 	"github.com/lock14/collections/bloom"
 	"github.com/lock14/collections/countmin"
+	"github.com/lock14/collections/ddsketch"
 	"github.com/lock14/collections/hashset"
 	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/hll"
@@ -763,6 +764,27 @@ func TestHLL_And_CountMin_Accuracy(t *testing.T) {
 	}
 	if coldEst > maxOverEst {
 		t.Errorf("CountMin overestimated unseen key: got %d, want <= %d", coldEst, maxOverEst)
+	}
+}
+
+func TestDDSketch_AccuracyAndBounds(t *testing.T) {
+	const samples = 20000
+	s := ddsketch.New(ddsketch.WithRelativeAccuracy(0.01), ddsketch.WithMaxBins(2048))
+	for i := 1; i <= samples; i++ {
+		s.Add(float64(i))
+	}
+	if s.Count() != samples {
+		t.Fatalf("ddsketch Count = %d, want %d", s.Count(), samples)
+	}
+	p99, ok := s.Quantile(0.99)
+	if !ok {
+		t.Fatal("ddsketch Quantile(0.99) returned ok=false")
+	}
+	want := math.Floor(0.99*float64(samples-1)) + 1
+	relErr := math.Abs(p99-want) / want
+	t.Logf("ddsketch_p99=%.2f want=%.2f rel_err=%.5f", p99, want, relErr)
+	if relErr > 0.011 {
+		t.Errorf("ddsketch p99 relative error %.5f exceeds 0.011", relErr)
 	}
 }
 

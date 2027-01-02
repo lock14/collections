@@ -159,6 +159,34 @@ pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collectio
 pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) UnmarshalBinary(data []byte) error
 pkg github.com/lock14/collections/countmin, method (*github.com/lock14/collections/countmin.Sketch) Width() int
 pkg github.com/lock14/collections/countmin, type Sketch struct
+pkg github.com/lock14/collections/ddsketch, const DefaultMaxBins untyped int
+pkg github.com/lock14/collections/ddsketch, const DefaultRelativeAccuracy untyped float
+pkg github.com/lock14/collections/ddsketch, const MaxMaxBins untyped int
+pkg github.com/lock14/collections/ddsketch, const MaxRelativeAccuracy untyped float
+pkg github.com/lock14/collections/ddsketch, const MinMaxBins untyped int
+pkg github.com/lock14/collections/ddsketch, const MinRelativeAccuracy untyped float
+pkg github.com/lock14/collections/ddsketch, func github.com/lock14/collections/ddsketch.New(opts ...github.com/lock14/collections/ddsketch.Option) *github.com/lock14/collections/ddsketch.Sketch
+pkg github.com/lock14/collections/ddsketch, func github.com/lock14/collections/ddsketch.WithMaxBins(maxBins int) github.com/lock14/collections/ddsketch.Option
+pkg github.com/lock14/collections/ddsketch, func github.com/lock14/collections/ddsketch.WithRelativeAccuracy(alpha float64) github.com/lock14/collections/ddsketch.Option
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Add(v float64)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) AddAll(seq iter.Seq[float64])
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) AddN(v float64, n uint64)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) AppendBinary(b []byte) ([]byte, error)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Clear()
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Clone() *github.com/lock14/collections/ddsketch.Sketch
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Compatible(other *github.com/lock14/collections/ddsketch.Sketch) bool
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Count() uint64
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) MarshalBinary() ([]byte, error)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Max() (float64, bool)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) MaxBins() int
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Min() (float64, bool)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Quantile(q float64) (float64, bool)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) RelativeAccuracy() float64
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) String() string
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) Union(other *github.com/lock14/collections/ddsketch.Sketch)
+pkg github.com/lock14/collections/ddsketch, method (*github.com/lock14/collections/ddsketch.Sketch) UnmarshalBinary(data []byte) error
+pkg github.com/lock14/collections/ddsketch, type Option func(*github.com/lock14/collections/ddsketch.config)
+pkg github.com/lock14/collections/ddsketch, type Sketch struct
 pkg github.com/lock14/collections/disjointset, func github.com/lock14/collections/disjointset.New[T comparable](opts ...github.com/lock14/collections/disjointset.Option) *github.com/lock14/collections/disjointset.DisjointSet[T]
 pkg github.com/lock14/collections/disjointset, func github.com/lock14/collections/disjointset.WithCapacity(capacity int) github.com/lock14/collections/disjointset.Option
 pkg github.com/lock14/collections/disjointset, method (*github.com/lock14/collections/disjointset.DisjointSet[T]) Add(x T) bool
