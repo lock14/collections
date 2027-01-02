@@ -3,6 +3,25 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.1] - 2027-01-02
+
+### Changed
+
+- **Documentation and runnable examples**:
+  - Refreshed package Go doc comments, `README.md`, `CONTRIBUTING.md`, `collections.go`, and companion reference
+    docs to describe current observable behavior.
+  - Replaced repetitive per-method examples with 98 scenario-based and key-method runnable examples across all 24
+    packages, verifying exported symbol call coverage and labeled output inspection in `internal/testlint`.
+- **Mutation-testing and self-operation coverage**:
+  - Added mutation-gap and self-operation tests across `labeledgraph`, `treemap`, and `treeset`, including
+    deterministic comparator-call checks and vertex-count equality assertions.
+
+### Fixed
+
+- **Pull request commit-identity check**:
+  - Checked the pull request author rather than the workflow actor when enforcing the maintainer email allowlist in
+    CI, permitting maintainer follow-up commits on external contributor pull requests.
+
 ## [0.4.0] - 2027-01-01
 
 ### Added
@@ -213,6 +232,7 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.4.1]: https://github.com/lock14/collections/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/lock14/collections/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lock14/collections/compare/v0.2.2...v0.3.0
 [0.2.2]: https://github.com/lock14/collections/compare/v0.2.1...v0.2.2
