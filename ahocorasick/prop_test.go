@@ -110,6 +110,20 @@ func TestMatcher_Properties(t *testing.T) {
 			assertMatcherInvariants(t, mode.m)
 			gotStr := slices.Collect(mode.m.FindAllString(text))
 			gotBytes := slices.Collect(mode.m.FindAll(textBytes))
+			var gotStep []Match
+			st := mode.m.StartState()
+			for i := range len(text) {
+				st = mode.m.Step(st, text[i])
+				cnt := mode.m.MatchCount(st)
+				proptest.Equal(t, mode.name+" HasMatch matches MatchCount", mode.m.HasMatch(st), cnt > 0)
+				stepHits := slices.Collect(mode.m.MatchesAt(st, i+1))
+				proptest.Equal(t, mode.name+" len(MatchesAt) == MatchCount", len(stepHits), cnt)
+				for _, hit := range stepHits {
+					proptest.Equal(t, mode.name+" PatternLen matches span", hit.End-hit.Start, mode.m.PatternLen(hit.Pattern))
+				}
+				gotStep = append(gotStep, stepHits...)
+			}
+			proptest.SliceEqual(t, mode.name+" Step == FindAllString exact order", gotStep, gotStr)
 			sortMatches(gotStr)
 			sortMatches(gotBytes)
 			proptest.SliceEqual(t, mode.name+" FindAllString == naive", gotStr, want)
@@ -151,6 +165,25 @@ func TestMatcher_Complexity(t *testing.T) {
 		sinkInt = total
 		return n
 	})
+	var sinkState State
+	matchState := m.StartState()
+	for i := range len("error") {
+		matchState = m.Step(matchState, "error"[i])
+	}
+	proptest.AssertZeroAllocs(t, "StartState", func() { sinkState = m.StartState() })
+	proptest.AssertZeroAllocs(t, "Step", func() { sinkState = m.Step(matchState, 'x') })
+	proptest.AssertZeroAllocs(t, "HasMatch", func() { sinkBool = m.HasMatch(matchState) })
+	proptest.AssertZeroAllocs(t, "MatchCount", func() { sinkInt = m.MatchCount(matchState) })
+	proptest.AssertZeroAllocs(t, "PatternLen", func() { sinkInt = m.PatternLen(0) })
+	proptest.AssertZeroAllocsIter(t, "MatchesAt", func() int {
+		total, n := 0, 0
+		for match := range m.MatchesAt(matchState, 5) {
+			total += match.Pattern
+			n++
+		}
+		sinkInt = total
+		return n
+	})
 
 	sparse := buildMatcher([]string{"error", "warn", "panic", "fatal", "timeout", "err"}, 0)
 	proptest.AssertZeroAllocs(t, "Sparse_Contains", func() { sinkBool = sparse.Contains(data) })
@@ -175,7 +208,23 @@ func TestMatcher_Complexity(t *testing.T) {
 		sinkInt = total
 		return n
 	})
-	_, _ = sinkBool, sinkInt
+	sparseMatchState := sparse.StartState()
+	for i := range len("error") {
+		sparseMatchState = sparse.Step(sparseMatchState, "error"[i])
+	}
+	proptest.AssertZeroAllocs(t, "Sparse_Step", func() { sinkState = sparse.Step(sparseMatchState, 'x') })
+	proptest.AssertZeroAllocs(t, "Sparse_HasMatch", func() { sinkBool = sparse.HasMatch(sparseMatchState) })
+	proptest.AssertZeroAllocs(t, "Sparse_MatchCount", func() { sinkInt = sparse.MatchCount(sparseMatchState) })
+	proptest.AssertZeroAllocsIter(t, "Sparse_MatchesAt", func() int {
+		total, n := 0, 0
+		for match := range sparse.MatchesAt(sparseMatchState, 5) {
+			total += match.Pattern
+			n++
+		}
+		sinkInt = total
+		return n
+	})
+	_, _, _ = sinkBool, sinkInt, sinkState
 }
 
 func TestMatcher_EmpiricalComplexity(t *testing.T) {
@@ -267,6 +316,22 @@ func fuzzMatcherCheck(t *testing.T, data []byte) (numPats, numMatches int) {
 	sortMatches(gotB)
 	if !slices.Equal(gotB, want) || mb.Count(text) != len(want) || mb.Contains(text) != (len(want) > 0) {
 		t.Fatalf("NewBytes mismatch: got=%v want=%v", gotB, want)
+	}
+	stepCount := 0
+	st := mb.StartState()
+	for i, b := range text {
+		st = mb.Step(st, b)
+		if mb.HasMatch(st) {
+			mc := mb.MatchCount(st)
+			hits := slices.Collect(mb.MatchesAt(st, i+1))
+			if len(hits) != mc {
+				t.Fatalf("MatchesAt len=%d != MatchCount=%d", len(hits), mc)
+			}
+			stepCount += mc
+		}
+	}
+	if stepCount != len(want) {
+		t.Fatalf("stepCount=%d != len(want)=%d", stepCount, len(want))
 	}
 
 	ms := New(strPats)

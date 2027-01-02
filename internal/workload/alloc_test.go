@@ -37,6 +37,7 @@ var (
 	allocSinkBool   bool
 	allocSinkByte   byte
 	allocSinkString string
+	allocSinkState  ahocorasick.State
 )
 
 func assertZeroAllocs(t *testing.T, name string, fn func()) {
@@ -65,6 +66,21 @@ func TestZeroAlloc_ReadPaths(t *testing.T) {
 	})
 	assertZeroAllocs(t, "ahocorasick/FindAllString", func() {
 		for m := range ac.FindAllString("xxalphayy") {
+			allocSinkInt = m.Pattern
+		}
+	})
+	acStart := ac.StartState()
+	acHit := acStart
+	for i := range len("alpha") {
+		acHit = ac.Step(acHit, "alpha"[i])
+	}
+	assertZeroAllocs(t, "ahocorasick/StartState", func() { allocSinkState = ac.StartState() })
+	assertZeroAllocs(t, "ahocorasick/Step", func() { allocSinkState = ac.Step(acHit, 'y') })
+	assertZeroAllocs(t, "ahocorasick/HasMatch", func() { allocSinkBool = ac.HasMatch(acHit) })
+	assertZeroAllocs(t, "ahocorasick/MatchCount", func() { allocSinkInt = ac.MatchCount(acHit) })
+	assertZeroAllocs(t, "ahocorasick/PatternLen", func() { allocSinkInt = ac.PatternLen(0) })
+	assertZeroAllocs(t, "ahocorasick/MatchesAt", func() {
+		for m := range ac.MatchesAt(acHit, 5) {
 			allocSinkInt = m.Pattern
 		}
 	})

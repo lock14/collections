@@ -6,13 +6,20 @@ pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collec
 pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) CountString(text string) int
 pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) FindAll(text []byte) iter.Seq[github.com/lock14/collections/ahocorasick.Match]
 pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) FindAllString(text string) iter.Seq[github.com/lock14/collections/ahocorasick.Match]
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) HasMatch(state github.com/lock14/collections/ahocorasick.State) bool
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) MatchCount(state github.com/lock14/collections/ahocorasick.State) int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) MatchesAt(state github.com/lock14/collections/ahocorasick.State, end int) iter.Seq[github.com/lock14/collections/ahocorasick.Match]
 pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) PatternCount() int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) PatternLen(idx int) int
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) StartState() github.com/lock14/collections/ahocorasick.State
+pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) Step(state github.com/lock14/collections/ahocorasick.State, b byte) github.com/lock14/collections/ahocorasick.State
 pkg github.com/lock14/collections/ahocorasick, method (*github.com/lock14/collections/ahocorasick.Matcher) String() string
 pkg github.com/lock14/collections/ahocorasick, type Match struct
 pkg github.com/lock14/collections/ahocorasick, type Match struct, End int
 pkg github.com/lock14/collections/ahocorasick, type Match struct, Pattern int
 pkg github.com/lock14/collections/ahocorasick, type Match struct, Start int
 pkg github.com/lock14/collections/ahocorasick, type Matcher struct
+pkg github.com/lock14/collections/ahocorasick, type State struct
 pkg github.com/lock14/collections/arraydeque, const DefaultCapacity untyped int
 pkg github.com/lock14/collections/arraydeque, func github.com/lock14/collections/arraydeque.New[T any](opts ...github.com/lock14/collections/arraydeque.Option) *github.com/lock14/collections/arraydeque.ArrayDeque[T]
 pkg github.com/lock14/collections/arraydeque, func github.com/lock14/collections/arraydeque.WithCapacity(capacity int) github.com/lock14/collections/arraydeque.Option

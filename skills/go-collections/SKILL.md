@@ -46,7 +46,7 @@ go doc github.com/lock14/collections/<pkg>
 | Probabilistic membership prefilter | `bloom` | `New`, `NewWithParams`, `NewBytes`, `NewBytesWithParams` |
 | Mergeable cardinality estimation | `hll` | `New` |
 | Mergeable frequency estimation | `countmin` | `New`, `NewWithParams` |
-| Single-pass multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
+| Single-pass or streaming multi-pattern scanning | `ahocorasick` | `New`, `NewBytes` |
 | Deterministic consistent hash sharding | `hashring` | `New` |
 | Prefix lookup, zero-alloc byte reads, autocomplete, or prefix delete | `trie` | `NewMap`, `NewSet`, `NewSliceMap`, `NewSliceSet` |
 | FIFO queue or indexed double-ended ring buffer | `arraydeque` | `New` |
