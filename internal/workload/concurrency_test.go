@@ -157,6 +157,24 @@ func TestConcurrentFrozenReads(t *testing.T) {
 					errs <- "ahocorasick mismatch"
 					return
 				}
+				acSt := ac.StartState()
+				acHits := 0
+				for i := range len("xalphay") {
+					acSt = ac.Step(acSt, "xalphay"[i])
+					if ac.HasMatch(acSt) {
+						acHits += ac.MatchCount(acSt)
+						for hit := range ac.MatchesAt(acSt, i+1) {
+							if hit.End-hit.Start != ac.PatternLen(hit.Pattern) {
+								errs <- "ahocorasick PatternLen mismatch"
+								return
+							}
+						}
+					}
+				}
+				if acHits != 1 {
+					errs <- "ahocorasick stateful step mismatch"
+					return
+				}
 				if dq.Len() != 2 || len(dq.String()) == 0 {
 					errs <- "arraydeque mismatch"
 					return

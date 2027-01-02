@@ -197,3 +197,145 @@ func TestMatcher_SparseFallbackAndFullAlphabet(t *testing.T) {
 		}()
 	}
 }
+
+func assertPanics(t *testing.T, name string, fn func()) {
+	t.Helper()
+	defer func() {
+		if r := recover(); r == nil {
+			t.Fatalf("%s: expected panic", name)
+		}
+	}()
+	fn()
+}
+
+func TestMatcher_StatefulStep(t *testing.T) {
+	t.Parallel()
+
+	t.Run("zero_and_empty", func(t *testing.T) {
+		var zero Matcher
+		empty := New(nil)
+		for _, tc := range []struct {
+			name string
+			m    *Matcher
+		}{
+			{"zero", &zero},
+			{"empty", empty},
+		} {
+			st := tc.m.StartState()
+			if st != (State{}) {
+				t.Fatalf("%s StartState = %+v, want zero", tc.name, st)
+			}
+			if next := tc.m.Step(st, 'a'); next != (State{}) {
+				t.Fatalf("%s Step = %+v, want zero", tc.name, next)
+			}
+			if tc.m.HasMatch(st) || tc.m.MatchCount(st) != 0 {
+				t.Fatalf("%s unexpected match at start state", tc.name)
+			}
+			if got := slices.Collect(tc.m.MatchesAt(st, 1)); got != nil {
+				t.Fatalf("%s MatchesAt = %v, want nil", tc.name, got)
+			}
+			for _, bad := range []State{{id: -1}, {id: 1}} {
+				assertPanics(t, tc.name+" Step invalid", func() { _ = tc.m.Step(bad, 'a') })
+				assertPanics(t, tc.name+" HasMatch invalid", func() { _ = tc.m.HasMatch(bad) })
+				assertPanics(t, tc.name+" MatchCount invalid", func() { _ = tc.m.MatchCount(bad) })
+				assertPanics(t, tc.name+" MatchesAt invalid", func() { _ = tc.m.MatchesAt(bad, 0) })
+			}
+			assertPanics(t, tc.name+" PatternLen(0)", func() { _ = tc.m.PatternLen(0) })
+		}
+	})
+
+	pats := []string{"he", "she", "hers"}
+	text := "ushers"
+	want := slices.Collect(New(pats).FindAllString(text))
+
+	modes := []struct {
+		name string
+		m    *Matcher
+	}{
+		{"dfa", New(pats)},
+		{"sparse", buildMatcher(pats, 0)},
+	}
+	for _, tc := range modes {
+		t.Run(tc.name, func(t *testing.T) {
+			for i, p := range pats {
+				if got := tc.m.PatternLen(i); got != len(p) {
+					t.Fatalf("PatternLen(%d) = %d, want %d", i, got, len(p))
+				}
+			}
+			assertPanics(t, "PatternLen(-1)", func() { _ = tc.m.PatternLen(-1) })
+			assertPanics(t, "PatternLen(len)", func() { _ = tc.m.PatternLen(len(pats)) })
+
+			outOfRange := int32(len(tc.m.matchCount))
+			for _, bad := range []State{{id: -1}, {id: outOfRange}, {id: outOfRange + 5}} {
+				assertPanics(t, "Step invalid", func() { _ = tc.m.Step(bad, 'a') })
+				assertPanics(t, "HasMatch invalid", func() { _ = tc.m.HasMatch(bad) })
+				assertPanics(t, "MatchCount invalid", func() { _ = tc.m.MatchCount(bad) })
+				assertPanics(t, "MatchesAt invalid", func() { _ = tc.m.MatchesAt(bad, 0) })
+			}
+
+			// Split across every boundary from 0..len(text).
+			for split := 0; split <= len(text); split++ {
+				st := tc.m.StartState()
+				var got []Match
+				offset := 0
+				for _, chunk := range []string{text[:split], text[split:]} {
+					for i := range len(chunk) {
+						st = tc.m.Step(st, chunk[i])
+						offset++
+						if tc.m.HasMatch(st) {
+							hits := slices.Collect(tc.m.MatchesAt(st, offset))
+							if tc.m.MatchCount(st) != len(hits) {
+								t.Fatalf("MatchCount = %d, len(hits) = %d", tc.m.MatchCount(st), len(hits))
+							}
+							got = append(got, hits...)
+						}
+					}
+				}
+				if !slices.Equal(got, want) {
+					t.Fatalf("split %d: got=%v want=%v", split, got, want)
+				}
+			}
+
+			// Early break inside MatchesAt on overlapping state ("she" + "he").
+			st := tc.m.StartState()
+			for i := range len("she") {
+				st = tc.m.Step(st, "she"[i])
+			}
+			if tc.m.MatchCount(st) != 2 {
+				t.Fatalf("MatchCount(she) = %d, want 2", tc.m.MatchCount(st))
+			}
+			taken := 0
+			for range tc.m.MatchesAt(st, 3) {
+				taken++
+				break
+			}
+			if taken != 1 {
+				t.Fatalf("early break taken = %d, want 1", taken)
+			}
+
+			// Stack-rollback censoring over overlapping patterns.
+			censor := func(input string) string {
+				buf := make([]byte, 0, len(input))
+				stack := make([]State, 1, len(input)+1)
+				cur := tc.m.StartState()
+				for i := range len(input) {
+					buf = append(buf, input[i])
+					cur = tc.m.Step(cur, input[i])
+					stack = append(stack, cur)
+					if tc.m.HasMatch(cur) {
+						for hit := range tc.m.MatchesAt(cur, len(buf)) {
+							buf = buf[:hit.Start]
+							stack = stack[:hit.Start+1]
+							cur = stack[hit.Start]
+							break
+						}
+					}
+				}
+				return string(buf)
+			}
+			if got := censor("sshehe"); got != "" {
+				t.Fatalf("censor(sshehe) = %q, want empty", got)
+			}
+		})
+	}
+}

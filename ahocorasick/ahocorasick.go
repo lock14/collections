@@ -2,11 +2,15 @@
 // the Aho-Corasick automaton.
 //
 // [Matcher] scans input text in a single linear pass and reports every match,
-// including overlapping patterns. It implements [fmt.Stringer] and performs
-// zero heap allocations during read operations ([Matcher.Contains],
+// including overlapping patterns. It also exposes immutable value-based
+// [State] stepping ([Matcher.StartState], [Matcher.Step], [Matcher.HasMatch],
+// [Matcher.MatchCount], [Matcher.MatchesAt], and [Matcher.PatternLen]) for
+// chunked streaming and stack-based rollback. It implements [fmt.Stringer] and
+// performs zero heap allocations during read operations ([Matcher.Contains],
 // [Matcher.ContainsString], [Matcher.Count], [Matcher.CountString],
-// [Matcher.FindAll], and [Matcher.FindAllString]). Choose ahocorasick for
-// log classification, keyword scanning, or multi-pattern rule matching.
+// [Matcher.FindAll], [Matcher.FindAllString], and the state-stepping methods).
+// Choose ahocorasick for log classification, keyword scanning, streaming
+// boundary detection, or multi-pattern rule matching.
 //
 // # Complexity
 //
@@ -17,7 +21,10 @@
 //     it (treating byte alphabet |Σ| <= 256 as constant)
 //   - Contains, ContainsString, Count, CountString: O(n), 0 allocs/op
 //   - FindAll, FindAllString: O(n + k), 0 allocs/op
-//   - PatternCount: O(1)
+//   - StartState, HasMatch, MatchCount, PatternLen, PatternCount: O(1),
+//     0 allocs/op
+//   - Step: O(1) in DFA mode; O(log deg) in sparse mode, 0 allocs/op
+//   - MatchesAt: O(matches at state), 0 allocs/op
 //
 // # Construction and behavior
 //
@@ -49,6 +56,13 @@ type Match struct {
 	Pattern int
 	Start   int
 	End     int
+}
+
+// State represents a position in a Matcher automaton. Its zero value is the
+// start state. State is a copyable value type safe to store on a stack for
+// rollback or incremental streaming.
+type State struct {
+	id int32
 }
 
 type stateOut struct {
@@ -563,6 +577,80 @@ func (m *Matcher) CountString(text string) int {
 // PatternCount returns the number of patterns compiled into the matcher.
 func (m *Matcher) PatternCount() int {
 	return m.patCount
+}
+
+// StartState returns the initial state of the automaton, equal to the zero
+// State.
+func (m *Matcher) StartState() State {
+	return State{}
+}
+
+func (m *Matcher) validateState(state State) {
+	if m.patCount == 0 {
+		if state.id != 0 {
+			panic("ahocorasick: invalid state")
+		}
+		return
+	}
+	if state.id < 0 || int(state.id) >= len(m.matchCount) {
+		panic("ahocorasick: invalid state")
+	}
+}
+
+// Step advances the automaton from state by one byte b and returns the next
+// state. It panics if state is not valid for m.
+func (m *Matcher) Step(state State, b byte) State {
+	m.validateState(state)
+	if m.patCount == 0 {
+		return State{}
+	}
+	if dfa := m.dfa; dfa != nil {
+		return State{id: dfa[(int(state.id)<<m.strideShift)|int(m.byteClass[b])]}
+	}
+	return State{id: m.stepSparse(state.id, b)}
+}
+
+// HasMatch reports whether one or more patterns end at state. It panics if
+// state is not valid for m.
+func (m *Matcher) HasMatch(state State) bool {
+	m.validateState(state)
+	if m.patCount == 0 {
+		return false
+	}
+	return m.matchCount[state.id] != 0
+}
+
+// MatchCount returns the number of patterns ending at state, including
+// overlapping suffix patterns. It panics if state is not valid for m.
+func (m *Matcher) MatchCount(state State) int {
+	m.validateState(state)
+	if m.patCount == 0 {
+		return 0
+	}
+	return int(m.matchCount[state.id])
+}
+
+// MatchesAt yields every Match ending at state with End set to end and Start
+// set to end - PatternLen(match.Pattern), in the same order as FindAll. It
+// stops immediately when yield returns false and panics if state is not valid
+// for m.
+func (m *Matcher) MatchesAt(state State, end int) iter.Seq[Match] {
+	m.validateState(state)
+	return func(yield func(Match) bool) {
+		if m.patCount == 0 || m.matchCount[state.id] == 0 {
+			return
+		}
+		m.emitMatches(state.id, end, yield)
+	}
+}
+
+// PatternLen returns the byte length of pattern idx. It panics if idx is
+// outside [0, m.PatternCount()).
+func (m *Matcher) PatternLen(idx int) int {
+	if idx < 0 || idx >= m.patCount {
+		panic("ahocorasick: pattern index out of range")
+	}
+	return int(m.patLens[idx])
 }
 
 // String returns a compact summary of the matcher.

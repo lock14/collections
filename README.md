@@ -103,7 +103,7 @@ Concrete implementations live in dedicated subpackages:
 
 | Package | Category | Primary type | Description |
 | :--- | :--- | :--- | :--- |
-| [`ahocorasick`](https://pkg.go.dev/github.com/lock14/collections/ahocorasick) | Pattern matching | `Matcher` | Single-pass multi-pattern byte and string matcher with zero-allocation reads (`New` and `NewBytes`) |
+| [`ahocorasick`](https://pkg.go.dev/github.com/lock14/collections/ahocorasick) | Pattern matching | `Matcher`, `State` | Single-pass and streaming multi-pattern byte and string matcher with zero-allocation reads (`New` and `NewBytes`) |
 | [`arraydeque`](https://pkg.go.dev/github.com/lock14/collections/arraydeque) | Deque | `ArrayDeque[T]` | Indexed ring-buffer deque (`New`) |
 | [`bimap`](https://pkg.go.dev/github.com/lock14/collections/bimap) | Bidirectional map | `BiMap[K, V]` | 1-to-1 bidirectional hash map (`New`) |
 | [`bitset`](https://pkg.go.dev/github.com/lock14/collections/bitset) | Set | `BitSet` | Word-aligned dense integer set with binary encoding (`New`) |

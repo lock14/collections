@@ -82,3 +82,39 @@ func BenchmarkMatcher_CountString(b *testing.B) {
 		sinkInt = m.CountString(text)
 	}
 }
+
+func BenchmarkMatcher_Step(b *testing.B) {
+	m := ahocorasick.New([]string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"})
+	data := []byte(strings.Repeat("INFO request completed successfully status=200 latency=12ms\n", 100))
+	b.ReportAllocs()
+	for b.Loop() {
+		st := m.StartState()
+		hits := 0
+		for _, ch := range data {
+			st = m.Step(st, ch)
+			if m.HasMatch(st) {
+				hits += m.MatchCount(st)
+			}
+		}
+		sinkInt = hits
+	}
+}
+
+func BenchmarkMatcher_StepMatchesAt(b *testing.B) {
+	m := ahocorasick.New([]string{"ERROR", "FATAL", "PANIC", "TIMEOUT", "REFUSED", "CORRUPT"})
+	data := []byte(strings.Repeat("INFO ok\nERROR retry\nTIMEOUT upstream\n", 64))
+	b.ReportAllocs()
+	for b.Loop() {
+		st := m.StartState()
+		total := 0
+		for i, ch := range data {
+			st = m.Step(st, ch)
+			if m.HasMatch(st) {
+				for match := range m.MatchesAt(st, i+1) {
+					total += match.Pattern
+				}
+			}
+		}
+		sinkInt = total
+	}
+}

@@ -47,3 +47,31 @@ func ExampleNewBytes() {
 	// he [2:4]
 	// hers [2:6]
 }
+
+func ExampleMatcher_streamingChunks() {
+	// Advance a copyable State across chunk boundaries so patterns split
+	// between reads are still matched at exact stream offsets.
+	rules := []string{"TIMEOUT", "OUT", "RESET"}
+	m := ahocorasick.New(rules)
+	chunks := []string{"conn TIME", "OUT after ", "RESET"}
+
+	st := m.StartState()
+	offset := 0
+	for _, chunk := range chunks {
+		for i := range len(chunk) {
+			st = m.Step(st, chunk[i])
+			offset++
+			if m.HasMatch(st) {
+				fmt.Printf("end=%d count=%d:", offset, m.MatchCount(st))
+				for hit := range m.MatchesAt(st, offset) {
+					fmt.Printf(" %s[%d:%d len=%d]",
+						rules[hit.Pattern], hit.Start, hit.End, m.PatternLen(hit.Pattern))
+				}
+				fmt.Println()
+			}
+		}
+	}
+	// Output:
+	// end=12 count=2: TIMEOUT[5:12 len=7] OUT[9:12 len=3]
+	// end=24 count=1: RESET[19:24 len=5]
+}
