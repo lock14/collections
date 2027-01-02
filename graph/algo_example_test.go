@@ -8,94 +8,65 @@ import (
 )
 
 func ExampleDirected_TopologicalSort() {
+	// Order compiler passes so every pass runs after its prerequisites.
 	g := graph.NewDirected[string]()
 	g.AddEdge("parse", "typecheck")
-	g.AddEdge("typecheck", "compile")
+	g.AddEdge("typecheck", "optimize")
+	g.AddEdge("optimize", "emit")
+
 	order, ok := g.TopologicalSort()
-	fmt.Println(ok, order)
+	fmt.Printf("acyclic: %v, order: %v\n", ok, order)
 	// Output:
-	// true [parse typecheck compile]
+	// acyclic: true, order: [parse typecheck optimize emit]
 }
 
 func ExampleDirected_FindCycle() {
+	// Detect circular service dependencies and group strongly connected
+	// components.
 	g := graph.NewDirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "a")
-	cycle, ok := g.FindCycle()
-	fmt.Printf("found: %v, len: %d, closed: %v\n", ok, len(cycle), cycle[0] == cycle[len(cycle)-1])
-	// Output:
-	// found: true, len: 3, closed: true
-}
+	g.AddEdge("auth", "billing")
+	g.AddEdge("billing", "auth")
+	g.AddEdge("billing", "ledger")
 
-func ExampleDirected_ShortestPath() {
-	g := graph.NewDirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "c")
-	path, ok := g.ShortestPath("a", "c")
-	fmt.Println(ok, path)
+	cycle, ok := g.FindCycle()
+	sccs := g.StronglyConnectedComponents()
+	fmt.Printf("cycle found: %v, len: %d, closed: %v, sccs: %d\n",
+		ok, len(cycle), cycle[0] == cycle[len(cycle)-1], len(sccs))
 	// Output:
-	// true [a b c]
+	// cycle found: true, len: 3, closed: true, sccs: 2
 }
 
 func ExampleDirected_Reachable() {
+	// Compute downstream blast radius and upstream ancestors for a node.
 	g := graph.NewDirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "c")
-	r := g.Reachable("a")
-	slices.Sort(r)
-	fmt.Println(r)
-	// Output:
-	// [a b c]
-}
+	g.AddEdge("db", "api")
+	g.AddEdge("api", "web")
+	g.AddEdge("api", "mobile")
 
-func ExampleDirected_Ancestors() {
-	g := graph.NewDirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "c")
-	anc := g.Ancestors("c")
-	slices.Sort(anc)
-	fmt.Println(anc)
+	downstream := g.Reachable("db")
+	upstream := g.Ancestors("web")
+	slices.Sort(downstream)
+	slices.Sort(upstream)
+
+	fmt.Printf("downstream of db: %v\n", downstream)
+	fmt.Printf("upstream of web: %v\n", upstream)
 	// Output:
-	// [a b c]
+	// downstream of db: [api db mobile web]
+	// upstream of web: [api db web]
 }
 
 func ExampleUndirected_ConnectedComponents() {
+	// Partition a disconnected cluster into reachable host groups.
 	g := graph.NewUndirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("c", "d")
-	fmt.Println(len(g.ConnectedComponents()))
-	// Output:
-	// 2
-}
+	g.AddEdge("east-1", "east-2")
+	g.AddEdge("west-1", "west-2")
 
-func ExampleUndirected_ShortestPath() {
-	g := graph.NewUndirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "c")
-	g.AddEdge("a", "c")
-	path, ok := g.ShortestPath("a", "c")
-	fmt.Println(ok, path)
-	// Output:
-	// true [a c]
-}
+	comps := g.ConnectedComponents()
+	reach := g.Reachable("east-1")
+	slices.Sort(reach)
 
-func ExampleDirected_StronglyConnectedComponents() {
-	g := graph.NewDirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "a")
-	g.AddEdge("b", "c")
-	fmt.Println(len(g.StronglyConnectedComponents()))
+	fmt.Printf("components: %d, reachable from east-1: %v\n",
+		len(comps), reach)
 	// Output:
-	// 2
-}
-
-func ExampleUndirected_Reachable() {
-	g := graph.NewUndirected[string]()
-	g.AddEdge("a", "b")
-	g.AddEdge("b", "c")
-	r := g.Reachable("a")
-	slices.Sort(r)
-	fmt.Println(r)
-	// Output:
-	// [a b c]
+	// components: 2, reachable from east-1: [east-1 east-2]
 }

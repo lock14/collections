@@ -11,8 +11,7 @@
 [![License](https://img.shields.io/badge/License-Apache_2.0-blue.svg)](LICENSE)
 
 Generic data structures for Go 1.24 and later with zero external runtime dependencies. Every package exposes concrete
-types with standard Go range-over-function iterators, zero-allocation read paths, and no interface boxing or runtime
-type assertions.
+types with standard Go range-over-function iterators, compile-time generic type safety, and zero-allocation read paths.
 
 ## Quick start
 
@@ -141,7 +140,7 @@ handling, and concurrency:
   - Required-parameter types follow the same rule: `bloom`, `ringbuffer`, and `countmin`. Zero-value `hll.Sketch` is
     ready to use at `DefaultPrecision`.
 - **Comma-OK empty returns**:
-  - Empty extractions return `(zero, false)` or `(zero, zero, false)` instead of panicking.
+  - Empty extractions return `(zero, false)` or `(zero, zero, false)`.
   - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.
   - Ordered removals follow the same rule: `First`, `Last`, `PopFirst`, and `PopLast`.
   - Targeted removals such as `Delete`, `DeleteVertex`, and `DeleteEdge` act as silent no-ops when absent.

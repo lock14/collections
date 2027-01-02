@@ -7,9 +7,42 @@ import (
 	"github.com/lock14/collections/ringbuffer"
 )
 
+func ExampleRingBuffer_eventLog() {
+	// Retain the three most recent HTTP requests in a fixed-capacity buffer.
+	// Pushing into a full buffer overwrites and returns the oldest entry.
+	log := ringbuffer.New[string](3)
+	log.PushAll(slices.Values([]string{
+		"GET /health",
+		"POST /login",
+		"GET /orders",
+	}))
+
+	evicted, overwritten := log.Push("GET /profile")
+	fmt.Printf("overwritten=%v evicted=%q cap=%d len=%d\n",
+		overwritten, evicted, log.Cap(), log.Len())
+
+	// Redact an entry in place by logical index from oldest (0) to newest.
+	log.Set(0, "POST /login [redacted]")
+	oldest, _ := log.First()
+	newest, _ := log.Last()
+	fmt.Printf("oldest=%q second=%q newest=%q\n", oldest, log.Get(1), newest)
+
+	fmt.Printf("forward=%v\n", slices.Collect(log.All()))
+	fmt.Printf("backward=%v\n", slices.Collect(log.Backward()))
+
+	log.Clear()
+	fmt.Printf("after clear: len=%d state=%s\n", log.Len(), log.String())
+	// Output:
+	// overwritten=true evicted="GET /health" cap=3 len=3
+	// oldest="POST /login [redacted]" second="GET /orders" newest="GET /profile"
+	// forward=[POST /login [redacted] GET /orders GET /profile]
+	// backward=[GET /profile GET /orders POST /login [redacted]]
+	// after clear: len=0 state=[]
+}
+
 func ExampleRingBuffer_slidingWindow() {
-	// Maintain a fixed-memory rolling average over the last 3 samples using
-	// Push's evicted return value to update the running sum in O(1).
+	// Maintain a fixed-memory rolling average over the last 3 latency samples
+	// using Push's evicted value to update the running sum in O(1).
 	rb := ringbuffer.New[float64](3)
 	samples := []float64{10, 20, 30, 40, 50}
 	sum := 0.0
@@ -18,162 +51,25 @@ func ExampleRingBuffer_slidingWindow() {
 			sum -= evicted
 		}
 		sum += s
-		fmt.Printf("avg=%.1f\n", sum/float64(rb.Len()))
+		fmt.Printf("window=%s avg=%.1f\n", rb, sum/float64(rb.Len()))
 	}
 	// Output:
-	// avg=10.0
-	// avg=15.0
-	// avg=20.0
-	// avg=30.0
-	// avg=40.0
+	// window=[10] avg=10.0
+	// window=[10 20] avg=15.0
+	// window=[10 20 30] avg=20.0
+	// window=[20 30 40] avg=30.0
+	// window=[30 40 50] avg=40.0
 }
 
-func Example() {
-	rb := ringbuffer.New[string](3)
-	rb.Push("a")
-	rb.Push("b")
-	rb.Push("c")
-	evicted, overwritten := rb.Push("d")
+func ExampleRingBuffer_trimEnds() {
+	// Remove an expired oldest event from the front and cancel the newest
+	// event from the back without reallocating.
+	events := ringbuffer.New[string](4)
+	events.PushAll(slices.Values([]string{"expired", "queued-a", "queued-b", "cancelled"}))
 
-	fmt.Println(evicted, overwritten, rb.String())
+	front, _ := events.PopFront()
+	back, _ := events.PopBack()
+	fmt.Printf("removed front=%s back=%s remaining=%s\n", front, back, events)
 	// Output:
-	// a true [b c d]
-}
-
-func ExampleNew() {
-	rb := ringbuffer.New[int](4)
-	fmt.Println(rb.Cap(), rb.Len())
-	// Output:
-	// 4 0
-}
-
-func ExampleRingBuffer_Push() {
-	rb := ringbuffer.New[int](2)
-	_, over1 := rb.Push(10)
-	_, over2 := rb.Push(20)
-	evicted, over3 := rb.Push(30)
-
-	fmt.Printf("over1=%v over2=%v evicted=%d over3=%v\n", over1, over2, evicted, over3)
-	// Output:
-	// over1=false over2=false evicted=10 over3=true
-}
-
-func ExampleRingBuffer_PushAll() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2, 3, 4}))
-	fmt.Println(rb)
-	// Output:
-	// [2 3 4]
-}
-
-func ExampleRingBuffer_PopFront() {
-	rb := ringbuffer.New[string](3)
-	rb.Push("first")
-	rb.Push("second")
-
-	v, ok := rb.PopFront()
-	fmt.Println(v, ok, rb.Len())
-	// Output:
-	// first true 1
-}
-
-func ExampleRingBuffer_PopBack() {
-	rb := ringbuffer.New[string](3)
-	rb.Push("first")
-	rb.Push("second")
-
-	v, ok := rb.PopBack()
-	fmt.Println(v, ok, rb.Len())
-	// Output:
-	// second true 1
-}
-
-func ExampleRingBuffer_First() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{10, 20}))
-	fmt.Println(rb.First())
-	// Output:
-	// 10 true
-}
-
-func ExampleRingBuffer_Last() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{10, 20}))
-	fmt.Println(rb.Last())
-	// Output:
-	// 20 true
-}
-
-func ExampleRingBuffer_Get() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2, 3, 4}))
-	fmt.Println(rb.Get(0), rb.Get(1), rb.Get(2))
-	// Output:
-	// 2 3 4
-}
-
-func ExampleRingBuffer_Set() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2, 3}))
-	rb.Set(1, 20)
-	fmt.Println(rb)
-	// Output:
-	// [1 20 3]
-}
-
-func ExampleRingBuffer_Len() {
-	rb := ringbuffer.New[int](3)
-	rb.Push(1)
-	fmt.Println(rb.Len())
-	// Output:
-	// 1
-}
-
-func ExampleRingBuffer_Cap() {
-	rb := ringbuffer.New[int](5)
-	fmt.Println(rb.Cap())
-	// Output:
-	// 5
-}
-
-func ExampleRingBuffer_Clear() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2}))
-	rb.Clear()
-	fmt.Println(rb.Len(), rb)
-	// Output:
-	// 0 []
-}
-
-func ExampleRingBuffer_All() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2, 3}))
-	for v := range rb.All() {
-		fmt.Println(v)
-	}
-	// Output:
-	// 1
-	// 2
-	// 3
-}
-
-func ExampleRingBuffer_Backward() {
-	rb := ringbuffer.New[int](3)
-	rb.PushAll(slices.Values([]int{1, 2, 3}))
-	for v := range rb.Backward() {
-		fmt.Println(v)
-	}
-	// Output:
-	// 3
-	// 2
-	// 1
-}
-
-func ExampleRingBuffer_String() {
-	rb := ringbuffer.New[string](3)
-	rb.Push("a")
-	rb.Push("b")
-	fmt.Println(rb.String())
-	// Output:
-	// [a b]
+	// removed front=expired back=cancelled remaining=[queued-a queued-b]
 }

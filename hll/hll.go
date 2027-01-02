@@ -1,15 +1,12 @@
 // Package hll provides a HyperLogLog cardinality estimator for streaming and
 // distributed distinct-element counting.
 //
-// [Sketch] uses a sparse-to-dense hybrid register representation paired with
-// Ertl's (2017) maximum-likelihood-inspired estimator and deterministic
-// fixed-seed MurmurHash3-x64-128 hashing. Sparse mode stores packed 32-bit
-// entries in a compact open-addressed table until cardinality exceeds
-// 2^(p-4), then promotes transparently to 2^p single-byte dense registers. It
-// implements [fmt.Stringer], [encoding.BinaryMarshaler],
+// [Sketch] uses deterministic hashing and a compact sparse representation at
+// low cardinalities that promotes automatically to 2^p dense registers as
+// cardinality grows. It implements [fmt.Stringer], [encoding.BinaryMarshaler],
 // [encoding.BinaryUnmarshaler], and [encoding.BinaryAppender], supports
 // lossless [Sketch.Union] merges across independent sketches of matching
-// precision, and encodes to a compact 6-bit packed binary format (v2).
+// precision, and encodes to a compact portable binary format.
 //
 // # Complexity
 //
@@ -147,9 +144,8 @@ func initialSparseCap(p uint8) int {
 	return limit
 }
 
-// UnmarshalBinary decodes a Sketch previously encoded by MarshalBinary or
-// AppendBinary into h. It validates the magic bytes, version, precision,
-// encoding mode, reserved header byte, payload length, and register bounds. If
+// UnmarshalBinary decodes a Sketch encoded by MarshalBinary or AppendBinary
+// into h. It validates the magic bytes, version, precision, encoding mode, reserved header byte, payload length, and register bounds. If
 // decoding fails, h is left unchanged.
 func (h *Sketch) UnmarshalBinary(data []byte) error {
 	if len(data) < wireHeaderSize {

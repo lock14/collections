@@ -6,152 +6,85 @@ import (
 	"github.com/lock14/collections/countmin"
 )
 
-func ExampleNew() {
-	// Track approximate frequencies across a stream in fixed memory.
+func ExampleSketch_heavyHitters() {
+	// Track approximate request frequencies across a stream in fixed memory.
 	s := countmin.New(0.01, 0.01)
-	s.AddString("hot-key", 100)
-	s.AddString("cold-key", 2)
-	fmt.Printf("hot-key: %d, cold-key: %d, total: %d\n",
-		s.EstimateString("hot-key"),
-		s.EstimateString("cold-key"),
-		s.Total())
-	// Output:
-	// hot-key: 100, cold-key: 2, total: 102
-}
+	s.AddString("/api/v1/search", 120)
+	s.AddString("/api/v1/search", 30)
+	s.Add([]byte("/api/v1/login"), 12)
+	s.AddString("/api/v1/health", 2)
 
-func ExampleNewWithParams() {
-	s := countmin.NewWithParams(64, 4)
-	fmt.Println(s.Width(), s.Depth())
-	// Output:
-	// 64 4
-}
+	fmt.Printf("sketch: %s\n", s.String())
+	fmt.Printf("dims: width=%d depth=%d total=%d\n",
+		s.Width(), s.Depth(), s.Total())
+	fmt.Printf("search=%d login=%d health=%d missing=%d\n",
+		s.EstimateString("/api/v1/search"),
+		s.Estimate([]byte("/api/v1/login")),
+		s.EstimateString("/api/v1/health"),
+		s.EstimateString("/api/v1/missing"))
 
-func ExampleSketch_UnmarshalBinary() {
-	src := countmin.NewWithParams(16, 2)
-	src.AddString("k", 5)
-	raw, _ := src.MarshalBinary()
-	var dst countmin.Sketch
-	err := dst.UnmarshalBinary(raw)
-	fmt.Printf("err: %v, k: %d, total: %d\n",
-		err, dst.EstimateString("k"), dst.Total())
-	// Output:
-	// err: <nil>, k: 5, total: 5
-}
-
-func ExampleSketch_MarshalBinary() {
-	s := countmin.NewWithParams(4, 2)
-	raw, _ := s.MarshalBinary()
-	fmt.Println(len(raw))
-	// Output:
-	// 88
-}
-
-func ExampleSketch_AppendBinary() {
-	s := countmin.NewWithParams(4, 2)
-	out, _ := s.AppendBinary([]byte("hdr:"))
-	fmt.Println(string(out[:4]), len(out))
-	// Output:
-	// hdr: 92
-}
-
-func ExampleSketch_Add() {
-	s := countmin.New(0.01, 0.01)
-	s.Add([]byte("k"), 3)
-	fmt.Printf("k: %d, total: %d\n", s.Estimate([]byte("k")), s.Total())
-	// Output:
-	// k: 3, total: 3
-}
-
-func ExampleSketch_AddString() {
-	s := countmin.New(0.01, 0.01)
-	s.AddString("k", 3)
-	fmt.Printf("k: %d, total: %d\n", s.EstimateString("k"), s.Total())
-	// Output:
-	// k: 3, total: 3
-}
-
-func ExampleSketch_Estimate() {
-	s := countmin.New(0.01, 0.01)
-	s.Add([]byte("k"), 7)
-	fmt.Printf("k: %d, missing: %d\n",
-		s.Estimate([]byte("k")), s.Estimate([]byte("missing")))
-	// Output:
-	// k: 7, missing: 0
-}
-
-func ExampleSketch_EstimateString() {
-	s := countmin.New(0.01, 0.01)
-	s.AddString("k", 7)
-	fmt.Printf("k: %d, missing: %d\n",
-		s.EstimateString("k"), s.EstimateString("missing"))
-	// Output:
-	// k: 7, missing: 0
-}
-
-func ExampleSketch_Total() {
-	s := countmin.New(0.01, 0.01)
-	s.AddString("a", 2)
-	s.AddString("b", 5)
-	fmt.Println(s.Total())
-	// Output:
-	// 7
-}
-
-func ExampleSketch_Width() {
-	s := countmin.NewWithParams(32, 4)
-	fmt.Println(s.Width())
-	// Output:
-	// 32
-}
-
-func ExampleSketch_Depth() {
-	s := countmin.NewWithParams(32, 4)
-	fmt.Println(s.Depth())
-	// Output:
-	// 4
-}
-
-func ExampleSketch_Union() {
-	a := countmin.NewWithParams(32, 4)
-	b := countmin.NewWithParams(32, 4)
-	a.AddString("x", 3)
-	b.AddString("x", 4)
-	a.Union(b)
-	fmt.Printf("x: %d, total: %d\n", a.EstimateString("x"), a.Total())
-	// Output:
-	// x: 7, total: 7
-}
-
-func ExampleSketch_Compatible() {
-	a := countmin.NewWithParams(32, 4)
-	b := countmin.NewWithParams(32, 4)
-	c := countmin.NewWithParams(64, 4)
-	fmt.Printf("same dims: %v, diff width: %v\n", a.Compatible(b), a.Compatible(c))
-	// Output:
-	// same dims: true, diff width: false
-}
-
-func ExampleSketch_Clear() {
-	s := countmin.NewWithParams(32, 4)
-	s.AddString("x", 10)
 	s.Clear()
-	fmt.Println(s.Total())
+	fmt.Printf("after clear total=%d\n", s.Total())
 	// Output:
-	// 0
+	// sketch: countmin[width=272 depth=5 total=164]
+	// dims: width=272 depth=5 total=164
+	// search=150 login=12 health=2 missing=0
+	// after clear total=0
 }
 
-func ExampleSketch_Clone() {
-	a := countmin.NewWithParams(32, 4)
-	a.AddString("x", 10)
-	b := a.Clone()
-	fmt.Printf("compatible: %v, total: %d\n", a.Compatible(b), b.Total())
+func ExampleSketch_mergeShards() {
+	// Independently populated sketches with matching dimensions merge
+	// losslessly via Union.
+	regionA := countmin.NewWithParams(64, 4)
+	regionB := regionA.Clone()
+	wider := countmin.NewWithParams(128, 4)
+
+	regionA.AddString("tenant:acme", 40)
+	regionA.AddString("tenant:globex", 5)
+	regionB.AddString("tenant:acme", 25)
+	regionB.AddString("tenant:initech", 10)
+
+	fmt.Printf("same dims compatible: %v, diff width compatible: %v\n",
+		regionA.Compatible(regionB), regionA.Compatible(wider))
+
+	regionA.Union(regionB)
+	fmt.Printf("merged acme=%d globex=%d initech=%d total=%d\n",
+		regionA.EstimateString("tenant:acme"),
+		regionA.EstimateString("tenant:globex"),
+		regionA.EstimateString("tenant:initech"),
+		regionA.Total())
 	// Output:
-	// compatible: true, total: 10
+	// same dims compatible: true, diff width compatible: false
+	// merged acme=65 globex=5 initech=10 total=80
 }
 
-func ExampleSketch_String() {
-	s := countmin.NewWithParams(16, 2)
-	fmt.Println(s.String())
+func ExampleSketch_binaryRoundTrip() {
+	// Serialize a compact sketch to a framed buffer and restore it.
+	src := countmin.NewWithParams(16, 2)
+	src.AddString("hot-key", 17)
+	src.Add([]byte("warm-key"), 3)
+
+	raw, err := src.MarshalBinary()
+	if err != nil {
+		panic(err)
+	}
+	framed, err := src.AppendBinary([]byte("cms:"))
+	if err != nil {
+		panic(err)
+	}
+
+	var dst countmin.Sketch
+	if err := dst.UnmarshalBinary(raw); err != nil {
+		panic(err)
+	}
+
+	fmt.Printf("wire bytes: %d, framed prefix: %q, framed bytes: %d\n",
+		len(raw), string(framed[:4]), len(framed))
+	fmt.Printf("restored: %s, hot-key=%d warm-key=%d\n",
+		dst.String(),
+		dst.EstimateString("hot-key"),
+		dst.Estimate([]byte("warm-key")))
 	// Output:
-	// countmin[width=16 depth=2 total=0]
+	// wire bytes: 280, framed prefix: "cms:", framed bytes: 284
+	// restored: countmin[width=16 depth=2 total=20], hot-key=17 warm-key=3
 }

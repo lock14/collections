@@ -12,41 +12,46 @@ import (
 )
 
 func Example_setInterop() {
-	fastLookup := hashset.New[string]()
-	fastLookup.Add("go")
-	fastLookup.Add("generics")
-	fastLookup.Add("iterators")
+	allowlist := hashset.New[string]()
+	allowlist.Add("read")
+	allowlist.Add("write")
+	allowlist.Add("deploy")
 
-	sorted := treeset.New[string]()
-	sorted.Add("generics")
-	sorted.Add("iterators")
-	sorted.Add("btree")
+	audit := treeset.New[string]()
+	audit.Add("deploy")
+	audit.Add("audit")
+	audit.Add("read")
 
 	// Filter across distinct concrete set types using RetainFunc and Has.
-	sorted.RetainFunc(fastLookup.Has)
+	audit.RetainFunc(allowlist.Has)
 
-	fmt.Println("Shared elements:", sorted.Len())
+	fmt.Printf("shared (%d): %s\n", audit.Len(), audit)
 	// Output:
-	// Shared elements: 2
+	// shared (2): [deploy read]
 }
 
 func Example_deque() {
-	deque := arraydeque.New[int]()
-	deque.PushBack(10)
-	deque.PushBack(20)
-	deque.PushBack(30)
+	queue := arraydeque.New[string]()
+	queue.PushBack("build")
+	queue.PushBack("test")
+	queue.PushFront("lint")
 
-	front, _ := deque.PeekFront()
-	back, _ := deque.PeekBack()
-	fmt.Println("Front:", front, "Back:", back)
-	for v := range deque.Backward() {
-		fmt.Println(v)
+	front, _ := queue.PeekFront()
+	back, _ := queue.PeekBack()
+	fmt.Printf("front=%s back=%s\n", front, back)
+
+	next, _ := queue.PopFront()
+	fmt.Printf("started=%s\n", next)
+	fmt.Println("remaining (back to front):")
+	for task := range queue.Backward() {
+		fmt.Println(" ", task)
 	}
 	// Output:
-	// Front: 10 Back: 30
-	// 30
-	// 20
-	// 10
+	// front=lint back=test
+	// started=lint
+	// remaining (back to front):
+	//   test
+	//   build
 }
 
 func Example_sortedMap() {
@@ -54,12 +59,14 @@ func Example_sortedMap() {
 
 	cfg := treemap.NewFunc[string, int](cmp.Compare[string])
 	cfg.Set("timeout", 10)
+	cfg.Set("pool", 8)
 	cfg.SetAll(maps.All(overrides))
 
 	for k, v := range cfg.All() {
 		fmt.Printf("%s=%d\n", k, v)
 	}
 	// Output:
+	// pool=8
 	// retries=3
 	// timeout=30
 }

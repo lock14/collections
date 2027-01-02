@@ -70,7 +70,7 @@ func NewBytesWithParams(numBits, numHashes int) *BytesFilter {
 	}
 }
 
-// UnmarshalBinary decodes a BytesFilter previously encoded by MarshalBinary or
+// UnmarshalBinary decodes a BytesFilter encoded by MarshalBinary or
 // AppendBinary into f. It validates the magic bytes, format version, reserved
 // header bytes, dimensions, payload length, and trailing unused padding bits.
 // If decoding fails, f is left unchanged.

@@ -2,10 +2,8 @@
 // typed edge labels.
 //
 // [Undirected] and [Directed] store vertices of comparable type V, edges
-// annotated with arbitrary label type L, and implement [fmt.Stringer].
-// Encoding directedness in separate types gives algorithms compile-time
-// guarantees and keeps each method set focused on operations that make sense
-// for that graph kind. For unlabeled connectivity graphs, use package graph.
+// annotated with arbitrary label type L, and implement [fmt.Stringer]. For
+// unlabeled connectivity graphs, use package graph.
 //
 // # Complexity
 //

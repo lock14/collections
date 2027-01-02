@@ -13,7 +13,7 @@ Every package follows consistent Go-idiomatic invariants:
   - Ordered collections and heaps provide `New` for `cmp.Ordered` types and `NewFunc` accepting unnamed
     `func(a, b T) int` comparators matching `cmp.Compare`, with non-generic `Option` types.
 - **Standard library interfaces**:
-  - Expose concrete generic types with consistent method names and no custom collection interface hierarchy.
+  - Expose concrete generic types with consistent method names.
   - Declare compile-time assertions for `fmt.Stringer` and applicable `encoding.Binary*` interfaces.
   - On `rope.Rope`, also assert `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.WriterTo`, and `io.ReaderAt`:
 
@@ -117,7 +117,7 @@ Use short (one or two letters), consistent mnemonic receivers on every struct. N
   - Write complete Go doc comments starting with the symbol name for all exported symbols. Wrap Go doc and
     implementation comments at 80 columns.
   - Document package purpose, complexity, construction, panic behavior, and concurrency at the top of `<pkg>.go` using
-    Go 1.19+ `# Heading` sections instead of per-package `README.md` or `doc.go` files.
+    Go doc `# Heading` sections.
   - Run `gofmt -s -w .` after every edit.
 
 ## Development setup and workflow
@@ -184,9 +184,9 @@ Use these practices when deepening test confidence without overfitting:
 
 - **Test hygiene gate**:
   - Every `go test ./...` run executes `internal/testlint`, a zero-dependency AST suite across all Go files.
-  - It enforces `example-coverage` for every exported constructor, function, and method in non-`internal/` packages.
-  - It enforces `example-opaque-output`, requiring labeled or state-based `Example*` outputs verifiable by inspection
-    rather than bare booleans or unlabeled boolean expressions.
+  - It enforces `example-coverage`, using `go/types` to verify that every exported constructor, function, and method
+    in non-`internal/` packages is exercised inside at least one compiled `Example*` function.
+  - It enforces `example-opaque-output`, requiring labeled values or structured state outputs verifiable by inspection.
   - It rejects assertion-free `Test*` functions, discarded `recover()`, and `Example*` functions without `// Output:`.
   - It rejects constant `rapid.Check` or `proptest.Check` callbacks, `AssertBigO` callbacks ignoring `n`, and unread
     table-driven struct fields.
@@ -200,8 +200,7 @@ Use these practices when deepening test confidence without overfitting:
   - Canary mutant stubs prove all shared suites and complexity helpers fail on broken behavior, and all `Fuzz*` targets
     assert seed-corpus reachability.
 - **Mutation testing**:
-  - Calibrated per-package efficacy and mutant-coverage floors live in `.gremlins.yaml`, derived from measured
-    baselines with a 3 to 5 point ratchet buffer.
+  - Calibrated per-package efficacy and mutant-coverage floors live in `.gremlins.yaml`.
   - Automated PR diff checks run via `.github/workflows/mutation.yml` using `--diff origin/<base>` and
     `--threshold-min-mutants 5`. Nightly full-package checks run in `.github/workflows/property-stress.yml`.
   - Locally, run `gremlins` with the pinned `tools.mod` file on algorithmic cores to expose assertion blind spots
@@ -227,9 +226,6 @@ Use these practices when deepening test confidence without overfitting:
     as `//nolint`, `//lint:ignore`, `//revive:disable`, or `//testlint:ignore`).
 
   - Ignore benign equivalent threshold mutants and avoid overfitting tests to internal layout.
-- **Clean-room audit stopping rule**: Run one full repository audit plus at most one narrow diff-scoped verification
-  pass on the resulting fixes, stopping as soon as Critical and High findings reach zero. Reserve the next full audit
-  for major new surface area or a pre-release check.
 - **Generalizing test improvements**: Lift recurring bug classes into shared suites (`internal/proptest` and
   `internal/workload`) and test observable API contracts rather than duplicating white-box assertions across packages.
 
@@ -238,7 +234,7 @@ Use these practices when deepening test confidence without overfitting:
 Follow these rules when adding or modifying benchmarks:
 
 - Place black-box benchmarks in `bench_test.go` (`package <pkg>_test`) using `Benchmark<Type>_<Method>`.
-- Call `b.ReportAllocs()`, use `for b.Loop()` (or `for i := 0; b.Loop(); i++`) instead of legacy `b.N` loops, and batch
+- Call `b.ReportAllocs()`, use `for b.Loop()` (or `for i := 0; b.Loop(); i++`), and batch
   `b.StopTimer()` and `b.StartTimer()` outside fast inner loops when setup cannot run before the loop.
 - Verify that read-path benchmarks report `0 B/op` and `0 allocs/op`, and compare local throughput against `main` with
   `benchstat` and `benchdiff`:
@@ -269,9 +265,13 @@ benchdiff -base-ref origin/main -- -run '^$' -bench . -benchmem -count=3 -bencht
 
 Write consumer examples in `example_test.go` (`package <pkg>_test`) following these guidelines:
 
-- Provide an `Example*` function for every exported constructor, option, and method on concrete types, plus scenario
-  examples where helpful, so `pkg.go.dev` renders complete documentation and future refactors do not drop examples
-  down to minimal stubs.
+- Group examples around cohesive, domain-grounded scenarios (`Example`, `Example<Type>`, and
+  `Example<Type>_<scenario>`) plus dedicated `Example<Type>_<Method>` or `Example<Func>` functions for operations with
+  distinct or non-obvious semantics.
+- Exercise every exported constructor, option, function, and method across compiled examples (`example-coverage` in
+  `internal/testlint` checks call sites via `go/types`).
+- Print labeled values or structured resulting state verifiable by inspection (never bare booleans or unlabeled scalar
+  values).
 - Use standard constructors and direct `for ... range` iteration over `iter.Seq` or `iter.Seq2`.
 - End deterministic examples with `// Output:`.
 - End unordered examples with `// Unordered output:`.

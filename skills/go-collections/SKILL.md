@@ -57,14 +57,14 @@ go doc github.com/lock14/collections/<pkg>
 ## Core idioms and gotchas
 
 - **Concrete types and standard library interfaces**:
-  - Packages expose concrete generic types with no custom collection interface hierarchy.
+  - Packages expose concrete generic types directly.
   - Serializers implement `encoding.BinaryMarshaler`, `encoding.BinaryUnmarshaler`, and `encoding.BinaryAppender`.
   - `rope.Rope` implements `io.Writer`, `io.StringWriter`, `io.ByteWriter`, `io.WriterTo`, and `io.ReaderAt`.
 - **Set operations**:
   - `AddAll`, `DeleteAll`, and `HasAll` take `iter.Seq[T]`.
   - `DeleteFunc` and `RetainFunc` take `func(T) bool` (panicking on `nil`).
   - `Union`, `Intersect`, `Difference`, and `Equal` operate on same-type `*S` sets and treat `nil` as empty.
-- **No Empty method**: Check `Len() == 0` instead of calling `Empty()` or `Size()`.
+- **Empty check**: Use `Len() == 0` to test whether a collection is empty.
 - **Idiomatic method names**:
   - Sets and maps: `Add`, `Set`, `Get`, `Has`, and `Delete`. Use `AddAll` and `SetAll` for bulk inserts.
   - Sequences: `PushFront`, `PopFront`, `PushBack`, `PopBack`, `PeekFront`, and `PeekBack`.
@@ -72,7 +72,7 @@ go doc github.com/lock14/collections/<pkg>
   - Bitsets: `BitLen` reports bit width.
   - Graphs: `VertexCount`, `EdgeCount`, `HasVertex`, `HasEdge`, `DeleteVertex`, and `DeleteEdge`.
 - **Comma-OK empty returns**:
-  - Empty extractions return `(zero, false)` or `(zero, zero, false)` instead of panicking.
+  - Empty extractions return `(zero, false)` or `(zero, zero, false)`.
   - This covers `Pop`, `Peek`, `PopFront`, `PopBack`, `PeekFront`, and `PeekBack`.
   - Ordered lookups follow the same rule: `First`, `Last`, `PopFirst`, and `PopLast`.
   - `labeledgraph` `SetLabel` returns `bool`, and deleting an absent item is a silent no-op.
@@ -84,10 +84,10 @@ go doc github.com/lock14/collections/<pkg>
   - It also applies to `bloom.Filter`, `bloom.BytesFilter`, `ringbuffer.RingBuffer`, and `countmin.Sketch`.
   - Zero-value `hll.Sketch` is ready to use at `DefaultPrecision`.
 - **Non-generic options**: Pass options such as `WithCapacity(n)`, `WithMaxElements(n)`, `WithReplicas(n)`,
-  `WithPrecision(p)`, `WithAccessOrder()`, and `WithInsertionOrder()` without type parameters. Use `NewFunc` instead
-  of a comparator option.
+  `WithPrecision(p)`, `WithAccessOrder()`, and `WithInsertionOrder()` without type parameters. Use `NewFunc` to supply
+  a custom comparator.
 - **Typed graphs**:
-  - `graph` and `labeledgraph` encode directedness in `Undirected` and `Directed` types with no `WithDirected()` option.
+  - `graph` and `labeledgraph` encode directedness directly in the `Undirected` and `Directed` types.
   - `labeledgraph` neighbor iterators (`Neighbors`, `Successors`, `Predecessors`) return `iter.Seq2[V, L]`. Callers
     can range over either neighbor alone or neighbor and label.
 - **Single-threaded contract**: Collections are not safe for concurrent use without external synchronization such as

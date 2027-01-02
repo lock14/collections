@@ -7,139 +7,54 @@ import (
 	"github.com/lock14/collections/hashring"
 )
 
-func ExampleNew() {
-	// Route keys deterministically across cache shards with replica failover.
+func ExampleRing_weightedFailover() {
+	// Route cache keys deterministically across weighted shards with distinct
+	// replica failover lists.
 	r := hashring.New(hashring.WithReplicas(64))
 	r.Add("shard-a")
 	r.Add("shard-b")
-	r.Add("shard-c")
-	primary, ok := r.Get("user:1001")
-	replicas := r.GetN("user:1001", 2)
-	fmt.Printf("found: %v, primary matches replica[0]: %v, replicas: %d\n",
-		ok, primary == replicas[0], len(replicas))
-	// Output:
-	// found: true, primary matches replica[0]: true, replicas: 2
-}
+	r.AddWeighted("shard-big", 3)
 
-func ExampleWithReplicas() {
-	r := hashring.New(hashring.WithReplicas(128))
-	r.Add("node-1")
-	fmt.Println(r.Len())
-	// Output:
-	// 1
-}
-
-func ExampleRing_Add() {
-	r := hashring.New()
-	r.Add("node-a")
-	fmt.Printf("has node-a: %v, ring: %s\n", r.Has("node-a"), r)
-	// Output:
-	// has node-a: true, ring: hashring[node-a]
-}
-
-func ExampleRing_AddWeighted() {
-	r := hashring.New()
-	r.AddWeighted("big-node", 4)
-	fmt.Println(r.Weight("big-node"))
-	// Output:
-	// 4 true
-}
-
-func ExampleRing_Delete() {
-	r := hashring.New()
-	r.Add("node-a")
-	r.Delete("node-a")
-	fmt.Println(r.Len())
-	// Output:
-	// 0
-}
-
-func ExampleRing_Clear() {
-	r := hashring.New()
-	r.Add("node-a")
-	r.Clear()
-	fmt.Println(r.Len(), r)
-	// Output:
-	// 0 hashring[]
-}
-
-func ExampleRing_Has() {
-	r := hashring.New()
-	r.Add("node-a")
-	fmt.Printf("node-a: %v, node-b: %v\n", r.Has("node-a"), r.Has("node-b"))
-	// Output:
-	// node-a: true, node-b: false
-}
-
-func ExampleRing_Weight() {
-	r := hashring.New()
-	r.AddWeighted("node-a", 3)
-	fmt.Println(r.Weight("node-a"))
-	// Output:
-	// 3 true
-}
-
-func ExampleRing_Len() {
-	r := hashring.New()
-	r.Add("node-a")
-	r.Add("node-b")
-	fmt.Println(r.Len())
-	// Output:
-	// 2
-}
-
-func ExampleRing_Get() {
-	r := hashring.New()
-	r.Add("node-a")
-	node, ok := r.Get("key")
-	fmt.Println(node, ok)
-	// Output:
-	// node-a true
-}
-
-func ExampleRing_GetBytes() {
-	r := hashring.New()
-	r.Add("node-a")
-	node, ok := r.GetBytes([]byte("key"))
-	fmt.Println(node, ok)
-	// Output:
-	// node-a true
-}
-
-func ExampleRing_GetN() {
-	r := hashring.New()
-	r.Add("node-a")
-	r.Add("node-b")
-	fmt.Println(len(r.GetN("key", 2)))
-	// Output:
-	// 2
-}
-
-func ExampleRing_GetNBytes() {
-	r := hashring.New()
-	r.Add("node-a")
-	r.Add("node-b")
-	fmt.Println(len(r.GetNBytes([]byte("key"), 2)))
-	// Output:
-	// 2
-}
-
-func ExampleRing_Nodes() {
-	r := hashring.New()
-	r.Add("b")
-	r.Add("a")
+	wBig, hasBig := r.Weight("shard-big")
+	wMiss, hasMiss := r.Weight("shard-missing")
 	nodes := slices.Collect(r.Nodes())
 	slices.Sort(nodes)
-	fmt.Println(nodes)
+
+	primary, ok := r.Get("user:1001")
+	primaryBytes, okBytes := r.GetBytes([]byte("user:1001"))
+	replicas := r.GetN("user:1001", 3)
+	replicasBytes := r.GetNBytes([]byte("user:1001"), 3)
+
+	fmt.Printf("ring: %s (len=%d, nodes=%v)\n", r.String(), r.Len(), nodes)
+	fmt.Printf("shard-big weight: %d (found=%v), missing weight: %d (found=%v)\n",
+		wBig, hasBig, wMiss, hasMiss)
+	fmt.Printf("primary found: %v, bytes matches string: %v\n",
+		ok && okBytes, primary == primaryBytes)
+	fmt.Printf("failover count: %d, bytes matches string: %v, unique: %v\n",
+		len(replicas),
+		slices.Equal(replicas, replicasBytes),
+		replicas[0] != replicas[1] && replicas[1] != replicas[2])
 	// Output:
-	// [a b]
+	// ring: hashring[shard-a shard-b shard-big] (len=3, nodes=[shard-a shard-b shard-big])
+	// shard-big weight: 3 (found=true), missing weight: 0 (found=false)
+	// primary found: true, bytes matches string: true
+	// failover count: 3, bytes matches string: true, unique: true
 }
 
-func ExampleRing_String() {
+func ExampleRing_nodeLifecycle() {
+	// Remove a single node without rebuilding the ring, then reset with Clear.
 	r := hashring.New()
-	r.Add("b")
-	r.Add("a")
-	fmt.Println(r.String())
+	r.Add("cache-1")
+	r.Add("cache-2")
+	r.Add("cache-3")
+	r.Delete("cache-2")
+
+	fmt.Printf("after delete: %s (len=%d, has cache-1=%v, has cache-2=%v)\n",
+		r.String(), r.Len(), r.Has("cache-1"), r.Has("cache-2"))
+
+	r.Clear()
+	fmt.Printf("after clear: %s (len=%d)\n", r.String(), r.Len())
 	// Output:
-	// hashring[a b]
+	// after delete: hashring[cache-1 cache-3] (len=2, has cache-1=true, has cache-2=false)
+	// after clear: hashring[] (len=0)
 }

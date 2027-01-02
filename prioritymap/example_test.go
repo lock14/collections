@@ -4,234 +4,119 @@ import (
 	"cmp"
 	"fmt"
 	"maps"
+	"slices"
 
 	"github.com/lock14/collections/prioritymap"
 )
 
+func ExamplePriorityMap_dijkstra() {
+	// Compute shortest path distances from node "A" by updating node priorities
+	// in place when a shorter path is discovered.
+	type edge struct {
+		to   string
+		cost int
+	}
+	graph := map[string][]edge{
+		"A": {{"B", 4}, {"C", 2}},
+		"B": {{"D", 5}},
+		"C": {{"B", 1}, {"D", 8}},
+		"D": nil,
+	}
+
+	pq := prioritymap.New[string, int](prioritymap.WithCapacity(len(graph)))
+	pq.Set("A", 0)
+	dist := map[string]int{"A": 0}
+
+	for pq.Len() > 0 {
+		node, d, _ := pq.Pop()
+		for _, e := range graph[node] {
+			nd := d + e.cost
+			if prev, seen := dist[e.to]; !seen || nd < prev {
+				dist[e.to] = nd
+				pq.Set(e.to, nd)
+			}
+		}
+	}
+	fmt.Printf("dist A=%d B=%d C=%d D=%d\n", dist["A"], dist["B"], dist["C"], dist["D"])
+	// Output:
+	// dist A=0 B=3 C=2 D=8
+}
+
 func ExamplePriorityMap_taskScheduler() {
-	// Schedule background jobs by ascending deadline, reprioritize an urgent
-	// job in place, and cancel another job before draining.
+	// Schedule jobs by ascending deadline, reprioritize an urgent job in place,
+	// and cancel another without leaving stale tombstones.
 	q := prioritymap.New[string, int]()
-	q.Set("cleanup", 50)
-	q.Set("report", 30)
-	q.Set("backup", 20)
+	q.SetAll(maps.All(map[string]int{
+		"cleanup": 50,
+		"report":  30,
+		"backup":  20,
+	}))
 
-	// Move "cleanup" ahead of every other job in O(log n).
 	q.Set("cleanup", 5)
-
-	// Cancel "report" in O(log n) without leaving a stale tombstone entry.
 	q.Delete("report")
 
+	due, found := q.Get("cleanup")
+	fmt.Printf("has report=%v cleanup due=%d found=%v\n", q.Has("report"), due, found)
+
+	nextJob, nextDue, _ := q.Peek()
+	fmt.Printf("next=%s (due=%d)\n", nextJob, nextDue)
+
 	for q.Len() > 0 {
-		job, due, _ := q.Pop()
-		fmt.Printf("%s (due=%d)\n", job, due)
+		job, d, _ := q.Pop()
+		fmt.Printf("run %s (due=%d)\n", job, d)
 	}
+
+	q.Set("audit", 90)
+	fmt.Printf("requeued=%s\n", q.String())
+	q.Clear()
+	fmt.Printf("cleared=%s len=%d\n", q, q.Len())
 	// Output:
-	// cleanup (due=5)
-	// backup (due=20)
+	// has report=false cleanup due=5 found=true
+	// next=cleanup (due=5)
+	// run cleanup (due=5)
+	// run backup (due=20)
+	// requeued=map[audit:90]
+	// cleared=map[] len=0
 }
 
-func Example() {
-	p := prioritymap.New[string, int]()
-	p.Set("index-docs", 30)
-	p.Set("send-email", 20)
-	p.Set("sync-billing", 10)
+func ExamplePriorityMap_inspect() {
+	// Inspect active entries, keys, and priorities without removing them.
+	bids := prioritymap.NewMax[string, int]()
+	bids.Set("alice", 150)
+	bids.Set("bob", 220)
+	bids.Set("alice", 260)
 
-	// Reprioritize an existing task in place.
-	p.Set("index-docs", 5)
+	leader, amount, _ := bids.Peek()
+	keys := slices.Sorted(bids.Keys())
+	vals := slices.Sorted(bids.Values())
+	fmt.Printf("leader=%s amount=%d keys=%v vals=%v\n", leader, amount, keys, vals)
 
-	for p.Len() > 0 {
-		task, priority, _ := p.Pop()
-		fmt.Printf("%s:%d\n", task, priority)
+	for bidder, bid := range bids.All() {
+		fmt.Printf("bid %s=%d\n", bidder, bid)
 	}
-	// Output:
-	// index-docs:5
-	// sync-billing:10
-	// send-email:20
+	// Unordered output:
+	// leader=alice amount=260 keys=[alice bob] vals=[220 260]
+	// bid alice=260
+	// bid bob=220
 }
 
-func ExampleNew() {
-	p := prioritymap.New[string, int]()
-	p.Set("b", 2)
-	p.Set("a", 1)
-	k, pr, _ := p.Peek()
-	fmt.Println(k, pr)
-	// Output:
-	// a 1
-}
-
-func ExampleNewMax() {
-	p := prioritymap.NewMax[string, int]()
-	p.Set("low", 1)
-	p.Set("high", 10)
-	p.Set("mid", 5)
-
-	k, pr, ok := p.Pop()
-	fmt.Println(k, pr, ok)
-	// Output:
-	// high 10 true
-}
-
-func ExampleNewFunc() {
+func ExamplePriorityMap_customComparator() {
+	// Break deadline ties deterministically using a sequence number.
 	type deadline struct {
 		unix int64
 		seq  int
 	}
-	p := prioritymap.NewFunc[string](func(a, b deadline) int {
+	q := prioritymap.NewFunc[string](func(a, b deadline) int {
 		if c := cmp.Compare(a.unix, b.unix); c != 0 {
 			return c
 		}
 		return cmp.Compare(a.seq, b.seq)
 	})
-	p.Set("job-b", deadline{unix: 20, seq: 1})
-	p.Set("job-a", deadline{unix: 20, seq: 0})
+	q.Set("job-b", deadline{unix: 20, seq: 1})
+	q.Set("job-a", deadline{unix: 20, seq: 0})
 
-	k, _, _ := p.Pop()
-	fmt.Println(k)
+	first, dl, _ := q.Pop()
+	fmt.Printf("first=%s unix=%d seq=%d\n", first, dl.unix, dl.seq)
 	// Output:
-	// job-a
-}
-
-func ExampleWithCapacity() {
-	p := prioritymap.New[string, int](prioritymap.WithCapacity(32))
-	p.Set("task", 1)
-	fmt.Println(p)
-	// Output:
-	// map[task:1]
-}
-
-func ExamplePriorityMap_Set() {
-	p := prioritymap.New[string, int]()
-	p.Set("a", 3)
-	p.Set("b", 2)
-	p.Set("c", 1)
-	p.Set("a", 0)
-
-	k, pr, ok := p.Peek()
-	fmt.Println(k, pr, ok)
-	// Output:
-	// a 0 true
-}
-
-func ExamplePriorityMap_SetAll() {
-	p := prioritymap.New[string, int]()
-	p.SetAll(maps.All(map[string]int{"a": 2, "b": 1}))
-	k, pr, _ := p.Peek()
-	fmt.Println(k, pr, p.Len())
-	// Output:
-	// b 1 2
-}
-
-func ExamplePriorityMap_Get() {
-	p := prioritymap.New[string, int]()
-	p.Set("task-1", 42)
-
-	pr, ok := p.Get("task-1")
-	fmt.Println(pr, ok)
-	// Output:
-	// 42 true
-}
-
-func ExamplePriorityMap_Has() {
-	p := prioritymap.New[string, int]()
-	p.Set("task-1", 42)
-	fmt.Printf("task-1: %v, missing: %v\n", p.Has("task-1"), p.Has("missing"))
-	// Output:
-	// task-1: true, missing: false
-}
-
-func ExamplePriorityMap_Peek() {
-	p := prioritymap.New[string, int]()
-	p.Set("b", 2)
-	p.Set("a", 1)
-	k, pr, ok := p.Peek()
-	fmt.Println(k, pr, ok)
-	// Output:
-	// a 1 true
-}
-
-func ExamplePriorityMap_Pop() {
-	p := prioritymap.New[string, int]()
-	p.Set("b", 2)
-	p.Set("a", 1)
-	k, pr, ok := p.Pop()
-	fmt.Println(k, pr, ok, p.Len())
-	// Output:
-	// a 1 true 1
-}
-
-func ExamplePriorityMap_Delete() {
-	p := prioritymap.New[string, int]()
-	p.Set("first", 1)
-	p.Set("second", 2)
-	p.Delete("first")
-
-	k, pr, _ := p.Peek()
-	fmt.Println(k, pr, p.Len())
-	// Output:
-	// second 2 1
-}
-
-func ExamplePriorityMap_Clear() {
-	p := prioritymap.New[string, int]()
-	p.Set("a", 1)
-	p.Clear()
-	fmt.Println(p.Len(), p)
-	// Output:
-	// 0 map[]
-}
-
-func ExamplePriorityMap_Len() {
-	p := prioritymap.New[string, int]()
-	p.Set("a", 1)
-	fmt.Println(p.Len())
-	// Output:
-	// 1
-}
-
-func ExamplePriorityMap_All() {
-	p := prioritymap.New[string, int]()
-	p.Set("alpha", 2)
-	p.Set("beta", 1)
-
-	for k, pr := range p.All() {
-		fmt.Printf("%s=%d\n", k, pr)
-	}
-	// Unordered output:
-	// alpha=2
-	// beta=1
-}
-
-func ExamplePriorityMap_Keys() {
-	p := prioritymap.New[string, int]()
-	p.Set("alpha", 2)
-	p.Set("beta", 1)
-
-	for k := range p.Keys() {
-		fmt.Println(k)
-	}
-	// Unordered output:
-	// alpha
-	// beta
-}
-
-func ExamplePriorityMap_Values() {
-	p := prioritymap.New[string, int]()
-	p.Set("alpha", 2)
-	p.Set("beta", 1)
-
-	for pr := range p.Values() {
-		fmt.Println(pr)
-	}
-	// Unordered output:
-	// 1
-	// 2
-}
-
-func ExamplePriorityMap_String() {
-	p := prioritymap.New[string, int]()
-	p.Set("a", 1)
-	fmt.Println(p.String())
-	// Output:
-	// map[a:1]
+	// first=job-a unix=20 seq=0
 }

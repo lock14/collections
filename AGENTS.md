@@ -7,7 +7,7 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
 
 - **Generics and type safety**: Use Go 1.24+ generics with zero external runtime dependencies. Avoid `interface{}` or
   `any` boxing and runtime type assertions where type parameters apply.
-- **Standard library interfaces**: Expose concrete generic types without a custom collection interface hierarchy.
+- **Standard library interfaces**: Expose concrete generic types directly.
   Implement `fmt.Stringer`, `encoding.BinaryMarshaler`/`BinaryUnmarshaler`/`BinaryAppender`, and `io.WriterTo` where
   applicable, with compile-time assertions (`var _ fmt.Stringer = (*Type)(nil)`).
 - **Standard iteration and predicates**:
@@ -23,6 +23,9 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
   microbenchmarks. Reject default-only fast paths or unbounded peak-memory retention without clear workload gains.
 - **Code hygiene**: Never shadow Go built-ins (`max`, `min`, `len`, `cap`, `new`, or `delete`). Wrap Go doc comments
   at 80 columns and run `gofmt -s -w .` after edits.
+- **Timeless docs and illustrative examples**: Frame docs around current observable behavior without past-decision
+  history or internal refactor mechanics. Keep `example_test.go` focused on domain-grounded scenarios and key methods
+  with labeled, human-verifiable outputs covering all exported symbols.
 - **Continuous learning**: Codify user corrections to architecture, style, or workflow rules in `AGENTS.md` or
   [CONTRIBUTING.md](CONTRIBUTING.md).
 

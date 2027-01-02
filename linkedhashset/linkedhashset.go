@@ -1,16 +1,16 @@
 // Package linkedhashset provides a generic hash-backed set preserving insertion
 // or access order.
 //
-// [LinkedHashSet] implements [fmt.Stringer] by pairing a Go hash map with a
-// paged, index-linked element arena. Choose linkedhashset for deterministic
-// encounter-order iteration, explicit front and back placement, or bounded
-// least recently used eviction. For unordered sets with lower overhead, use
-// package hashset; for sorted order, use package treeset.
+// [LinkedHashSet] implements [fmt.Stringer] with average O(1) membership
+// checks and updates. Choose linkedhashset for deterministic encounter-order
+// iteration, explicit front and back placement, or bounded least recently used
+// eviction. For unordered sets with lower overhead, use package hashset; for
+// sorted order, use package treeset.
 //
 // # Complexity
 //
 //   - Add, AddEvict, AddFirst, AddLast, Delete, Has, PopFirst, PopLast:
-//     average O(1) (amortized O(1) on Delete/Pop when arena compaction runs)
+//     average O(1) (amortized O(1) on Delete and Pop)
 //   - First, Last, Len, Clear: O(1)
 //   - All, Backward, DeleteFunc, RetainFunc: O(n)
 //   - AddAll, HasAll, DeleteAll: average O(m) for input size m
@@ -29,8 +29,8 @@
 // [LinkedHashSet.AddFirst], and [LinkedHashSet.AddLast] panic if item is NaN.
 // [LinkedHashSet.First], [LinkedHashSet.Last], [LinkedHashSet.PopFirst], and
 // [LinkedHashSet.PopLast] return (zero, false) when empty. Evicting an element
-// during bounded Add, AddEvict, AddFirst, or AddLast reuses the evicted arena
-// slot in place for zero-allocation steady-state LRU operation.
+// during bounded Add, AddEvict, AddFirst, or AddLast performs zero heap
+// allocations in steady state.
 //
 // # Concurrency
 //

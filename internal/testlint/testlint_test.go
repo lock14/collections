@@ -208,13 +208,76 @@ func ExampleLabeledBool() {
 			wantRule: "",
 		},
 		{
-			name: "example_comma_ok_allowed",
+			name: "example_opaque_comma_ok_unlabeled",
 			src: `package p
 import "fmt"
 func ExampleCommaOK() {
 	fmt.Println(10, true)
 	// Output:
 	// 10 true
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_bare_scalar",
+			src: `package p
+import "fmt"
+func ExampleBareScalar() {
+	fmt.Println(2)
+	// Output:
+	// 2
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_opaque_bool_plus_scalar",
+			src: `package p
+import "fmt"
+func ExampleBoolScalar() {
+	fmt.Println(false, 2)
+	// Output:
+	// false 2
+}
+`,
+			wantRule: "example-opaque-output",
+		},
+		{
+			name: "example_labeled_comma_ok_allowed",
+			src: `package p
+import "fmt"
+func ExampleCommaOKLabeled() {
+	fmt.Println("value=10 ok=true")
+	// Output:
+	// value=10 ok=true
+}
+`,
+			wantRule: "",
+		},
+		{
+			name: "example_structured_map_allowed",
+			src: `package p
+import "fmt"
+func ExampleMapOut() {
+	fmt.Println("map[a:1 b:2]")
+	// Output:
+	// map[a:1 b:2]
+}
+`,
+			wantRule: "",
+		},
+		{
+			name: "example_header_labeled_sequence_allowed",
+			src: `package p
+import "fmt"
+func ExampleHeaderSeq() {
+	fmt.Println("Front: 10 Back: 30\n30\n20\n10")
+	// Output:
+	// Front: 10 Back: 30
+	// 30
+	// 20
+	// 10
 }
 `,
 			wantRule: "",
@@ -422,6 +485,7 @@ func TestCheckDir_ExampleCoverage(t *testing.T) {
 		{
 			name: "missing_func_example",
 			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
 				"pkg/pkg.go": `package pkg
 func New() int { return 0 }
 `,
@@ -431,6 +495,7 @@ func New() int { return 0 }
 		{
 			name: "missing_method_example",
 			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
 				"pkg/pkg.go": `package pkg
 type Set[T any] struct{}
 func (s *Set[T]) Add(T) {}
@@ -439,23 +504,175 @@ func (s *Set[T]) Add(T) {}
 			wantRule: "example-coverage",
 		},
 		{
-			name: "exact_and_suffix_match",
+			name: "generic_scenario_covers_all_symbols",
 			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
 				"pkg/pkg.go": `package pkg
-func New() int { return 0 }
-type Set[T any] struct{}
-func (s *Set[T]) Add(T) {}
+type Option func(*int)
+func WithCapacity(n int) Option { return func(c *int) { *c = n } }
+type Set[T any] struct{ items []T }
+func New[T any](opts ...Option) *Set[T] {
+	var c int
+	for _, o := range opts { o(&c) }
+	return &Set[T]{}
+}
+func (s *Set[T]) Add(v T) { s.items = append(s.items, v) }
+func (s *Set[T]) Len() int { return len(s.items) }
 `,
 				"pkg/example_test.go": `package pkg_test
-import "fmt"
-func ExampleNew() {
-	fmt.Println("ok")
-	// Output: ok
+import (
+	"fmt"
+	"example.com/testroot/pkg"
+)
+func ExampleSet_workflow() {
+	s := pkg.New[string](pkg.WithCapacity(8))
+	s.Add("alpha")
+	fmt.Printf("len=%d\n", s.Len())
+	// Output:
+	// len=1
 }
-func ExampleSet_Add_basic() {
-	fmt.Println("ok")
-	// Output: ok
+`,
+			},
+			wantRule: "",
+		},
+		{
+			name: "test_call_does_not_count_as_example",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+type Set struct{}
+func (s *Set) Add(int) {}
+`,
+				"pkg/pkg_test.go": `package pkg_test
+import (
+	"testing"
+	"example.com/testroot/pkg"
+)
+func TestAdd(t *testing.T) {
+	var s pkg.Set
+	s.Add(1)
+	if false { t.Fatal("unreachable") }
 }
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "same_method_name_on_other_type_does_not_count",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+type Set struct{}
+func (s *Set) Add(int) {}
+type Other struct{}
+func (o *Other) Add(int) {}
+`,
+				"pkg/example_test.go": `package pkg_test
+import (
+	"fmt"
+	"example.com/testroot/pkg"
+)
+func ExampleOther() {
+	var o pkg.Other
+	o.Add(1)
+	fmt.Println("status: ok")
+	// Output:
+	// status: ok
+}
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "blank_discard_func_and_method_do_not_count",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+type Set struct{}
+func New() *Set { return &Set{} }
+func (s *Set) Add(int) {}
+`,
+				"pkg/example_test.go": `package pkg_test
+import (
+	"fmt"
+	"example.com/testroot/pkg"
+)
+func ExampleDiscard() {
+	var s pkg.Set
+	_ = pkg.New
+	_ = s.Add
+	_ = func() { s.Add(1) }
+	fmt.Println("status: ok")
+	// Output:
+	// status: ok
+}
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "blank_discard_of_actual_call_and_method_value_count",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+type Set struct{}
+func New() *Set { return &Set{} }
+func (s *Set) Add(int) {}
+`,
+				"pkg/example_test.go": `package pkg_test
+import (
+	"fmt"
+	"example.com/testroot/pkg"
+)
+func ExampleCallAndMethodValue() {
+	apply := func(fn func(int)) { fn(1) }
+	_ = pkg.New()
+	s := pkg.New()
+	apply(s.Add)
+	fmt.Println("status: ok")
+	// Output:
+	// status: ok
+}
+`,
+			},
+			wantRule: "",
+		},
+		{
+			name: "ignore_comment_scoped_to_file",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/a.go": `package pkg
+
+// testlint:ignore example-coverage: ok
+func A() {}
+`,
+				"pkg/b.go": `package pkg
+
+
+func B() {}
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "promoted_embedded_method_required",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+type base struct{}
+func (b *base) Ping() {}
+type Client struct{ base }
+`,
+			},
+			wantRule: "example-coverage",
+		},
+		{
+			name: "ignore_comment_suppresses_symbol",
+			files: map[string]string{
+				"go.mod": "module example.com/testroot\n\ngo 1.24.0\n",
+				"pkg/pkg.go": `package pkg
+// testlint:ignore example-coverage: internal hook
+func Helper() {}
 `,
 			},
 			wantRule: "",

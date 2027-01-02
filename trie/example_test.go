@@ -8,910 +8,309 @@ import (
 	"github.com/lock14/collections/trie"
 )
 
-func ExampleNewMap() {
-	m := trie.NewMap[int]()
-	m.Set("apple", 1)
-	m.Set("app", 2)
-	m.Set("ape", 3)
-	m.Set("bat", 4)
-	v, ok := m.Get("app")
-	fmt.Printf("Get('app'): %d, %v\nSize: %d\n", v, ok, m.Len())
-	// Output:
-	// Get('app'): 2, true
-	// Size: 4
-}
+func ExampleStringMap() {
+	// Route HTTP request paths using longest-prefix and subtree queries.
+	routes := trie.NewMap[string]()
+	routes.Set("/", "home")
+	routes.Set("/api", "api-root")
+	routes.SetAll(maps.All(map[string]string{
+		"/api/v1/users":  "users-v1",
+		"/api/v1/orders": "orders-v1",
+		"/static/app.js": "assets",
+	}))
 
-func ExampleNewSet() {
-	s := trie.NewSet()
-	s.Add("go")
-	s.Add("golang")
-	s.Add("gopher")
-	s.Add("rust")
-	fmt.Println("Has prefix 'go':", s.HasPrefix("go"))
-	for elem := range s.ElementsWithPrefix("go") {
-		fmt.Println("-", elem)
+	handler, ok := routes.Get("/api/v1/users")
+	fmt.Printf("exact /api/v1/users: %s (found=%t)\n", handler, ok)
+	fmt.Printf("has /api: %t, hasPrefix /api/v1: %t, len: %d\n",
+		routes.Has("/api"), routes.HasPrefix("/api/v1"), routes.Len())
+
+	lk, lv, _ := routes.LongestPrefixOf("/api/v1/users/42")
+	sk, sv, _ := routes.ShortestPrefixOf("/api/v1/users/42")
+	fmt.Printf("longest match: %s -> %s\n", lk, lv)
+	fmt.Printf("shortest match: %s -> %s\n", sk, sv)
+
+	fmt.Printf("prefixes of /api/v1/users/42:")
+	for k, v := range routes.PrefixesOf("/api/v1/users/42") {
+		fmt.Printf(" %s=%s", k, v)
 	}
-	// Output:
-	// Has prefix 'go': true
-	// - go
-	// - golang
-	// - gopher
-}
+	fmt.Println()
 
-func ExampleNewSliceMap() {
-	m := trie.NewSliceMap[byte, string]()
-	m.Set([]byte{192, 168, 0, 1}, "router")
-	m.Set([]byte{192, 168, 0, 100}, "laptop")
-	k, v, ok := m.LongestPrefixOf([]byte{192, 168, 0, 100, 255})
-	fmt.Printf("Matched: %v -> %s (found: %v)\n", k, v, ok)
-	// Output:
-	// Matched: [192 168 0 100] -> laptop (found: true)
-}
-
-func ExampleNewSliceSet() {
-	s := trie.NewSliceSet[string]()
-	s.Add([]string{"usr", "local"})
-	s.Add([]string{"usr", "local", "bin"})
-	longest, ok := s.LongestPrefixOf([]string{"usr", "local", "bin", "go"})
-	fmt.Println(longest, ok)
-	// Output:
-	// [usr local bin] true
-}
-
-func ExampleStringMap_Set() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Set("b", 2)
-	fmt.Println(m)
-	// Output:
-	// map[a:1 b:2]
-}
-
-func ExampleStringMap_SetAll() {
-	m := trie.NewMap[int]()
-	m.SetAll(maps.All(map[string]int{"a": 1, "b": 2}))
-	fmt.Println(m)
-	// Output:
-	// map[a:1 b:2]
-}
-
-func ExampleStringMap_Get() {
-	m := trie.NewMap[int]()
-	m.Set("k", 42)
-	fmt.Println(m.Get("k"))
-	// Output:
-	// 42 true
-}
-
-func ExampleStringMap_Has() {
-	m := trie.NewMap[int]()
-	m.Set("k", 1)
-	fmt.Printf("has k: %v, has x: %v\n", m.Has("k"), m.Has("x"))
-	// Output:
-	// has k: true, has x: false
-}
-
-func ExampleStringMap_Delete() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Set("b", 2)
-	m.Delete("a")
-	fmt.Println(m)
-	// Output:
-	// map[b:2]
-}
-
-func ExampleStringMap_DeletePrefix() {
-	m := trie.NewMap[int]()
-	m.Set("tmp/a", 1)
-	m.Set("tmp/b", 2)
-	m.Set("var/log", 3)
-	m.DeletePrefix("tmp/")
-	fmt.Println(m)
-	// Output:
-	// map[var/log:3]
-}
-
-func ExampleStringMap_Clear() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Clear()
-	fmt.Println(m.Len(), m)
-	// Output:
-	// 0 map[]
-}
-
-func ExampleStringMap_Len() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Set("b", 2)
-	fmt.Println(m.Len())
-	// Output:
-	// 2
-}
-
-func ExampleStringMap_All() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Set("b", 2)
-	for k, v := range m.All() {
-		fmt.Printf("%s:%d\n", k, v)
+	fmt.Printf("keys with prefix /api/v1/: %v\n",
+		slices.Collect(routes.KeysWithPrefix("/api/v1/")))
+	fmt.Printf("values with prefix /api/v1/: %v\n",
+		slices.Collect(routes.ValuesWithPrefix("/api/v1/")))
+	fmt.Printf("entries with prefix /api/v1/:")
+	for k, v := range routes.EntriesWithPrefix("/api/v1/") {
+		fmt.Printf(" %s=%s", k, v)
 	}
-	// Output:
-	// a:1
-	// b:2
-}
+	fmt.Println()
 
-func ExampleStringMap_Keys() {
-	m := trie.NewMap[int]()
-	m.Set("b", 2)
-	m.Set("a", 1)
-	fmt.Println(slices.Collect(m.Keys()))
-	// Output:
-	// [a b]
-}
-
-func ExampleStringMap_Values() {
-	m := trie.NewMap[int]()
-	m.Set("b", 2)
-	m.Set("a", 1)
-	fmt.Println(slices.Collect(m.Values()))
-	// Output:
-	// [1 2]
-}
-
-func ExampleStringMap_HasPrefix() {
-	m := trie.NewMap[int]()
-	m.Set("alpha", 1)
-	fmt.Printf("prefix al: %v, prefix ga: %v\n", m.HasPrefix("al"), m.HasPrefix("ga"))
-	// Output:
-	// prefix al: true, prefix ga: false
-}
-
-func ExampleStringMap_KeysWithPrefix() {
-	m := trie.NewMap[int]()
-	m.Set("ape", 1)
-	m.Set("app", 2)
-	m.Set("bat", 3)
-	fmt.Println(slices.Collect(m.KeysWithPrefix("ap")))
-	// Output:
-	// [ape app]
-}
-
-func ExampleStringMap_ValuesWithPrefix() {
-	m := trie.NewMap[int]()
-	m.Set("app", 1)
-	m.Set("apple", 2)
-	m.Set("bat", 3)
-	fmt.Println(slices.Collect(m.ValuesWithPrefix("app")))
-	// Output:
-	// [1 2]
-}
-
-func ExampleStringMap_EntriesWithPrefix() {
-	m := trie.NewMap[int]()
-	m.Set("app", 1)
-	m.Set("apple", 2)
-	m.Set("bat", 3)
-	for k, v := range m.EntriesWithPrefix("app") {
-		fmt.Printf("%s:%d\n", k, v)
+	routes.Delete("/static/app.js")
+	routes.DeletePrefix("/api/v1/")
+	fmt.Printf("after pruning: %s\n", routes.String())
+	fmt.Printf("all keys: %v\n", slices.Collect(routes.Keys()))
+	fmt.Printf("all values: %v\n", slices.Collect(routes.Values()))
+	for k, v := range routes.All() {
+		fmt.Printf("entry: %s -> %s\n", k, v)
 	}
+
+	routes.Clear()
+	fmt.Printf("after clear len: %d\n", routes.Len())
 	// Output:
-	// app:1
-	// apple:2
-}
-
-func ExampleStringMap_LongestPrefixOf() {
-	m := trie.NewMap[int]()
-	m.Set("/api/", 1)
-	m.Set("/api/v1/users", 2)
-	fmt.Println(m.LongestPrefixOf("/api/v1/users/42"))
-	// Output:
-	// /api/v1/users 2 true
-}
-
-func ExampleStringMap_ShortestPrefixOf() {
-	m := trie.NewMap[string]()
-	m.Set("/api", "root")
-	m.Set("/api/v1", "v1")
-	fmt.Println(m.ShortestPrefixOf("/api/v1/items"))
-	// Output:
-	// /api root true
-}
-
-func ExampleStringMap_PrefixesOf() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	m.Set("ab", 2)
-	for k, v := range m.PrefixesOf("abc") {
-		fmt.Printf("%s:%d\n", k, v)
-	}
-	// Output:
-	// a:1
-	// ab:2
-}
-
-func ExampleStringMap_String() {
-	m := trie.NewMap[int]()
-	m.Set("a", 1)
-	fmt.Println(m.String())
-	// Output:
-	// map[a:1]
-}
-
-func ExampleStringSet_Add() {
-	s := trie.NewSet()
-	s.Add("go")
-	fmt.Println(s)
-	// Output:
-	// [go]
-}
-
-func ExampleStringSet_AddAll() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"b", "a"}))
-	fmt.Println(s)
-	// Output:
-	// [a b]
-}
-
-func ExampleStringSet_Delete() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "b"}))
-	s.Delete("a")
-	fmt.Println(s)
-	// Output:
-	// [b]
-}
-
-func ExampleStringSet_DeleteAll() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "b", "c"}))
-	s.DeleteAll(slices.Values([]string{"b"}))
-	fmt.Println(s)
-	// Output:
-	// [a c]
-}
-
-func ExampleStringSet_DeleteFunc() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "bb", "ccc"}))
-	s.DeleteFunc(func(v string) bool { return len(v) == 2 })
-	fmt.Println(s)
-	// Output:
-	// [a ccc]
-}
-
-func ExampleStringSet_RetainFunc() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "bb", "ccc"}))
-	s.RetainFunc(func(v string) bool { return len(v) >= 2 })
-	fmt.Println(s)
-	// Output:
-	// [bb ccc]
-}
-
-func ExampleStringSet_Union() {
-	a := trie.NewSet()
-	a.Add("a")
-	b := trie.NewSet()
-	b.Add("b")
-	a.Union(b)
-	fmt.Println(a)
-	// Output:
-	// [a b]
-}
-
-func ExampleStringSet_Intersect() {
-	a := trie.NewSet()
-	a.AddAll(slices.Values([]string{"a", "b"}))
-	b := trie.NewSet()
-	b.AddAll(slices.Values([]string{"b", "c"}))
-	a.Intersect(b)
-	fmt.Println(a)
-	// Output:
-	// [b]
-}
-
-func ExampleStringSet_Difference() {
-	a := trie.NewSet()
-	a.AddAll(slices.Values([]string{"a", "b"}))
-	b := trie.NewSet()
-	b.Add("b")
-	a.Difference(b)
-	fmt.Println(a)
-	// Output:
-	// [a]
-}
-
-func ExampleStringSet_Equal() {
-	a := trie.NewSet()
-	a.AddAll(slices.Values([]string{"a", "b"}))
-	b := trie.NewSet()
-	b.AddAll(slices.Values([]string{"b", "a"}))
-	c := trie.NewSet()
-	c.Add("a")
-	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
-	// Output:
-	// a==b: true, a==c: false
-}
-
-func ExampleStringSet_DeletePrefix() {
-	s := trie.NewSet()
-	s.Add("tmp/a")
-	s.Add("var/log")
-	s.DeletePrefix("tmp/")
-	fmt.Println(s)
-	// Output:
-	// [var/log]
-}
-
-func ExampleStringSet_Clear() {
-	s := trie.NewSet()
-	s.Add("a")
-	s.Clear()
-	fmt.Println(s.Len(), s)
-	// Output:
-	// 0 []
-}
-
-func ExampleStringSet_Has() {
-	s := trie.NewSet()
-	s.Add("a")
-	fmt.Printf("has a: %v, has b: %v\n", s.Has("a"), s.Has("b"))
-	// Output:
-	// has a: true, has b: false
-}
-
-func ExampleStringSet_HasAll() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "b", "c"}))
-	fmt.Printf("has {a,c}: %v, has {a,d}: %v\n",
-		s.HasAll(slices.Values([]string{"a", "c"})),
-		s.HasAll(slices.Values([]string{"a", "d"})))
-	// Output:
-	// has {a,c}: true, has {a,d}: false
-}
-
-func ExampleStringSet_Len() {
-	s := trie.NewSet()
-	s.Add("a")
-	fmt.Println(s.Len())
-	// Output:
-	// 1
-}
-
-func ExampleStringSet_All() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"b", "a"}))
-	fmt.Println(slices.Collect(s.All()))
-	// Output:
-	// [a b]
-}
-
-func ExampleStringSet_HasPrefix() {
-	s := trie.NewSet()
-	s.Add("alpha")
-	fmt.Printf("prefix al: %v, prefix zz: %v\n", s.HasPrefix("al"), s.HasPrefix("zz"))
-	// Output:
-	// prefix al: true, prefix zz: false
-}
-
-func ExampleStringSet_ElementsWithPrefix() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"app", "apple", "bat"}))
-	fmt.Println(slices.Collect(s.ElementsWithPrefix("app")))
-	// Output:
-	// [app apple]
-}
-
-func ExampleStringSet_LongestPrefixOf() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "ab"}))
-	fmt.Println(s.LongestPrefixOf("abc"))
-	// Output:
-	// ab true
-}
-
-func ExampleStringSet_ShortestPrefixOf() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "ab"}))
-	fmt.Println(s.ShortestPrefixOf("abc"))
-	// Output:
-	// a true
-}
-
-func ExampleStringSet_PrefixesOf() {
-	s := trie.NewSet()
-	s.AddAll(slices.Values([]string{"a", "ab"}))
-	fmt.Println(slices.Collect(s.PrefixesOf("abc")))
-	// Output:
-	// [a ab]
-}
-
-func ExampleStringSet_String() {
-	s := trie.NewSet()
-	s.Add("a")
-	fmt.Println(s.String())
-	// Output:
-	// [a]
-}
-
-func ExampleSliceMap_Set() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1, 2}, "a")
-	fmt.Println(m)
-	// Output:
-	// map[[1 2]:a]
-}
-
-func ExampleSliceMap_SetAll() {
-	m := trie.NewSliceMap[int, int]()
-	src := trie.NewSliceMap[int, int]()
-	src.Set([]int{1}, 10)
-	m.SetAll(src.All())
-	fmt.Println(m)
-	// Output:
-	// map[[1]:10]
-}
-
-func ExampleSliceMap_Get() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1, 2}, "ok")
-	fmt.Println(m.Get([]int{1, 2}))
-	// Output:
-	// ok true
-}
-
-func ExampleSliceMap_Has() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 1)
-	fmt.Printf("has [1]: %v, has [2]: %v\n", m.Has([]int{1}), m.Has([]int{2}))
-	// Output:
-	// has [1]: true, has [2]: false
-}
-
-func ExampleSliceMap_Delete() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 1)
-	m.Delete([]int{1})
-	fmt.Println(m.Len())
-	// Output:
-	// 0
-}
-
-func ExampleSliceMap_DeletePrefix() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1, 2}, 1)
-	m.Set([]int{2, 3}, 2)
-	m.DeletePrefix([]int{1})
-	fmt.Println(m)
-	// Output:
-	// map[[2 3]:2]
-}
-
-func ExampleSliceMap_Clear() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 1)
-	m.Clear()
-	fmt.Println(m.Len())
-	// Output:
-	// 0
-}
-
-func ExampleSliceMap_Len() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 1)
-	fmt.Println(m.Len())
-	// Output:
-	// 1
-}
-
-func ExampleSliceMap_All() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 10)
-	m.Set([]int{2}, 20)
-	for k, v := range m.All() {
-		fmt.Printf("%v:%d\n", k, v)
-	}
-	// Unordered output:
-	// [1]:10
-	// [2]:20
-}
-
-func ExampleSliceMap_Keys() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 10)
-	m.Set([]int{2}, 20)
-	for k := range m.Keys() {
-		fmt.Println(k)
-	}
-	// Unordered output:
-	// [1]
-	// [2]
-}
-
-func ExampleSliceMap_Values() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 10)
-	m.Set([]int{2}, 20)
-	for v := range m.Values() {
-		fmt.Println(v)
-	}
-	// Unordered output:
-	// 10
-	// 20
-}
-
-func ExampleSliceMap_HasPrefix() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1, 2}, 1)
-	fmt.Printf("prefix [1]: %v, prefix [9]: %v\n", m.HasPrefix([]int{1}), m.HasPrefix([]int{9}))
-	// Output:
-	// prefix [1]: true, prefix [9]: false
-}
-
-func ExampleSliceMap_KeysWithPrefix() {
-	m := trie.NewSliceMap[string, int]()
-	m.Set([]string{"svc", "api"}, 1)
-	m.Set([]string{"svc", "api", "v1"}, 2)
-	m.Set([]string{"db", "main"}, 3)
-	for k := range m.KeysWithPrefix([]string{"svc"}) {
-		fmt.Println(k)
-	}
-	// Unordered output:
-	// [svc api]
-	// [svc api v1]
-}
-
-func ExampleSliceMap_ValuesWithPrefix() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1, 2}, "a")
-	m.Set([]int{1, 3}, "b")
-	m.Set([]int{2}, "c")
-	for v := range m.ValuesWithPrefix([]int{1}) {
-		fmt.Println(v)
-	}
-	// Unordered output:
-	// a
-	// b
-}
-
-func ExampleSliceMap_EntriesWithPrefix() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1, 2}, "a")
-	m.Set([]int{2}, "b")
-	for k, v := range m.EntriesWithPrefix([]int{1}) {
-		fmt.Printf("%v:%s\n", k, v)
-	}
-	// Output:
-	// [1 2]:a
-}
-
-func ExampleSliceMap_LongestPrefixOf() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1}, "a")
-	m.Set([]int{1, 2}, "b")
-	fmt.Println(m.LongestPrefixOf([]int{1, 2, 3}))
-	// Output:
-	// [1 2] b true
-}
-
-func ExampleSliceMap_ShortestPrefixOf() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1}, "a")
-	m.Set([]int{1, 2}, "b")
-	fmt.Println(m.ShortestPrefixOf([]int{1, 2, 3}))
-	// Output:
-	// [1] a true
-}
-
-func ExampleSliceMap_PrefixesOf() {
-	m := trie.NewSliceMap[int, string]()
-	m.Set([]int{1}, "a")
-	m.Set([]int{1, 2}, "b")
-	for k, v := range m.PrefixesOf([]int{1, 2, 3}) {
-		fmt.Printf("%v:%s\n", k, v)
-	}
-	// Output:
-	// [1]:a
-	// [1 2]:b
-}
-
-func ExampleSliceMap_String() {
-	m := trie.NewSliceMap[int, int]()
-	m.Set([]int{1}, 2)
-	fmt.Println(m.String())
-	// Output:
-	// map[[1]:2]
-}
-
-func ExampleSliceSet_Add() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1, 2})
-	fmt.Println(s)
-	// Output:
-	// [[1 2]]
-}
-
-func ExampleSliceSet_AddAll() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {2}}))
-	fmt.Println(s.Len())
-	// Output:
-	// 2
-}
-
-func ExampleSliceSet_Delete() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1})
-	s.Delete([]int{1})
-	fmt.Println(s.Len())
-	// Output:
-	// 0
-}
-
-func ExampleSliceSet_DeleteAll() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {2}}))
-	s.DeleteAll(slices.Values([][]int{{1}}))
-	fmt.Println(s)
-	// Output:
-	// [[2]]
-}
-
-func ExampleSliceSet_DeleteFunc() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {1, 2}}))
-	s.DeleteFunc(func(k []int) bool { return len(k) == 2 })
-	fmt.Println(s)
-	// Output:
-	// [[1]]
-}
-
-func ExampleSliceSet_RetainFunc() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {1, 2}}))
-	s.RetainFunc(func(k []int) bool { return len(k) == 2 })
-	fmt.Println(s)
-	// Output:
-	// [[1 2]]
-}
-
-func ExampleSliceSet_Union() {
-	a := trie.NewSliceSet[int]()
-	a.Add([]int{1})
-	b := trie.NewSliceSet[int]()
-	b.Add([]int{2})
-	a.Union(b)
-	fmt.Println(a.Len())
-	// Output:
-	// 2
-}
-
-func ExampleSliceSet_Intersect() {
-	a := trie.NewSliceSet[int]()
-	a.AddAll(slices.Values([][]int{{1}, {2}}))
-	b := trie.NewSliceSet[int]()
-	b.Add([]int{2})
-	a.Intersect(b)
-	fmt.Println(a)
-	// Output:
-	// [[2]]
-}
-
-func ExampleSliceSet_Difference() {
-	a := trie.NewSliceSet[int]()
-	a.AddAll(slices.Values([][]int{{1}, {2}}))
-	b := trie.NewSliceSet[int]()
-	b.Add([]int{2})
-	a.Difference(b)
-	fmt.Println(a)
-	// Output:
-	// [[1]]
-}
-
-func ExampleSliceSet_Equal() {
-	a := trie.NewSliceSet[int]()
-	a.AddAll(slices.Values([][]int{{1}, {2}}))
-	b := trie.NewSliceSet[int]()
-	b.AddAll(slices.Values([][]int{{2}, {1}}))
-	c := trie.NewSliceSet[int]()
-	c.Add([]int{1})
-	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b), a.Equal(c))
-	// Output:
-	// a==b: true, a==c: false
-}
-
-func ExampleSliceSet_DeletePrefix() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1, 2})
-	s.Add([]int{2, 3})
-	s.DeletePrefix([]int{1})
-	fmt.Println(s)
-	// Output:
-	// [[2 3]]
-}
-
-func ExampleSliceSet_Clear() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1})
-	s.Clear()
-	fmt.Println(s.Len())
-	// Output:
-	// 0
-}
-
-func ExampleSliceSet_Has() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1})
-	fmt.Printf("has [1]: %v, has [2]: %v\n", s.Has([]int{1}), s.Has([]int{2}))
-	// Output:
-	// has [1]: true, has [2]: false
-}
-
-func ExampleSliceSet_HasAll() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {2}}))
-	fmt.Printf("has {[1]}: %v, has {[3]}: %v\n",
-		s.HasAll(slices.Values([][]int{{1}})),
-		s.HasAll(slices.Values([][]int{{3}})))
-	// Output:
-	// has {[1]}: true, has {[3]}: false
-}
-
-func ExampleSliceSet_Len() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1})
-	fmt.Println(s.Len())
-	// Output:
-	// 1
-}
-
-func ExampleSliceSet_All() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {2}}))
-	for elem := range s.All() {
-		fmt.Println(elem)
-	}
-	// Unordered output:
-	// [1]
-	// [2]
-}
-
-func ExampleSliceSet_HasPrefix() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1, 2})
-	fmt.Printf("prefix [1]: %v, prefix [9]: %v\n", s.HasPrefix([]int{1}), s.HasPrefix([]int{9}))
-	// Output:
-	// prefix [1]: true, prefix [9]: false
-}
-
-func ExampleSliceSet_ElementsWithPrefix() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{10, 0})
-	s.Add([]int{10, 1})
-	s.Add([]int{192, 168})
-	for elem := range s.ElementsWithPrefix([]int{10}) {
-		fmt.Println(elem)
-	}
-	// Unordered output:
-	// [10 0]
-	// [10 1]
-}
-
-func ExampleSliceSet_LongestPrefixOf() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {1, 2}}))
-	fmt.Println(s.LongestPrefixOf([]int{1, 2, 3}))
-	// Output:
-	// [1 2] true
-}
-
-func ExampleSliceSet_ShortestPrefixOf() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {1, 2}}))
-	fmt.Println(s.ShortestPrefixOf([]int{1, 2, 3}))
-	// Output:
-	// [1] true
-}
-
-func ExampleSliceSet_PrefixesOf() {
-	s := trie.NewSliceSet[int]()
-	s.AddAll(slices.Values([][]int{{1}, {1, 2}}))
-	for elem := range s.PrefixesOf([]int{1, 2, 3}) {
-		fmt.Println(elem)
-	}
-	// Output:
-	// [1]
-	// [1 2]
-}
-
-func ExampleSliceSet_String() {
-	s := trie.NewSliceSet[int]()
-	s.Add([]int{1})
-	fmt.Println(s.String())
-	// Output:
-	// [[1]]
+	// exact /api/v1/users: users-v1 (found=true)
+	// has /api: true, hasPrefix /api/v1: true, len: 5
+	// longest match: /api/v1/users -> users-v1
+	// shortest match: / -> home
+	// prefixes of /api/v1/users/42: /=home /api=api-root /api/v1/users=users-v1
+	// keys with prefix /api/v1/: [/api/v1/orders /api/v1/users]
+	// values with prefix /api/v1/: [orders-v1 users-v1]
+	// entries with prefix /api/v1/: /api/v1/orders=orders-v1 /api/v1/users=users-v1
+	// after pruning: map[/:home /api:api-root]
+	// all keys: [/ /api]
+	// all values: [home api-root]
+	// entry: / -> home
+	// entry: /api -> api-root
+	// after clear len: 0
 }
 
 func ExampleStringMap_GetBytes() {
-	m := trie.NewMap[int]()
-	m.Set("apple", 7)
-	v, ok := m.GetBytes([]byte("apple"))
-	fmt.Println(v, ok)
+	// Look up routes directly from a []byte request buffer without allocating.
+	routes := trie.NewMap[int]()
+	routes.Set("/api", 10)
+	routes.Set("/api/v2/items", 20)
+
+	rawPath := []byte("/api/v2/items/99")
+	code, ok := routes.GetBytes([]byte("/api"))
+	fmt.Printf("getBytes /api: %d (found=%t)\n", code, ok)
+	fmt.Printf("hasBytes /api: %t, hasPrefixBytes /api/v2: %t\n",
+		routes.HasBytes([]byte("/api")),
+		routes.HasPrefixBytes([]byte("/api/v2")))
+
+	lk, lv, _ := routes.LongestPrefixOfBytes(rawPath)
+	sk, sv, _ := routes.ShortestPrefixOfBytes(rawPath)
+	fmt.Printf("longestBytes: %s=%d\n", lk, lv)
+	fmt.Printf("shortestBytes: %s=%d\n", sk, sv)
 	// Output:
-	// 7 true
+	// getBytes /api: 10 (found=true)
+	// hasBytes /api: true, hasPrefixBytes /api/v2: true
+	// longestBytes: /api/v2/items=20
+	// shortestBytes: /api=10
 }
 
-func ExampleStringMap_HasBytes() {
-	m := trie.NewMap[int]()
-	m.Set("apple", 7)
-	fmt.Println("apple:", m.HasBytes([]byte("apple")), "pear:", m.HasBytes([]byte("pear")))
+func ExampleStringSet() {
+	// Index CLI commands for prefix completion and byte-slice matching.
+	cmds := trie.NewSet()
+	cmds.Add("go")
+	cmds.AddAll(slices.Values([]string{"go/build", "go/test", "rust/cargo"}))
+
+	fmt.Printf("all: %s (len=%d)\n", cmds.String(), cmds.Len())
+	fmt.Printf("has go: %t, hasAll {go,go/test}: %t\n",
+		cmds.Has("go"), cmds.HasAll(slices.Values([]string{"go", "go/test"})))
+	fmt.Printf("hasBytes go: %t, hasPrefixBytes go/: %t\n",
+		cmds.HasBytes([]byte("go")), cmds.HasPrefixBytes([]byte("go/")))
+	fmt.Printf("hasPrefix rust/: %t\n", cmds.HasPrefix("rust/"))
+	fmt.Printf("go/ completions: %v\n",
+		slices.Collect(cmds.ElementsWithPrefix("go/")))
+
+	lk, _ := cmds.LongestPrefixOf("go/test/unit")
+	sk, _ := cmds.ShortestPrefixOf("go/test/unit")
+	fmt.Printf("longest: %s, shortest: %s\n", lk, sk)
+
+	lkb, _ := cmds.LongestPrefixOfBytes([]byte("go/test/unit"))
+	skb, _ := cmds.ShortestPrefixOfBytes([]byte("go/test/unit"))
+	fmt.Printf("longestBytes: %s, shortestBytes: %s\n", lkb, skb)
+	fmt.Printf("prefixesOf go/test/unit: %v\n",
+		slices.Collect(cmds.PrefixesOf("go/test/unit")))
+
+	cmds.Delete("rust/cargo")
+	cmds.DeletePrefix("go/")
+	fmt.Printf("after prune: %v\n", slices.Collect(cmds.All()))
+
+	cmds.Clear()
+	fmt.Printf("after clear len: %d\n", cmds.Len())
 	// Output:
-	// apple: true pear: false
+	// all: [go go/build go/test rust/cargo] (len=4)
+	// has go: true, hasAll {go,go/test}: true
+	// hasBytes go: true, hasPrefixBytes go/: true
+	// hasPrefix rust/: true
+	// go/ completions: [go/build go/test]
+	// longest: go/test, shortest: go
+	// longestBytes: go/test, shortestBytes: go
+	// prefixesOf go/test/unit: [go go/test]
+	// after prune: [go]
+	// after clear len: 0
 }
 
-func ExampleStringMap_HasPrefixBytes() {
-	m := trie.NewMap[int]()
-	m.Set("apple", 7)
-	fmt.Println("app:", m.HasPrefixBytes([]byte("app")), "ban:", m.HasPrefixBytes([]byte("ban")))
+func ExampleStringSet_Union() {
+	// Manage allowed topic sets using set algebra and predicate pruning.
+	teamA := trie.NewSet()
+	teamA.AddAll(slices.Values([]string{"auth.login", "auth.logout", "tmp.debug"}))
+
+	teamB := trie.NewSet()
+	teamB.AddAll(slices.Values([]string{"auth.login", "billing.charge"}))
+
+	combined := trie.NewSet()
+	combined.Union(teamA)
+	combined.Union(teamB)
+	fmt.Printf("union: %s\n", combined)
+
+	shared := trie.NewSet()
+	shared.Union(teamA)
+	shared.Intersect(teamB)
+	fmt.Printf("intersect: %s\n", shared)
+
+	onlyA := trie.NewSet()
+	onlyA.Union(teamA)
+	onlyA.Difference(teamB)
+	onlyA.DeleteAll(slices.Values([]string{"tmp.debug"}))
+	onlyA.DeleteFunc(func(s string) bool { return s == "tmp.trace" })
+	onlyA.RetainFunc(func(s string) bool { return len(s) > 0 })
+	fmt.Printf("onlyA: %s\n", onlyA)
+
+	want := trie.NewSet()
+	want.Add("auth.logout")
+	fmt.Printf("equal want: %t\n", onlyA.Equal(want))
 	// Output:
-	// app: true ban: false
+	// union: [auth.login auth.logout billing.charge tmp.debug]
+	// intersect: [auth.login]
+	// onlyA: [auth.logout]
+	// equal want: true
 }
 
-func ExampleStringMap_LongestPrefixOfBytes() {
-	m := trie.NewMap[int]()
-	m.Set("app", 1)
-	m.Set("apple", 2)
-	k, v, ok := m.LongestPrefixOfBytes([]byte("applepie"))
-	fmt.Println(string(k), v, ok)
+func ExampleSliceMap() {
+	// Match hierarchical IPv4 byte prefixes to network zones.
+	zones := trie.NewSliceMap[byte, string]()
+	zones.Set([]byte{10}, "corp")
+	zones.Set([]byte{10, 0}, "corp-dmz")
+
+	extra := trie.NewSliceMap[byte, string]()
+	extra.Set([]byte{192, 168}, "office")
+	zones.SetAll(extra.All())
+
+	zone, ok := zones.Get([]byte{10, 0})
+	fmt.Printf("exact [10 0]: %s (found=%t)\n", zone, ok)
+	fmt.Printf("has [10]: %t, hasPrefix [10]: %t, len: %d\n",
+		zones.Has([]byte{10}), zones.HasPrefix([]byte{10}), zones.Len())
+
+	lk, lv, _ := zones.LongestPrefixOf([]byte{10, 0, 1, 5})
+	sk, sv, _ := zones.ShortestPrefixOf([]byte{10, 0, 1, 5})
+	fmt.Printf("longest: %v -> %s\n", lk, lv)
+	fmt.Printf("shortest: %v -> %s\n", sk, sv)
+
+	fmt.Printf("prefixes of [10 0 1 5]:")
+	for k, v := range zones.PrefixesOf([]byte{10, 0, 1, 5}) {
+		fmt.Printf(" %v=%s", k, v)
+	}
+	fmt.Println()
+
+	fmt.Printf("keys with prefix [10]:")
+	for k := range zones.KeysWithPrefix([]byte{10}) {
+		fmt.Printf(" %v", k)
+	}
+	fmt.Println()
+
+	fmt.Printf("values with prefix [10]:")
+	for v := range zones.ValuesWithPrefix([]byte{10}) {
+		fmt.Printf(" %s", v)
+	}
+	fmt.Println()
+
+	fmt.Printf("entries with prefix [10]:")
+	for k, v := range zones.EntriesWithPrefix([]byte{10}) {
+		fmt.Printf(" %v=%s", k, v)
+	}
+	fmt.Println()
+
+	zones.Delete([]byte{192, 168})
+	zones.DeletePrefix([]byte{10, 0})
+	fmt.Printf("after prune: %s\n", zones.String())
+	fmt.Printf("all count: keys=%d vals=%d\n",
+		len(slices.Collect(zones.Keys())),
+		len(slices.Collect(zones.Values())))
+	for k, v := range zones.All() {
+		fmt.Printf("remaining: %v -> %s\n", k, v)
+	}
+
+	zones.Clear()
+	fmt.Printf("after clear len: %d\n", zones.Len())
 	// Output:
-	// apple 2 true
+	// exact [10 0]: corp-dmz (found=true)
+	// has [10]: true, hasPrefix [10]: true, len: 3
+	// longest: [10 0] -> corp-dmz
+	// shortest: [10] -> corp
+	// prefixes of [10 0 1 5]: [10]=corp [10 0]=corp-dmz
+	// keys with prefix [10]: [10] [10 0]
+	// values with prefix [10]: corp corp-dmz
+	// entries with prefix [10]: [10]=corp [10 0]=corp-dmz
+	// after prune: map[[10]:corp]
+	// all count: keys=1 vals=1
+	// remaining: [10] -> corp
+	// after clear len: 0
 }
 
-func ExampleStringMap_ShortestPrefixOfBytes() {
-	m := trie.NewMap[int]()
-	m.Set("app", 1)
-	m.Set("apple", 2)
-	k, v, ok := m.ShortestPrefixOfBytes([]byte("applepie"))
-	fmt.Println(string(k), v, ok)
-	// Output:
-	// app 1 true
-}
+func ExampleSliceSet() {
+	// Track allowed directory path segments with prefix queries and set ops.
+	allowed := trie.NewSliceSet[string]()
+	allowed.Add([]string{"usr"})
+	allowed.AddAll(slices.Values([][]string{
+		{"usr", "local"},
+		{"usr", "local", "bin"},
+		{"tmp", "cache"},
+	}))
 
-func ExampleStringSet_HasBytes() {
-	s := trie.NewSet()
-	s.Add("go")
-	fmt.Println("go:", s.HasBytes([]byte("go")), "rust:", s.HasBytes([]byte("rust")))
-	// Output:
-	// go: true rust: false
-}
+	fmt.Printf("len: %d, has [usr]: %t, hasPrefix [usr local]: %t\n",
+		allowed.Len(),
+		allowed.Has([]string{"usr"}),
+		allowed.HasPrefix([]string{"usr", "local"}))
+	fmt.Printf("hasAll {[usr]}: %t\n",
+		allowed.HasAll(slices.Values([][]string{{"usr"}})))
 
-func ExampleStringSet_HasPrefixBytes() {
-	s := trie.NewSet()
-	s.Add("golang")
-	fmt.Println("go:", s.HasPrefixBytes([]byte("go")), "rs:", s.HasPrefixBytes([]byte("rs")))
-	// Output:
-	// go: true rs: false
-}
+	lk, _ := allowed.LongestPrefixOf([]string{"usr", "local", "bin", "go"})
+	sk, _ := allowed.ShortestPrefixOf([]string{"usr", "local", "bin", "go"})
+	fmt.Printf("longest: %v, shortest: %v\n", lk, sk)
 
-func ExampleStringSet_LongestPrefixOfBytes() {
-	s := trie.NewSet()
-	s.Add("app")
-	s.Add("apple")
-	k, ok := s.LongestPrefixOfBytes([]byte("applepie"))
-	fmt.Println(string(k), ok)
-	// Output:
-	// apple true
-}
+	fmt.Printf("prefixes:")
+	for p := range allowed.PrefixesOf([]string{"usr", "local", "bin", "go"}) {
+		fmt.Printf(" %v", p)
+	}
+	fmt.Println()
 
-func ExampleStringSet_ShortestPrefixOfBytes() {
-	s := trie.NewSet()
-	s.Add("app")
-	s.Add("apple")
-	k, ok := s.ShortestPrefixOfBytes([]byte("applepie"))
-	fmt.Println(string(k), ok)
+	fmt.Printf("under [usr local]: %d\n",
+		len(slices.Collect(allowed.ElementsWithPrefix([]string{"usr", "local"}))))
+
+	other := trie.NewSliceSet[string]()
+	other.Add([]string{"usr", "local"})
+	other.Add([]string{"opt", "pkg"})
+
+	common := trie.NewSliceSet[string]()
+	common.Union(allowed)
+	common.Intersect(other)
+	fmt.Printf("intersect: %s\n", common.String())
+
+	diff := trie.NewSliceSet[string]()
+	diff.Union(allowed)
+	diff.Difference(other)
+	diff.Delete([]string{"tmp", "cache"})
+	diff.DeleteAll(slices.Values([][]string{{"usr", "local", "bin"}}))
+	diff.DeletePrefix([]string{"nonexistent"})
+	diff.DeleteFunc(func(p []string) bool { return len(p) > 2 })
+	diff.RetainFunc(func(p []string) bool { return len(p) > 0 })
+	fmt.Printf("diff: %v\n", slices.Collect(diff.All()))
+
+	want := trie.NewSliceSet[string]()
+	want.Add([]string{"usr"})
+	fmt.Printf("equal want: %t\n", diff.Equal(want))
+
+	allowed.Clear()
+	fmt.Printf("after clear len: %d\n", allowed.Len())
 	// Output:
-	// app true
+	// len: 4, has [usr]: true, hasPrefix [usr local]: true
+	// hasAll {[usr]}: true
+	// longest: [usr local bin], shortest: [usr]
+	// prefixes: [usr] [usr local] [usr local bin]
+	// under [usr local]: 2
+	// intersect: [[usr local]]
+	// diff: [[usr]]
+	// equal want: true
+	// after clear len: 0
 }

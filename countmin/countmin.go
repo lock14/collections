@@ -25,9 +25,8 @@
 // [Sketch.UnmarshalBinary].
 //
 // Zero-value reads (Estimate, EstimateString, Total, Width, Depth, Compatible,
-// Clone, Clear, String) behave safely as an empty sketch. Unlike
-// bloom.BytesFilter, two zero-value [Sketch] instances report Compatible ==
-// false and Union panics on them. Calling MarshalBinary or AppendBinary on a
+// Clone, Clear, String) behave safely as an empty sketch. Two zero-value
+// [Sketch] instances report Compatible == false and Union panics on them. Calling MarshalBinary or AppendBinary on a
 // zero-value [Sketch] returns an error. Calling Add or AddString on a
 // zero-value [Sketch] panics. [New] and [NewWithParams] panic on invalid
 // bounds or overflow. [Sketch.Union] panics if the sketches are incompatible.
@@ -118,9 +117,8 @@ func NewWithParams(width, depth int) *Sketch {
 	}
 }
 
-// UnmarshalBinary decodes a Sketch previously encoded by MarshalBinary or
-// AppendBinary into s. It validates the magic bytes, version, reserved header
-// bytes, dimensions, payload length, and cell invariants. If decoding fails, s
+// UnmarshalBinary decodes a Sketch encoded by MarshalBinary or AppendBinary
+// into s. It validates the magic bytes, version, reserved header bytes, dimensions, payload length, and cell invariants. If decoding fails, s
 // is left unchanged.
 func (s *Sketch) UnmarshalBinary(data []byte) error {
 	if len(data) < wireHeaderSize {
