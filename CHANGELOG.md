@@ -3,6 +3,27 @@
 All notable changes to `github.com/lock14/collections` are documented in this file. This project adheres to
 [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2027-01-02
+
+### Added
+
+- **Signed DDSketch quantile estimation**:
+  - Added the `ddsketch` package providing a signed collapsing-lowest `Sketch` with bounded bin count,
+    configurable relative accuracy, and zero-value usability.
+  - Supports adding values, querying quantiles, merging with `Union`, and canonical binary serialization through
+    `encoding.BinaryMarshaler` and `encoding.BinaryUnmarshaler`.
+- **Stateful Aho-Corasick streaming API**:
+  - Added copyable `State` handles with `StartState` and `Step` for zero-allocation incremental scanning.
+  - Added match inspection methods `HasMatch`, `MatchCount`, `MatchesAt`, and `PatternLen`.
+
+### Changed
+
+- **Pre-1.0 security policy**:
+  - Simplified `SECURITY.md` to cover `main` and the latest `0.x` release with best-effort response expectations.
+- **Verification coverage**:
+  - Added `ddsketch` and streaming `ahocorasick` benchmarks, zero-allocation workload checks, algebraic-law
+    property tests, decoder fuzzing, and mutation-testing thresholds.
+
 ## [0.4.1] - 2027-01-02
 
 ### Changed
@@ -232,6 +253,7 @@ All notable changes to `github.com/lock14/collections` are documented in this fi
   - `graph` and `labeledgraph`: Separate compile-time `Undirected` and `Directed` graph types (`NewUndirected` and
     `NewDirected`), with `Edge[V, L]`, `SetLabel`, and `iter.Seq2[V, L]` adjacency iterators on labeled graphs.
 
+[0.5.0]: https://github.com/lock14/collections/compare/v0.4.1...v0.5.0
 [0.4.1]: https://github.com/lock14/collections/compare/v0.4.0...v0.4.1
 [0.4.0]: https://github.com/lock14/collections/compare/v0.3.0...v0.4.0
 [0.3.0]: https://github.com/lock14/collections/compare/v0.2.2...v0.3.0
