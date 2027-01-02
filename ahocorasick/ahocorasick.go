@@ -2,9 +2,7 @@
 // the Aho-Corasick automaton.
 //
 // [Matcher] scans input text in a single linear pass and reports every match,
-// including overlapping patterns. It compiles patterns into a byte-class flat
-// DFA when table size fits within a fixed memory cap, and falls back to a flat
-// sparse CSR automaton otherwise. It implements [fmt.Stringer] and performs
+// including overlapping patterns. It implements [fmt.Stringer] and performs
 // zero heap allocations during read operations ([Matcher.Contains],
 // [Matcher.ContainsString], [Matcher.Count], [Matcher.CountString],
 // [Matcher.FindAll], and [Matcher.FindAllString]). Choose ahocorasick for
@@ -15,8 +13,8 @@
 // Let M be the total byte length of all patterns, n be the byte length of the
 // searched text, and k be the number of reported matches:
 //
-//   - New, NewBytes: O(M * classCount) in DFA mode; O(M) in sparse fallback
-//     (treating byte alphabet |Σ| <= 256 as constant)
+//   - New, NewBytes: O(M * classCount) within the dense table cap; O(M) above
+//     it (treating byte alphabet |Σ| <= 256 as constant)
 //   - Contains, ContainsString, Count, CountString: O(n), 0 allocs/op
 //   - FindAll, FindAllString: O(n + k), 0 allocs/op
 //   - PatternCount: O(1)

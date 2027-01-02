@@ -94,6 +94,7 @@ func dirHasNonTestGo(dir string) (bool, error) {
 
 type localImporter struct {
 	root     string
+	modPath  string
 	fset     *token.FileSet
 	fallback types.Importer
 	cache    map[string]*types.Package
@@ -103,7 +104,11 @@ func (li *localImporter) Import(path string) (*types.Package, error) {
 	if pkg, ok := li.cache[path]; ok {
 		return pkg, nil
 	}
-	if !strings.HasPrefix(path, modulePath+"/") {
+	baseMod := li.modPath
+	if baseMod == "" {
+		baseMod = modulePath
+	}
+	if path != baseMod && !strings.HasPrefix(path, baseMod+"/") {
 		pkg, err := li.fallback.Import(path)
 		if err != nil {
 			return nil, err
@@ -112,8 +117,13 @@ func (li *localImporter) Import(path string) (*types.Package, error) {
 		return pkg, nil
 	}
 
-	rel := strings.TrimPrefix(path, modulePath+"/")
-	dir := filepath.Join(li.root, filepath.FromSlash(rel))
+	var dir string
+	if path == baseMod {
+		dir = li.root
+	} else {
+		rel := strings.TrimPrefix(path, baseMod+"/")
+		dir = filepath.Join(li.root, filepath.FromSlash(rel))
+	}
 	entries, err := os.ReadDir(dir)
 	if err != nil {
 		return nil, err

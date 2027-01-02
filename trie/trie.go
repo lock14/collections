@@ -10,9 +10,8 @@
 // # Variants and ordering
 //
 //   - String tries ([NewMap] and [NewSet]): Index string keys byte by byte and
-//     iterate in deterministic lexicographical byte order. Unsplit keys are
-//     stored directly; partial edge splits clone substrings so deleting a
-//     longer key releases its backing array.
+//     iterate in deterministic lexicographical byte order. Deleting longer
+//     keys releases unreferenced backing string memory.
 //   - Slice tries ([NewSliceMap] and [NewSliceSet]): Index []E keys for any
 //     comparable element type E, iterate in unspecified map order, and yield
 //     cloned slices so caller mutations cannot modify internal trie state.

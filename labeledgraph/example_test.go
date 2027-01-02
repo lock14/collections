@@ -1,524 +1,142 @@
 package labeledgraph_test
 
 import (
-	"cmp"
 	"fmt"
 	"slices"
 
-	"github.com/lock14/collections/hashset"
-	"github.com/lock14/collections/heap"
 	"github.com/lock14/collections/labeledgraph"
-	"github.com/lock14/collections/prioritymap"
 )
 
-func ExampleDirected_shortestPath() {
-	// Dijkstra's shortest path on a weighted directed graph using PriorityMap
-	// for clean O(log V) in-place distance relaxation without stale entries.
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 4)
-	g.AddEdge("A", "C", 2)
-	g.AddEdge("B", "C", 5)
-	g.AddEdge("B", "D", 10)
-	g.AddEdge("C", "E", 3)
-	g.AddEdge("E", "D", 4)
-	g.AddEdge("D", "F", 11)
+func ExampleDirected_serviceDependencies() {
+	// Track directed service calls annotated with latency in milliseconds.
+	g := labeledgraph.NewDirected[string, int](labeledgraph.WithCapacity(6))
+	g.AddVertex("metrics")
+	g.AddEdge("edge", "api", 12)
+	g.AddEdge("api", "auth", 8)
+	g.AddEdge("api", "db", 25)
 
-	start := "A"
-	pq := prioritymap.New[string, int]()
-	distances := map[string]int{start: 0}
-	previous := make(map[string]string)
-	pq.Set(start, 0)
+	updated := g.SetLabel("api", "auth", 5)
+	lat, foundLat := g.Label("api", "auth")
+	deg, _ := g.Degree("api")
+	inDeg, _ := g.InDegree("api")
+	outDeg, _ := g.OutDegree("api")
 
-	for pq.Len() > 0 {
-		vertex, dist, _ := pq.Pop()
-		for next, weight := range g.Successors(vertex) {
-			cand := dist + weight
-			if prev, seen := distances[next]; !seen || cand < prev {
-				distances[next] = cand
-				previous[next] = vertex
-				pq.Set(next, cand)
-			}
-		}
+	var succs []string
+	for to, ms := range g.Successors("api") {
+		succs = append(succs, fmt.Sprintf("%s(%dms)", to, ms))
 	}
-
-	for _, v := range []string{"A", "B", "C", "D", "E", "F"} {
-		fmt.Printf("Distance from %s to %s: %d\n", start, v, distances[v])
+	slices.Sort(succs)
+	var preds []string
+	for from, ms := range g.Predecessors("api") {
+		preds = append(preds, fmt.Sprintf("%s(%dms)", from, ms))
 	}
-	var path []string
-	for curr := "F"; curr != ""; curr = previous[curr] {
-		path = append(path, curr)
+	slices.Sort(preds)
+
+	fmt.Printf("vertices: %d, edges: %d, has metrics: %v, edge->api: %v\n",
+		g.VertexCount(), g.EdgeCount(), g.HasVertex("metrics"), g.HasEdge("edge", "api"))
+	fmt.Printf("updated api->auth: %v, latency: %dms (found=%v)\n",
+		updated, lat, foundLat)
+	fmt.Printf("api degree: %d (in=%d, out=%d), preds=%v, succs=%v\n",
+		deg, inDeg, outDeg, preds, succs)
+	// Output:
+	// vertices: 5, edges: 3, has metrics: true, edge->api: true
+	// updated api->auth: true, latency: 5ms (found=true)
+	// api degree: 3 (in=1, out=2), preds=[edge(12ms)], succs=[auth(5ms) db(25ms)]
+}
+
+func ExampleDirected_editAndCompare() {
+	// Clone a labeled directed graph, compare with a label equality
+	// predicate, delete elements, and clear.
+	a := labeledgraph.NewDirected[string, string]()
+	a.AddEdge("Alice", "Bob", "knows")
+	a.AddEdge("Bob", "Carol", "likes")
+	b := a.Clone()
+	eq := func(x, y string) bool { return x == y }
+
+	sameBefore := a.Equal(b, eq)
+	b.DeleteEdge("Bob", "Carol")
+	b.DeleteVertex("Carol")
+	sameAfter := a.Equal(b, eq)
+
+	verts := slices.Collect(a.Vertices())
+	slices.Sort(verts)
+	var edges []string
+	for e := range a.Edges() {
+		edges = append(edges, fmt.Sprintf("%s-%s->%s", e.From, e.Label, e.To))
 	}
-	slices.Reverse(path)
-	fmt.Printf("Shortest path to F: %v\n", path)
+	slices.Sort(edges)
 
+	fmt.Printf("graph: %s, vertices=%v, edges=%v\n", a.String(), verts, edges)
+	fmt.Printf("equal before edit: %v, after edit: %v\n", sameBefore, sameAfter)
+
+	b.Clear()
+	fmt.Printf("after clear: %s (vertices=%d, edges=%d)\n",
+		b.String(), b.VertexCount(), b.EdgeCount())
 	// Output:
-	// Distance from A to A: 0
-	// Distance from A to B: 4
-	// Distance from A to C: 2
-	// Distance from A to D: 9
-	// Distance from A to E: 5
-	// Distance from A to F: 20
-	// Shortest path to F: [A C E D F]
+	// graph: digraph[Alice -> Bob: knows, Bob -> Carol: likes], vertices=[Alice Bob Carol], edges=[Alice-knows->Bob Bob-likes->Carol]
+	// equal before edit: true, after edit: false
+	// after clear: digraph[] (vertices=0, edges=0)
 }
 
-func ExampleUndirected_minimumSpanningTree() {
-	// Prim's Minimum Spanning Tree on a weighted undirected graph.
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 4)
-	g.AddEdge("A", "H", 8)
-	g.AddEdge("B", "C", 8)
-	g.AddEdge("B", "H", 11)
-	g.AddEdge("C", "I", 2)
-	g.AddEdge("C", "F", 4)
-	g.AddEdge("C", "D", 7)
-	g.AddEdge("D", "E", 9)
-	g.AddEdge("D", "F", 14)
-	g.AddEdge("E", "F", 10)
-	g.AddEdge("F", "G", 2)
-	g.AddEdge("G", "I", 6)
-	g.AddEdge("G", "H", 1)
-	g.AddEdge("H", "I", 7)
+func ExampleUndirected_roadNetwork() {
+	// Model symmetric road segments weighted by distance in kilometers.
+	roads := labeledgraph.NewUndirected[string, int](labeledgraph.WithCapacity(6))
+	roads.AddVertex("island")
+	roads.AddEdge("north", "hub", 10)
+	roads.AddEdge("hub", "south", 15)
 
-	pq := heap.NewFunc[labeledgraph.Edge[string, int]](
-		func(a, b labeledgraph.Edge[string, int]) int {
-			return cmp.Compare(a.Label, b.Label)
-		},
-	)
-	visited := hashset.New[string]()
-	mstEdges := 0
-	totalCost := 0
+	updated := roads.SetLabel("south", "hub", 12)
+	dist, found := roads.Label("hub", "south")
+	deg, _ := roads.Degree("hub")
 
-	start := "A"
-	visited.Add(start)
-	for to, weight := range g.Neighbors(start) {
-		pq.Push(labeledgraph.Edge[string, int]{From: start, To: to, Label: weight})
+	var neighbors []string
+	for n, km := range roads.Neighbors("hub") {
+		neighbors = append(neighbors, fmt.Sprintf("%s(%dkm)", n, km))
 	}
+	slices.Sort(neighbors)
 
-	for pq.Len() > 0 {
-		e, _ := pq.Pop()
-		if visited.Has(e.To) {
-			continue
-		}
-		visited.Add(e.To)
-		mstEdges++
-		totalCost += e.Label
-		for next, weight := range g.Neighbors(e.To) {
-			if !visited.Has(next) {
-				pq.Push(labeledgraph.Edge[string, int]{From: e.To, To: next, Label: weight})
-			}
-		}
-	}
-
-	fmt.Printf("Total MST Cost: %d\n", totalCost)
-	fmt.Printf("MST Edge Count: %d\n", mstEdges)
-
+	fmt.Printf("vertices: %d, edges: %d, has island: %v, south-hub: %v\n",
+		roads.VertexCount(), roads.EdgeCount(),
+		roads.HasVertex("island"), roads.HasEdge("south", "hub"))
+	fmt.Printf("updated south-hub: %v, distance: %dkm (found=%v)\n",
+		updated, dist, found)
+	fmt.Printf("hub degree: %d, neighbors=%v\n", deg, neighbors)
 	// Output:
-	// Total MST Cost: 37
-	// MST Edge Count: 8
+	// vertices: 4, edges: 2, has island: true, south-hub: true
+	// updated south-hub: true, distance: 12km (found=true)
+	// hub degree: 2, neighbors=[north(10km) south(12km)]
 }
 
-func ExampleDirected_relationships() {
-	// Create a directed graph with string vertices and string edge labels
-	// (relationships).
-	g := labeledgraph.NewDirected[string, string]()
-
-	g.AddEdge("Alice", "Bob", "Knows")
-	g.AddEdge("Bob", "Charlie", "Likes")
-	g.AddEdge("Alice", "Charlie", "Dislikes")
-
-	for to, rel := range g.Successors("Alice") {
-		fmt.Printf("Alice %s %s\n", rel, to)
-	}
-
-	// Unordered output:
-	// Alice Knows Bob
-	// Alice Dislikes Charlie
-}
-
-func ExampleNewUndirected() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	fmt.Println(g.Label("A", "B"))
-	// Output:
-	// 5 true
-}
-
-func ExampleNewDirected() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	fmt.Printf("A->B: %v, B->A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
-	// Output:
-	// A->B: true, B->A: false
-}
-
-func ExampleWithCapacity() {
-	g := labeledgraph.NewDirected[string, int](labeledgraph.WithCapacity(16))
-	g.AddEdge("A", "B", 1)
-	fmt.Println(g.VertexCount(), g.EdgeCount())
-	// Output:
-	// 2 1
-}
-
-func ExampleUndirected_AddVertex() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddVertex("A")
-	fmt.Printf("has A: %v, vertices: %d\n", g.HasVertex("A"), g.VertexCount())
-	// Output:
-	// has A: true, vertices: 1
-}
-
-func ExampleUndirected_DeleteVertex() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	g.DeleteVertex("A")
-	fmt.Println(g.VertexCount(), g.EdgeCount())
-	// Output:
-	// 1 0
-}
-
-func ExampleUndirected_AddEdge() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 10)
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 1
-}
-
-func ExampleUndirected_DeleteEdge() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 10)
-	g.DeleteEdge("A", "B")
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 0
-}
-
-func ExampleUndirected_HasVertex() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddVertex("A")
-	fmt.Printf("has A: %v, has B: %v\n", g.HasVertex("A"), g.HasVertex("B"))
-	// Output:
-	// has A: true, has B: false
-}
-
-func ExampleUndirected_HasEdge() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 3)
-	fmt.Printf("A-B: %v, B-A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
-	// Output:
-	// A-B: true, B-A: true
-}
-
-func ExampleUndirected_Label() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 7)
-	fmt.Println(g.Label("B", "A"))
-	// Output:
-	// 7 true
-}
-
-func ExampleUndirected_SetLabel() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 7)
-	ok := g.SetLabel("A", "B", 9)
-	lbl, _ := g.Label("B", "A")
-	fmt.Println(ok, lbl)
-	// Output:
-	// true 9
-}
-
-func ExampleUndirected_VertexCount() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	fmt.Println(g.VertexCount())
-	// Output:
-	// 2
-}
-
-func ExampleUndirected_EdgeCount() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 1
-}
-
-func ExampleUndirected_Degree() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	g.AddEdge("A", "C", 2)
-	fmt.Println(g.Degree("A"))
-	// Output:
-	// 2 true
-}
-
-func ExampleUndirected_Vertices() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	for v := range g.Vertices() {
-		fmt.Println(v)
-	}
-	// Unordered output:
-	// A
-	// B
-}
-
-func ExampleUndirected_Neighbors() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	g.AddEdge("A", "C", 2)
-	for n, w := range g.Neighbors("A") {
-		fmt.Printf("%s:%d\n", n, w)
-	}
-	// Unordered output:
-	// B:1
-	// C:2
-}
-
-func ExampleUndirected_Edges() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	for e := range g.Edges() {
-		fmt.Printf("%s-%s:%d\n", e.From, e.To, e.Label)
-	}
-	// Output:
-	// A-B:5
-}
-
-func ExampleUndirected_Clone() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	cp := g.Clone()
-	cp.AddVertex("C")
-	fmt.Println(g.VertexCount(), cp.VertexCount())
-	// Output:
-	// 2 3
-}
-
-func ExampleUndirected_Equal() {
+func ExampleUndirected_editAndCompare() {
+	// Clone a labeled undirected graph, verify label-sensitive equality,
+	// delete an edge and vertex, then reset.
 	a := labeledgraph.NewUndirected[string, int]()
 	a.AddEdge("A", "B", 5)
-	b := labeledgraph.NewUndirected[string, int]()
-	b.AddEdge("B", "A", 5)
-	c := labeledgraph.NewUndirected[string, int]()
-	c.AddEdge("A", "B", 9)
+	a.AddEdge("B", "C", 8)
+	b := a.Clone()
 	eq := func(x, y int) bool { return x == y }
-	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b, eq), a.Equal(c, eq))
-	// Output:
-	// a==b: true, a==c: false
-}
 
-func ExampleUndirected_Clear() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	g.Clear()
-	fmt.Println(g.VertexCount(), g.EdgeCount())
-	// Output:
-	// 0 0
-}
+	sameBefore := a.Equal(b, eq)
+	b.DeleteEdge("B", "C")
+	b.DeleteVertex("C")
+	sameAfter := a.Equal(b, eq)
 
-func ExampleUndirected_String() {
-	g := labeledgraph.NewUndirected[string, int]()
-	g.AddVertex("A")
-	fmt.Println(g.String())
-	// Output:
-	// graph[A]
-}
-
-func ExampleDirected_AddVertex() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddVertex("A")
-	fmt.Printf("has A: %v, vertices: %d\n", g.HasVertex("A"), g.VertexCount())
-	// Output:
-	// has A: true, vertices: 1
-}
-
-func ExampleDirected_DeleteVertex() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	g.DeleteVertex("A")
-	fmt.Println(g.VertexCount(), g.EdgeCount())
-	// Output:
-	// 1 0
-}
-
-func ExampleDirected_AddEdge() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 10)
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 1
-}
-
-func ExampleDirected_DeleteEdge() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 10)
-	g.DeleteEdge("A", "B")
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 0
-}
-
-func ExampleDirected_HasVertex() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddVertex("A")
-	fmt.Printf("has A: %v, has B: %v\n", g.HasVertex("A"), g.HasVertex("B"))
-	// Output:
-	// has A: true, has B: false
-}
-
-func ExampleDirected_HasEdge() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 3)
-	fmt.Printf("A->B: %v, B->A: %v\n", g.HasEdge("A", "B"), g.HasEdge("B", "A"))
-	// Output:
-	// A->B: true, B->A: false
-}
-
-func ExampleDirected_Label() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 7)
-	fmt.Println(g.Label("A", "B"))
-	// Output:
-	// 7 true
-}
-
-func ExampleDirected_SetLabel() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 7)
-	ok := g.SetLabel("A", "B", 9)
-	lbl, _ := g.Label("A", "B")
-	fmt.Println(ok, lbl)
-	// Output:
-	// true 9
-}
-
-func ExampleDirected_VertexCount() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	fmt.Println(g.VertexCount())
-	// Output:
-	// 2
-}
-
-func ExampleDirected_EdgeCount() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	fmt.Println(g.EdgeCount())
-	// Output:
-	// 1
-}
-
-func ExampleDirected_Degree() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	g.AddEdge("C", "A", 2)
-	fmt.Println(g.Degree("A"))
-	// Output:
-	// 2 true
-}
-
-func ExampleDirected_InDegree() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	inB, okB := g.InDegree("B")
-	inA, okA := g.InDegree("A")
-	fmt.Printf("in(B): %d (ok=%v), in(A): %d (ok=%v)\n", inB, okB, inA, okA)
-	// Output:
-	// in(B): 1 (ok=true), in(A): 0 (ok=true)
-}
-
-func ExampleDirected_OutDegree() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	outA, okA := g.OutDegree("A")
-	outB, okB := g.OutDegree("B")
-	fmt.Printf("out(A): %d (ok=%v), out(B): %d (ok=%v)\n", outA, okA, outB, okB)
-	// Output:
-	// out(A): 1 (ok=true), out(B): 0 (ok=true)
-}
-
-func ExampleDirected_Vertices() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 1)
-	for v := range g.Vertices() {
-		fmt.Println(v)
+	verts := slices.Collect(a.Vertices())
+	slices.Sort(verts)
+	var edges []string
+	for e := range a.Edges() {
+		edges = append(edges, fmt.Sprintf("%s-%s:%d", e.From, e.To, e.Label))
 	}
-	// Unordered output:
-	// A
-	// B
-}
+	slices.Sort(edges)
 
-func ExampleDirected_Successors() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 4)
-	g.AddEdge("A", "C", 2)
-	for to, w := range g.Successors("A") {
-		fmt.Printf("%s:%d\n", to, w)
-	}
-	// Unordered output:
-	// B:4
-	// C:2
-}
+	fmt.Printf("graph: %s, vertices=%v, edges=%v\n", a.String(), verts, edges)
+	fmt.Printf("equal before edit: %v, after edit: %v\n", sameBefore, sameAfter)
 
-func ExampleDirected_Predecessors() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "C", 4)
-	g.AddEdge("B", "C", 2)
-	for from, w := range g.Predecessors("C") {
-		fmt.Printf("%s:%d\n", from, w)
-	}
-	// Unordered output:
-	// A:4
-	// B:2
-}
-
-func ExampleDirected_Edges() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	for e := range g.Edges() {
-		fmt.Printf("%s->%s:%d\n", e.From, e.To, e.Label)
-	}
+	b.Clear()
+	fmt.Printf("after clear: %s (vertices=%d, edges=%d)\n",
+		b.String(), b.VertexCount(), b.EdgeCount())
 	// Output:
-	// A->B:5
-}
-
-func ExampleDirected_Clone() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	cp := g.Clone()
-	cp.AddVertex("C")
-	fmt.Println(g.VertexCount(), cp.VertexCount())
-	// Output:
-	// 2 3
-}
-
-func ExampleDirected_Equal() {
-	a := labeledgraph.NewDirected[string, int]()
-	a.AddEdge("A", "B", 5)
-	b := labeledgraph.NewDirected[string, int]()
-	b.AddEdge("A", "B", 5)
-	c := labeledgraph.NewDirected[string, int]()
-	c.AddEdge("B", "A", 5)
-	eq := func(x, y int) bool { return x == y }
-	fmt.Printf("a==b: %v, a==c: %v\n", a.Equal(b, eq), a.Equal(c, eq))
-	// Output:
-	// a==b: true, a==c: false
-}
-
-func ExampleDirected_Clear() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddEdge("A", "B", 5)
-	g.Clear()
-	fmt.Println(g.VertexCount(), g.EdgeCount())
-	// Output:
-	// 0 0
-}
-
-func ExampleDirected_String() {
-	g := labeledgraph.NewDirected[string, int]()
-	g.AddVertex("A")
-	fmt.Println(g.String())
-	// Output:
-	// digraph[A]
+	// graph: graph[A - B: 5, B - C: 8], vertices=[A B C], edges=[A-B:5 B-C:8]
+	// equal before edit: true, after edit: false
+	// after clear: graph[] (vertices=0, edges=0)
 }

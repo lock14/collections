@@ -1,10 +1,8 @@
 // Package graph provides generic unlabeled undirected and directed graphs.
 //
-// [Undirected] and [Directed] implement [fmt.Stringer] and embed
-// [labeledgraph.Undirected] and [labeledgraph.Directed] storage by value with
-// zero-sized edge labels. Encoding directedness in separate types gives
-// algorithms compile-time guarantees and keeps each method set focused. When
-// edges carry weights or labels, use package labeledgraph.
+// [Undirected] and [Directed] store vertices of comparable type V with
+// unlabeled edges and implement [fmt.Stringer]. When edges carry weights or
+// labels, use package labeledgraph.
 //
 // # Complexity
 //

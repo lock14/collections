@@ -3,9 +3,12 @@ package testlint
 import (
 	"fmt"
 	"go/ast"
+	"go/importer"
 	"go/parser"
 	"go/token"
+	"go/types"
 	"io/fs"
+	"os"
 	"path/filepath"
 	"strconv"
 	"strings"
@@ -25,6 +28,7 @@ func (f Finding) String() string {
 }
 
 type ignoreEntry struct {
+	file   string
 	line   int
 	rule   string
 	reason string
@@ -32,21 +36,25 @@ type ignoreEntry struct {
 
 // CheckDir scans all Go files under root (skipping testdata and hidden
 // directories such as .git and .jj) and returns every test-hygiene violation,
-// including missing Example* coverage for exported constructors, functions, and
-// methods in non-internal packages.
+// including exported constructors, functions, and methods in non-internal
+// packages that are never exercised in any Example* function.
 func CheckDir(root string) ([]Finding, error) {
+	absRoot, err := filepath.Abs(root)
+	if err != nil {
+		return nil, err
+	}
 	fset := token.NewFileSet()
 	var findings []Finding
 
 	pkgs := make(map[string]*pkgExampleInfo)
 
-	err := filepath.WalkDir(root, func(path string, d fs.DirEntry, err error) error {
+	err = filepath.WalkDir(absRoot, func(path string, d fs.DirEntry, err error) error {
 		if err != nil {
 			return err
 		}
 		if d.IsDir() {
 			name := d.Name()
-			if path != root && (strings.HasPrefix(name, ".") || name == "testdata") {
+			if path != absRoot && (strings.HasPrefix(name, ".") || name == "testdata" || name == "api" || name == "skills") {
 				return filepath.SkipDir
 			}
 			return nil
@@ -59,7 +67,7 @@ func CheckDir(root string) ([]Finding, error) {
 			return parseErr
 		}
 		rel := path
-		if r, rErr := filepath.Rel(root, path); rErr == nil {
+		if r, rErr := filepath.Rel(absRoot, path); rErr == nil {
 			rel = filepath.ToSlash(r)
 		}
 		if strings.HasSuffix(d.Name(), "_test.go") {
@@ -71,18 +79,19 @@ func CheckDir(root string) ([]Finding, error) {
 		}
 		info := pkgs[pkgDir]
 		if info == nil {
-			info = &pkgExampleInfo{examples: make(map[string]bool)}
+			info = &pkgExampleInfo{
+				dir: filepath.Dir(path),
+			}
 			pkgs[pkgDir] = info
 		}
 		if strings.HasSuffix(d.Name(), "_test.go") {
-			for _, decl := range file.Decls {
-				fn, ok := decl.(*ast.FuncDecl)
-				if ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Example") {
-					info.examples[fn.Name.Name] = true
-				}
+			if fileHasExample(file) {
+				info.exampleFiles = append(info.exampleFiles, file)
 			}
 			return nil
 		}
+		info.srcFiles = append(info.srcFiles, file)
+		info.srcRels = append(info.srcRels, rel)
 		var ignoreFindings []Finding
 		ignores := parseIgnores(fset, file.Comments, rel, &ignoreFindings)
 		findings = append(findings, ignoreFindings...)
@@ -91,63 +100,164 @@ func CheckDir(root string) ([]Finding, error) {
 				info.ignores = append(info.ignores, ig)
 			}
 		}
-		for _, decl := range file.Decls {
-			fn, ok := decl.(*ast.FuncDecl)
-			if !ok || !fn.Name.IsExported() {
-				continue
-			}
-			var symName string
-			if fn.Recv == nil || len(fn.Recv.List) == 0 {
-				symName = fn.Name.Name
-			} else {
-				recvName := receiverTypeName(fn.Recv.List[0].Type)
-				if recvName == "" || !ast.IsExported(recvName) {
-					continue
-				}
-				symName = recvName + "_" + fn.Name.Name
-			}
-			info.syms = append(info.syms, exportedSym{
-				file: rel,
-				line: fset.Position(fn.Pos()).Line,
-				name: symName,
-			})
-		}
 		return nil
 	})
 	if err != nil {
 		return nil, err
 	}
 
-	return append(findings, checkExampleCoverage(pkgs)...), nil
-}
-
-type exportedSym struct {
-	file string
-	line int
-	name string
+	covFindings, err := checkExampleCoverage(absRoot, fset, pkgs)
+	if err != nil {
+		return nil, err
+	}
+	return append(findings, covFindings...), nil
 }
 
 type pkgExampleInfo struct {
-	syms     []exportedSym
-	ignores  []ignoreEntry
-	examples map[string]bool
+	dir          string
+	srcFiles     []*ast.File
+	srcRels      []string
+	exampleFiles []*ast.File
+	ignores      []ignoreEntry
 }
 
-func checkExampleCoverage(pkgs map[string]*pkgExampleInfo) []Finding {
+func fileHasExample(file *ast.File) bool {
+	for _, decl := range file.Decls {
+		fn, ok := decl.(*ast.FuncDecl)
+		if ok && fn.Recv == nil && strings.HasPrefix(fn.Name.Name, "Example") && fn.Body != nil {
+			return true
+		}
+	}
+	return false
+}
+
+func detectModulePath(root string) string {
+	data, err := os.ReadFile(filepath.Join(root, "go.mod"))
+	if err != nil {
+		return "example.com/testroot"
+	}
+	for _, line := range strings.Split(string(data), "\n") {
+		line = strings.TrimSpace(line)
+		if strings.HasPrefix(line, "module ") {
+			return strings.TrimSpace(strings.TrimPrefix(line, "module "))
+		}
+	}
+	return "example.com/testroot"
+}
+
+func checkExampleCoverage(root string, fset *token.FileSet, pkgs map[string]*pkgExampleInfo) ([]Finding, error) {
+	modPath := detectModulePath(root)
+	imp := &localImporter{
+		root:     root,
+		modPath:  modPath,
+		fset:     fset,
+		fallback: importer.Default(),
+		cache:    make(map[string]*types.Package),
+	}
+
 	var findings []Finding
-	for _, info := range pkgs {
-		for _, sym := range info.syms {
-			if symIgnored(info.ignores, sym.line) {
+	for pkgDir, info := range pkgs {
+		if len(info.srcFiles) == 0 {
+			continue
+		}
+		pkgPath := modPath
+		if pkgDir != "." {
+			pkgPath = modPath + "/" + pkgDir
+		}
+		pkgName := info.srcFiles[0].Name.Name
+		var inPkgExamples, extPkgExamples []*ast.File
+		for _, ef := range info.exampleFiles {
+			if ef.Name.Name == pkgName+"_test" {
+				extPkgExamples = append(extPkgExamples, ef)
+			} else {
+				inPkgExamples = append(inPkgExamples, ef)
+			}
+		}
+
+		// Type-check source files (plus any in-package example files) so
+		// example references resolve to the declared *types.Func origins.
+		allInPkg := make([]*ast.File, 0, len(info.srcFiles)+len(inPkgExamples))
+		allInPkg = append(allInPkg, info.srcFiles...)
+		allInPkg = append(allInPkg, inPkgExamples...)
+		inInfo := &types.Info{
+			Uses:       make(map[*ast.Ident]types.Object),
+			Selections: make(map[*ast.SelectorExpr]*types.Selection),
+		}
+		cfg := types.Config{Importer: imp}
+		pkg, err := cfg.Check(pkgPath, fset, allInPkg, inInfo)
+		if err != nil {
+			return nil, fmt.Errorf("type-check %s: %w", pkgPath, err)
+		}
+		imp.cache[pkgPath] = pkg
+
+		covered := make(map[*types.Func]bool)
+		markExampleCalls(inPkgExamples, inInfo, covered)
+
+		if len(extPkgExamples) > 0 {
+			extInfo := &types.Info{
+				Uses:       make(map[*ast.Ident]types.Object),
+				Selections: make(map[*ast.SelectorExpr]*types.Selection),
+			}
+			if _, err := cfg.Check(pkgPath+"_test", fset, extPkgExamples, extInfo); err != nil {
+				return nil, fmt.Errorf("type-check %s_test: %w", pkgPath, err)
+			}
+			markExampleCalls(extPkgExamples, extInfo, covered)
+		}
+
+		scope := pkg.Scope()
+		for _, name := range scope.Names() {
+			obj := scope.Lookup(name)
+			if !obj.Exported() {
 				continue
 			}
-			exact := "Example" + sym.name
-			prefix := exact + "_"
-			if !hasExample(info.examples, exact, prefix) {
+			findings = append(findings, checkPkgExportedObj(root, fset, info.ignores, obj, covered)...)
+		}
+	}
+	return findings, nil
+}
+
+func checkPkgExportedObj(
+	root string,
+	fset *token.FileSet,
+	ignores []ignoreEntry,
+	obj types.Object,
+	covered map[*types.Func]bool,
+) []Finding {
+	var findings []Finding
+	switch o := obj.(type) {
+	case *types.Func:
+		rel := relPos(root, fset, o.Pos())
+		line := fset.Position(o.Pos()).Line
+		if !covered[o.Origin()] && !symIgnored(ignores, rel, line) {
+			findings = append(findings, Finding{
+				File:    rel,
+				Line:    line,
+				Rule:    "example-coverage",
+				Message: fmt.Sprintf("exported symbol %s is never exercised in any Example* function", o.Name()),
+			})
+		}
+	case *types.TypeName:
+		if o.IsAlias() {
+			return nil
+		}
+		named, ok := o.Type().(*types.Named)
+		if !ok {
+			return nil
+		}
+		mset := types.NewMethodSet(types.NewPointer(named))
+		for i := range mset.Len() {
+			m, ok := mset.At(i).Obj().(*types.Func)
+			if !ok || !m.Exported() {
+				continue
+			}
+			rel := relPos(root, fset, m.Pos())
+			line := fset.Position(m.Pos()).Line
+			if !covered[m.Origin()] && !symIgnored(ignores, rel, line) {
 				findings = append(findings, Finding{
-					File:    sym.file,
-					Line:    sym.line,
+					File:    rel,
+					Line:    line,
 					Rule:    "example-coverage",
-					Message: fmt.Sprintf("exported symbol %s is missing an %s or %s* example", sym.name, exact, prefix),
+					Message: fmt.Sprintf("exported symbol %s.%s is never exercised in any Example* function", o.Name(), m.Name()),
 				})
 			}
 		}
@@ -155,21 +265,73 @@ func checkExampleCoverage(pkgs map[string]*pkgExampleInfo) []Finding {
 	return findings
 }
 
-func symIgnored(ignores []ignoreEntry, line int) bool {
-	for _, ig := range ignores {
-		if ig.line == line || ig.line == line-1 {
-			return true
-		}
+func relPos(root string, fset *token.FileSet, pos token.Pos) string {
+	p := fset.Position(pos).Filename
+	if r, err := filepath.Rel(root, p); err == nil {
+		return filepath.ToSlash(r)
 	}
-	return false
+	return filepath.ToSlash(p)
 }
 
-func hasExample(examples map[string]bool, exact, prefix string) bool {
-	if examples[exact] {
-		return true
+func markExampleCalls(files []*ast.File, info *types.Info, covered map[*types.Func]bool) {
+	for _, f := range files {
+		for _, decl := range f.Decls {
+			fn, ok := decl.(*ast.FuncDecl)
+			if !ok || fn.Recv != nil || !strings.HasPrefix(fn.Name.Name, "Example") || fn.Body == nil {
+				continue
+			}
+			skipped := make(map[ast.Node]bool)
+			ast.Inspect(fn.Body, func(n ast.Node) bool {
+				if skipped[n] {
+					return false
+				}
+				switch node := n.(type) {
+				case *ast.AssignStmt:
+					for i, rhs := range node.Rhs {
+						if i < len(node.Lhs) {
+							if id, ok := node.Lhs[i].(*ast.Ident); ok && id.Name == "_" && !exprContainsCall(rhs) {
+								skipped[rhs] = true
+							}
+						}
+					}
+				case *ast.Ident:
+					if fnObj, ok := info.Uses[node].(*types.Func); ok {
+						covered[fnObj.Origin()] = true
+					}
+				case *ast.SelectorExpr:
+					if sel, ok := info.Selections[node]; ok {
+						if fnObj, ok := sel.Obj().(*types.Func); ok {
+							covered[fnObj.Origin()] = true
+						}
+					}
+				}
+				return true
+			})
+		}
 	}
-	for ex := range examples {
-		if strings.HasPrefix(ex, prefix) {
+}
+
+func exprContainsCall(expr ast.Expr) bool {
+	found := false
+	ast.Inspect(expr, func(n ast.Node) bool {
+		if found {
+			return false
+		}
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		if _, isCall := n.(*ast.CallExpr); isCall {
+			found = true
+			return false
+		}
+		return true
+	})
+	return found
+}
+
+func symIgnored(ignores []ignoreEntry, file string, line int) bool {
+	for _, ig := range ignores {
+		if ig.file == file && (ig.line == line || ig.line == line-1) {
 			return true
 		}
 	}
@@ -296,7 +458,7 @@ func parseIgnores(fset *token.FileSet, groups []*ast.CommentGroup, rel string, f
 				})
 				continue
 			}
-			out = append(out, ignoreEntry{line: line, rule: rule, reason: reason})
+			out = append(out, ignoreEntry{file: rel, line: line, rule: rule, reason: reason})
 		}
 	}
 	return out
@@ -348,24 +510,47 @@ func exampleOutputLines(fset *token.FileSet, fn *ast.FuncDecl, groups []*ast.Com
 }
 
 func checkExampleOpaqueOutput(fn *ast.FuncDecl, lines []exampleOutputLine, addFinding func(token.Pos, string, string)) {
+	checkExampleOpaqueLines(fn.Name.Name, lines, addFinding)
+	checkExampleRawBoolPrints(fn, addFinding)
+}
+
+func checkExampleOpaqueLines(fnName string, lines []exampleOutputLine, addFinding func(token.Pos, string, string)) {
+	nonEmpty := 0
+	allBareScalars := true
 	for _, ln := range lines {
 		toks := strings.Fields(ln.text)
 		if len(toks) == 0 {
 			continue
 		}
+		nonEmpty++
 		opaqueCount := 0
+		scalarCount := 0
 		for _, tok := range toks {
 			if tok == "true" || tok == "false" || tok == "<nil>" {
 				opaqueCount++
 			}
+			if isScalarToken(tok) {
+				scalarCount++
+			}
 		}
 		labeled := strings.ContainsAny(ln.text, ":=") || strings.Contains(ln.text, "->")
-		if opaqueCount == len(toks) || (opaqueCount >= 2 && !labeled) {
+		structured := strings.ContainsAny(ln.text, "[{")
+		lineAllScalar := scalarCount == len(toks) && !labeled && !structured
+		if !lineAllScalar {
+			allBareScalars = false
+		}
+		if opaqueCount == len(toks) || (opaqueCount >= 2 && !labeled) || (opaqueCount >= 1 && lineAllScalar) {
 			addFinding(ln.pos, "example-opaque-output",
-				fmt.Sprintf("%s has opaque output %q; print labeled values or resulting state verifiable by inspection", fn.Name.Name, ln.text))
+				fmt.Sprintf("%s has opaque output %q; print labeled values or resulting state verifiable by inspection", fnName, ln.text))
 		}
 	}
+	if nonEmpty > 0 && allBareScalars {
+		addFinding(lines[0].pos, "example-opaque-output",
+			fmt.Sprintf("%s prints only bare scalar values; print labeled values or resulting state verifiable by inspection", fnName))
+	}
+}
 
+func checkExampleRawBoolPrints(fn *ast.FuncDecl, addFinding func(token.Pos, string, string)) {
 	ast.Inspect(fn.Body, func(n ast.Node) bool {
 		call, ok := n.(*ast.CallExpr)
 		if !ok {
@@ -402,6 +587,14 @@ func checkExampleOpaqueOutput(fn *ast.FuncDecl, lines []exampleOutputLine, addFi
 		}
 		return true
 	})
+}
+
+func isScalarToken(tok string) bool {
+	if tok == "true" || tok == "false" || tok == "<nil>" {
+		return true
+	}
+	_, err := strconv.ParseFloat(tok, 64)
+	return err == nil
 }
 
 func isBoolBinaryExpr(expr ast.Expr) bool {

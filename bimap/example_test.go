@@ -7,195 +7,87 @@ import (
 	"github.com/lock14/collections/bimap"
 )
 
-func ExampleBiMap_stringInterner() {
-	// Assign stable integer IDs to unique symbol names with O(1) lookup in
-	// both directions.
-	intern := bimap.New[int, string]()
+func Example() {
+	// Intern SQL keywords with O(1) lookup in both directions.
+	intern := bimap.New[int, string](bimap.WithCapacity(16))
 	intern.Set(1, "SELECT")
 	intern.Set(2, "FROM")
 	intern.Set(3, "WHERE")
 
 	sym, _ := intern.Get(2)
 	id, _ := intern.GetKey("WHERE")
-	fmt.Printf("id=2 -> %s, WHERE -> %d\n", sym, id)
+	_, missing := intern.Get(99)
 
-	// Reassigning a value atomically displaces its previous key to preserve
-	// the 1-to-1 bijection.
-	intern.Set(10, "SELECT")
-	fmt.Println("old id 1 present:", intern.Has(1), "len:", intern.Len())
+	fmt.Printf("id=2 -> %s, WHERE -> %d\n", sym, id)
+	fmt.Printf("has id 1=%v, has value FROM=%v, missing 99=%v\n",
+		intern.Has(1), intern.HasValue("FROM"), missing)
 	// Output:
 	// id=2 -> FROM, WHERE -> 3
-	// old id 1 present: false len: 3
+	// has id 1=true, has value FROM=true, missing 99=false
 }
 
-func Example() {
+func ExampleBiMap_Set() {
+	// Enforcing the 1-to-1 bijection atomically displaces any conflicting
+	// key or value entry.
 	m := bimap.New[int, string]()
 	m.Set(1, "alpha")
 	m.Set(2, "beta")
 
-	name, _ := m.Get(1)
-	id, _ := m.GetKey("beta")
-	fmt.Println(name, id)
-	// Output:
-	// alpha 2
-}
+	// Reassigning "alpha" to key 10 removes (1, "alpha").
+	m.Set(10, "alpha")
+	fmt.Printf("after value reassign: len=%d has1=%v has10=%v\n",
+		m.Len(), m.Has(1), m.Has(10))
 
-func ExampleNew() {
-	m := bimap.New[string, int]()
-	m.Set("one", 1)
-	fmt.Println(m)
-	// Output:
-	// map[one:1]
-}
+	// Delete removes by key; DeleteValue removes by value. Absent entries
+	// are silent no-ops.
+	m.Delete(999)
+	m.Delete(10)
+	m.DeleteValue("beta")
+	fmt.Printf("after deletes: %s (len=%d)\n", m, m.Len())
 
-func ExampleWithCapacity() {
-	m := bimap.New[int, string](bimap.WithCapacity(32))
-	m.Set(1, "one")
-	fmt.Println(m.Len())
-	// Output:
-	// 1
-}
-
-func ExampleBiMap_Set() {
-	m := bimap.New[int, string]()
-	m.Set(1, "alpha")
-	m.Set(2, "alpha") // displaces (1, "alpha")
-
-	fmt.Printf("len=%d has1=%v has2=%v\n", m.Len(), m.Has(1), m.Has(2))
-	// Output:
-	// len=1 has1=false has2=true
-}
-
-func ExampleBiMap_SetAll() {
-	m := bimap.New[string, int]()
-	m.SetAll(maps.All(map[string]int{"a": 1, "b": 2}))
-	fmt.Println(m.Len())
-	// Output:
-	// 2
-}
-
-func ExampleBiMap_Get() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-	fmt.Println(m.Get("ok"))
-	// Output:
-	// 200 true
-}
-
-func ExampleBiMap_GetKey() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-
-	k, ok := m.GetKey(200)
-	fmt.Println(k, ok)
-	// Output:
-	// ok true
-}
-
-func ExampleBiMap_Has() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-	fmt.Printf("ok: %v, missing: %v\n", m.Has("ok"), m.Has("missing"))
-	// Output:
-	// ok: true, missing: false
-}
-
-func ExampleBiMap_HasValue() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-	fmt.Printf("200: %v, 404: %v\n", m.HasValue(200), m.HasValue(404))
-	// Output:
-	// 200: true, 404: false
-}
-
-func ExampleBiMap_Delete() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-	m.Delete("ok")
-	fmt.Println(m.Len(), m.HasValue(200))
-	// Output:
-	// 0 false
-}
-
-func ExampleBiMap_DeleteValue() {
-	m := bimap.New[string, int]()
-	m.Set("ok", 200)
-	m.DeleteValue(200)
-
-	fmt.Println(m.Len(), m.Has("ok"))
-	// Output:
-	// 0 false
-}
-
-func ExampleBiMap_Len() {
-	m := bimap.New[int, string]()
-	m.Set(1, "one")
-	fmt.Println(m.Len())
-	// Output:
-	// 1
-}
-
-func ExampleBiMap_Clear() {
-	m := bimap.New[int, string]()
-	m.Set(1, "one")
+	m.Set(3, "gamma")
 	m.Clear()
-	fmt.Println(m.Len(), m)
+	fmt.Printf("after clear: %s (len=%d)\n", m.String(), m.Len())
 	// Output:
-	// 0 map[]
+	// after value reassign: len=2 has1=false has10=true
+	// after deletes: map[] (len=0)
+	// after clear: map[] (len=0)
 }
 
 func ExampleBiMap_Clone() {
-	m := bimap.New[int, string]()
-	m.Set(1, "one")
-	cp := m.Clone()
-	cp.Set(2, "two")
+	base := bimap.New[string, int]()
+	base.SetAll(maps.All(map[string]int{"http": 80, "https": 443}))
 
-	fmt.Println(m.Len(), cp.Len())
+	staged := base.Clone()
+	staged.Set("metrics", 9090)
+
+	fmt.Printf("base=%d staged=%d\n", base.Len(), staged.Len())
+	fmt.Printf("base has metrics=%v, staged has metrics=%v\n",
+		base.Has("metrics"), staged.Has("metrics"))
 	// Output:
-	// 1 2
+	// base=2 staged=3
+	// base has metrics=false, staged has metrics=true
 }
 
 func ExampleBiMap_All() {
-	m := bimap.New[string, int]()
-	m.Set("x", 10)
-	m.Set("y", 20)
+	codes := bimap.New[string, int]()
+	codes.Set("ok", 200)
+	codes.Set("not_found", 404)
 
-	for k, v := range m.All() {
-		fmt.Printf("%s=%d\n", k, v)
+	for k, v := range codes.All() {
+		fmt.Printf("pair %s=%d\n", k, v)
+	}
+	for k := range codes.Keys() {
+		fmt.Printf("key %s\n", k)
+	}
+	for v := range codes.Values() {
+		fmt.Printf("val %d\n", v)
 	}
 	// Unordered output:
-	// x=10
-	// y=20
-}
-
-func ExampleBiMap_Keys() {
-	m := bimap.New[string, int]()
-	m.Set("x", 10)
-	m.Set("y", 20)
-	for k := range m.Keys() {
-		fmt.Println(k)
-	}
-	// Unordered output:
-	// x
-	// y
-}
-
-func ExampleBiMap_Values() {
-	m := bimap.New[string, int]()
-	m.Set("x", 10)
-	m.Set("y", 20)
-	for v := range m.Values() {
-		fmt.Println(v)
-	}
-	// Unordered output:
-	// 10
-	// 20
-}
-
-func ExampleBiMap_String() {
-	m := bimap.New[string, int]()
-	m.Set("x", 10)
-	fmt.Println(m.String())
-	// Output:
-	// map[x:10]
+	// pair ok=200
+	// pair not_found=404
+	// key ok
+	// key not_found
+	// val 200
+	// val 404
 }

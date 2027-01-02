@@ -1,12 +1,11 @@
 // Package bloom provides a generic Bloom filter for probabilistic set
 // membership tests.
 //
-// [Filter] uses Go 1.24's [maphash.Comparable] with single-pass hashing,
-// SplitMix64 enhanced double hashing, and Lemire range reduction to hash any
-// comparable type T with zero heap allocations. Choose bloom when a compact
-// prefilter can cheaply reject definitely absent keys before a disk, database,
-// or network lookup. False positives occur at a bounded rate; false negatives
-// never occur.
+// [Filter] uses Go 1.24's [maphash.Comparable] to hash any comparable type T
+// with zero heap allocations. Choose bloom when a compact prefilter can
+// cheaply reject definitely absent keys before a disk, database, or network
+// lookup. False positives occur at a bounded rate; false negatives never
+// occur.
 //
 // # Complexity
 //

@@ -5,8 +5,7 @@
 // method names and standard Go 1.24+ interfaces ([iter.Seq], [iter.Seq2],
 // [fmt.Stringer], [encoding.BinaryMarshaler], [encoding.BinaryUnmarshaler],
 // [encoding.BinaryAppender], [io.Writer], [io.StringWriter], [io.ByteWriter],
-// [io.WriterTo], and [io.ReaderAt]) rather than a nominal collection interface
-// hierarchy.
+// [io.WriterTo], and [io.ReaderAt]).
 //
 // Concrete implementations live in dedicated subpackages under
 // github.com/lock14/collections: ahocorasick, arraydeque, bimap, bitset,
@@ -24,8 +23,7 @@
 //     avoid heap allocations.
 //   - Comma-OK empty semantics: Empty extractions and peeks (Pop, Peek,
 //     PopFront, PopBack, PeekFront, PeekBack, First, Last, PopFirst, and
-//     PopLast) return (zero, false) or (zero, zero, false) instead of
-//     panicking.
+//     PopLast) return (zero, false) or (zero, zero, false).
 //   - Zero-value safety: Concrete types without a required comparator or
 //     initialization parameters (including hll.Sketch at DefaultPrecision) are
 //     usable at their zero value. Comparator-backed and initialized-only types

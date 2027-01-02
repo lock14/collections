@@ -6,86 +6,44 @@ import (
 	"github.com/lock14/collections/ahocorasick"
 )
 
-func ExampleNew() {
-	// Classify log lines in a single pass across multiple keywords.
-	patterns := []string{"ERROR", "WARN", "TIMEOUT"}
-	m := ahocorasick.New(patterns)
-	line := "WARN upstream TIMEOUT after 5s"
+func ExampleMatcher_logClassification() {
+	// Scan a log line in a single linear pass and report every matching rule,
+	// including overlapping keywords.
+	rules := []string{"ERROR", "ERR", "TIMEOUT", "OUT"}
+	m := ahocorasick.New(rules)
+	line := "ERROR upstream TIMEOUT after 5s"
+
+	fmt.Printf("matcher: %s, patterns=%d\n", m.String(), m.PatternCount())
+	fmt.Printf("has match: %v, total matches: %d\n",
+		m.ContainsString(line), m.CountString(line))
 	for match := range m.FindAllString(line) {
-		fmt.Printf("%s [%d:%d]\n", patterns[match.Pattern], match.Start, match.End)
+		fmt.Printf("%s [%d:%d]\n",
+			rules[match.Pattern], match.Start, match.End)
 	}
 	// Output:
-	// WARN [0:4]
-	// TIMEOUT [14:21]
+	// matcher: ahocorasick[patterns=4 states=16], patterns=4
+	// has match: true, total matches: 4
+	// ERR [0:3]
+	// ERROR [0:5]
+	// TIMEOUT [15:22]
+	// OUT [19:22]
 }
 
 func ExampleNewBytes() {
-	m := ahocorasick.NewBytes([][]byte{[]byte("he"), []byte("she")})
-	fmt.Println(m.Count([]byte("ushers")))
-	// Output:
-	// 2
-}
+	// Scan raw byte payloads for overlapping signatures without allocating.
+	sigs := [][]byte{[]byte("he"), []byte("she"), []byte("hers")}
+	m := ahocorasick.NewBytes(sigs)
+	payload := []byte("ushers")
 
-func ExampleMatcher_FindAll() {
-	m := ahocorasick.New([]string{"ab", "bc"})
-	for match := range m.FindAll([]byte("abc")) {
-		fmt.Println(match.Pattern, match.Start, match.End)
+	fmt.Printf("contains signature: %v, count=%d\n",
+		m.Contains(payload), m.Count(payload))
+	for match := range m.FindAll(payload) {
+		fmt.Printf("%s [%d:%d]\n",
+			sigs[match.Pattern], match.Start, match.End)
 	}
 	// Output:
-	// 0 0 2
-	// 1 1 3
-}
-
-func ExampleMatcher_FindAllString() {
-	m := ahocorasick.New([]string{"ab", "bc"})
-	for match := range m.FindAllString("abc") {
-		fmt.Println(match.Pattern, match.Start, match.End)
-	}
-	// Output:
-	// 0 0 2
-	// 1 1 3
-}
-
-func ExampleMatcher_Contains() {
-	m := ahocorasick.New([]string{"panic", "fatal"})
-	fmt.Printf("panic: %v, ok: %v\n",
-		m.Contains([]byte("runtime panic")), m.Contains([]byte("ok")))
-	// Output:
-	// panic: true, ok: false
-}
-
-func ExampleMatcher_ContainsString() {
-	m := ahocorasick.New([]string{"panic", "fatal"})
-	fmt.Printf("panic: %v, ok: %v\n",
-		m.ContainsString("runtime panic"), m.ContainsString("ok"))
-	// Output:
-	// panic: true, ok: false
-}
-
-func ExampleMatcher_Count() {
-	m := ahocorasick.New([]string{"aa"})
-	fmt.Println(m.Count([]byte("aaaa")))
-	// Output:
-	// 3
-}
-
-func ExampleMatcher_CountString() {
-	m := ahocorasick.New([]string{"aa"})
-	fmt.Println(m.CountString("aaaa"))
-	// Output:
-	// 3
-}
-
-func ExampleMatcher_PatternCount() {
-	m := ahocorasick.New([]string{"a", "b", "c"})
-	fmt.Println(m.PatternCount())
-	// Output:
-	// 3
-}
-
-func ExampleMatcher_String() {
-	m := ahocorasick.New([]string{"a", "b"})
-	fmt.Println(m.String())
-	// Output:
-	// ahocorasick[patterns=2 states=3]
+	// contains signature: true, count=3
+	// she [1:4]
+	// he [2:4]
+	// hers [2:6]
 }

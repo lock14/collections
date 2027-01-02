@@ -8,174 +8,91 @@ import (
 	"github.com/lock14/collections/intervaltree"
 )
 
-func ExampleTree_meetingScheduler() {
-	// Store meetings as half-open [start, end) hour intervals so back-to-back
-	// bookings like [9, 10) and [10, 11) do not conflict.
+func ExampleTree() {
+	// Store room bookings as half-open [start, end) hour intervals so
+	// back-to-back meetings like [9, 10) and [10, 12) do not conflict.
 	cal := intervaltree.New[int, string]()
 	cal.Set(9, 10, "standup")
 	cal.Set(10, 12, "design-review")
 	cal.Set(13, 14, "lunch")
 
-	fmt.Println("conflict [12,13):", cal.HasOverlap(12, 13))
-	fmt.Println("conflict [11,13):", cal.HasOverlap(11, 13))
+	meeting, ok := cal.Get(10, 12)
+	fmt.Printf("get [10,12): %s (found=%t)\n", meeting, ok)
+	fmt.Printf("has [9,10): %t, len: %d\n", cal.Has(9, 10), cal.Len())
+	fmt.Printf("conflict [12,13): %t\n", cal.HasOverlap(12, 13))
+	fmt.Printf("conflict [11,13): %t\n", cal.HasOverlap(11, 13))
+	fmt.Printf("schedule: %s\n", cal.String())
 
-	// List all meetings active at 11:00.
-	for e := range cal.Containing(11) {
-		fmt.Printf("at 11: %s [%d,%d)\n", e.Value, e.Start, e.End)
-	}
-
-	// Cancel the overlapping meeting and re-check.
 	cal.Delete(10, 12)
-	fmt.Println("conflict [11,13) after cancel:", cal.HasOverlap(11, 13))
+	fmt.Printf("conflict [11,13) after cancel: %t\n", cal.HasOverlap(11, 13))
+
+	cal.Clear()
+	fmt.Printf("after clear len: %d\n", cal.Len())
 	// Output:
+	// get [10,12): design-review (found=true)
+	// has [9,10): true, len: 3
 	// conflict [12,13): false
 	// conflict [11,13): true
-	// at 11: design-review [10,12)
+	// schedule: [[9,10):standup [10,12):design-review [13,14):lunch]
 	// conflict [11,13) after cancel: false
-}
-
-func Example() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(9, 11, "standup")
-	tr.Set(10, 12, "design-review")
-	tr.Set(13, 14, "lunch")
-
-	for entry := range tr.Overlapping(10, 11) {
-		fmt.Printf("[%d,%d) %s\n", entry.Start, entry.End, entry.Value)
-	}
-	// Output:
-	// [9,11) standup
-	// [10,12) design-review
-}
-
-func ExampleNew() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	fmt.Println(tr)
-	// Output:
-	// [[1,5):a]
+	// after clear len: 0
 }
 
 func ExampleNewFunc() {
-	tr := intervaltree.NewFunc[time.Time, string](func(a, b time.Time) int {
+	// Track maintenance windows using time.Time keys and a custom comparator.
+	windows := intervaltree.NewFunc[time.Time, string](func(a, b time.Time) int {
 		return cmp.Compare(a.UnixNano(), b.UnixNano())
 	})
-	base := time.Date(2026, 1, 1, 9, 0, 0, 0, time.UTC)
-	tr.Set(base, base.Add(time.Hour), "morning-sync")
+	base := time.Date(2026, 1, 15, 2, 0, 0, 0, time.UTC)
+	windows.Set(base, base.Add(90*time.Minute), "db-vacuum")
+	windows.Set(base.Add(3*time.Hour), base.Add(4*time.Hour), "index-rebuild")
 
-	overlap := tr.HasOverlap(base.Add(30*time.Minute), base.Add(2*time.Hour))
-	fmt.Println("overlap 09:30-11:00:", overlap)
+	probe := base.Add(45 * time.Minute)
+	fmt.Printf("overlap 02:30-03:00: %t\n",
+		windows.HasOverlap(base.Add(30*time.Minute), base.Add(time.Hour)))
+	for entry := range windows.Containing(probe) {
+		fmt.Printf("active at 02:45: %s\n", entry.Value)
+	}
 	// Output:
-	// overlap 09:30-11:00: true
-}
-
-func ExampleTree_Set() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "old")
-	tr.Set(1, 5, "new")
-	fmt.Println(tr.Get(1, 5))
-	// Output:
-	// new true
-}
-
-func ExampleTree_Get() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "slot")
-	fmt.Println(tr.Get(1, 5))
-	// Output:
-	// slot true
-}
-
-func ExampleTree_Has() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "slot")
-	fmt.Printf("[1,5): %v, [1,6): %v\n", tr.Has(1, 5), tr.Has(1, 6))
-	// Output:
-	// [1,5): true, [1,6): false
-}
-
-func ExampleTree_Delete() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	tr.Set(3, 8, "b")
-	tr.Delete(1, 5)
-
-	fmt.Println(tr.Has(1, 5), tr.Len())
-	// Output:
-	// false 1
+	// overlap 02:30-03:00: true
+	// active at 02:45: db-vacuum
 }
 
 func ExampleTree_Overlapping() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	tr.Set(5, 10, "b")
-	tr.Set(3, 7, "c")
+	// Detect every reservation overlapping a requested [4, 6) slot.
+	slots := intervaltree.New[int, string]()
+	slots.Set(1, 5, "job-a")
+	slots.Set(3, 7, "job-b")
+	slots.Set(5, 10, "job-c")
+	slots.Set(10, 12, "job-d")
 
-	for entry := range tr.Overlapping(4, 6) {
-		fmt.Println(entry.Value)
+	for entry := range slots.Overlapping(4, 6) {
+		fmt.Printf("overlap: [%d,%d) %s\n", entry.Start, entry.End, entry.Value)
 	}
 	// Output:
-	// a
-	// c
-	// b
-}
-
-func ExampleTree_HasOverlap() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(10, 20, "busy")
-
-	fmt.Printf("[5,10): %v, [15,25): %v\n", tr.HasOverlap(5, 10), tr.HasOverlap(15, 25))
-	// Output:
-	// [5,10): false, [15,25): true
+	// overlap: [1,5) job-a
+	// overlap: [3,7) job-b
+	// overlap: [5,10) job-c
 }
 
 func ExampleTree_Containing() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(0, 10, "outer")
-	tr.Set(5, 15, "inner")
+	// Inspect active feature-flag rollout windows at a specific timestamp.
+	rollouts := intervaltree.New[int, string]()
+	rollouts.Set(0, 24, "dark-mode")
+	rollouts.Set(8, 18, "new-checkout")
+	rollouts.Set(18, 22, "promo-banner")
 
-	for entry := range tr.Containing(7) {
-		fmt.Println(entry.Value)
+	fmt.Print("all:")
+	for entry := range rollouts.All() {
+		fmt.Printf(" [%d,%d):%s", entry.Start, entry.End, entry.Value)
+	}
+	fmt.Println()
+
+	for entry := range rollouts.Containing(12) {
+		fmt.Printf("active at 12: %s [%d,%d)\n", entry.Value, entry.Start, entry.End)
 	}
 	// Output:
-	// outer
-	// inner
-}
-
-func ExampleTree_Len() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	fmt.Println(tr.Len())
-	// Output:
-	// 1
-}
-
-func ExampleTree_Clear() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	tr.Clear()
-	fmt.Println(tr.Len(), tr)
-	// Output:
-	// 0 []
-}
-
-func ExampleTree_All() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(10, 20, "second")
-	tr.Set(1, 5, "first")
-
-	for entry := range tr.All() {
-		fmt.Printf("[%d,%d):%s\n", entry.Start, entry.End, entry.Value)
-	}
-	// Output:
-	// [1,5):first
-	// [10,20):second
-}
-
-func ExampleTree_String() {
-	tr := intervaltree.New[int, string]()
-	tr.Set(1, 5, "a")
-	fmt.Println(tr.String())
-	// Output:
-	// [[1,5):a]
+	// all: [0,24):dark-mode [8,18):new-checkout [18,22):promo-banner
+	// active at 12: dark-mode [0,24)
+	// active at 12: new-checkout [8,18)
 }

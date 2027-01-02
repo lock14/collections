@@ -1,12 +1,13 @@
 // Package rope provides a B-tree text rope for efficient editing and
 // line-offset indexing of large strings.
 //
-// [Rope] stores immutable byte-string chunks inside a B+ tree augmented with
-// inline child byte lengths and newline counts. It implements [fmt.Stringer],
-// [io.Writer], [io.StringWriter], [io.ByteWriter], [io.WriterTo], and
-// [io.ReaderAt]. Choose rope when applying many non-contiguous insertions,
-// deletions, or replacements to large text buffers, or when querying byte
-// offsets and line/column coordinates without rescanning the document.
+// [Rope] stores immutable byte-string chunks inside a B+ tree and indexes byte
+// offsets and line/column coordinates in O(log n) time. It implements
+// [fmt.Stringer], [io.Writer], [io.StringWriter], [io.ByteWriter],
+// [io.WriterTo], and [io.ReaderAt]. Choose rope when applying many
+// non-contiguous insertions, deletions, or replacements to large text buffers,
+// or when querying byte offsets and line/column coordinates without rescanning
+// the document.
 //
 // # Complexity
 //

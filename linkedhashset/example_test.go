@@ -7,320 +7,128 @@ import (
 	"github.com/lock14/collections/linkedhashset"
 )
 
-func ExampleLinkedHashSet() {
-	// LinkedHashSet provides an ordered collection of unique elements.
-	// It guarantees that iteration strictly follows insertion order by
-	// default.
-	set := linkedhashset.New[string]()
+func Example() {
+	// Insertion order preserves first-seen position across duplicate adds.
+	pipeline := linkedhashset.New[string](
+		linkedhashset.WithCapacity(8),
+		linkedhashset.WithInsertionOrder(),
+	)
+	pipeline.Add("lint")
+	pipeline.AddAll(slices.Values([]string{"build", "test", "lint"}))
+	pipeline.Delete("absent") // Absent delete is a silent no-op.
 
-	set.Add("First")
-	set.Add("Second")
-	set.Add("Third")
+	fmt.Printf("len=%d order=%s\n", pipeline.Len(), pipeline)
+	fmt.Printf("has build=%v hasAll=%v\n",
+		pipeline.Has("build"),
+		pipeline.HasAll(slices.Values([]string{"lint", "test"})))
 
-	// Adding an existing element does not change its position in insertion
-	// order.
-	set.Add("First")
-
-	fmt.Println("Iterating over LinkedHashSet:")
-	for e := range set.All() {
-		fmt.Println("-", e)
+	fmt.Print("forward:")
+	for stage := range pipeline.All() {
+		fmt.Printf(" %s", stage)
 	}
+	fmt.Println()
 
+	fmt.Print("backward:")
+	for stage := range pipeline.Backward() {
+		fmt.Printf(" %s", stage)
+	}
+	fmt.Println()
+
+	pipeline.Clear()
+	fmt.Printf("after clear=%s (len=%d)\n", pipeline.String(), pipeline.Len())
 	// Output:
-	// Iterating over LinkedHashSet:
-	// - First
-	// - Second
-	// - Third
+	// len=3 order=[lint build test]
+	// has build=true hasAll=true
+	// forward: lint build test
+	// backward: test build lint
+	// after clear=[] (len=0)
 }
 
 func ExampleLinkedHashSet_lruCache() {
-	// A LinkedHashSet configured with access order and a max element bound
-	// acts as an LRU set, evicting the least recently accessed item on insert.
-	s := linkedhashset.NewLRU[string](2)
-	s.Add("a")
-	s.Add("b")
-	s.Add("a") // Moves "a" to the back (most recently used).
-	s.Add("c") // Evicts "b" (least recently used).
-	fmt.Println(s)
+	// NewLRU tracks recent items in access order and evicts the eldest.
+	recent := linkedhashset.NewLRU[string](3)
+	recent.Add("main.go")
+	recent.Add("util.go")
+	recent.Add("api.go")
+
+	// Re-adding "main.go" promotes it to the back (most recently used).
+	recent.Add("main.go")
+	ev, evicted := recent.AddEvict("test.go")
+	fmt.Printf("evicted=%v (%s) recent=%s\n", evicted, ev, recent)
+
+	// Re-inserting an existing element does not evict anything.
+	_, evictedExisting := recent.AddEvict("api.go")
+	fmt.Printf("evicted existing=%v recent=%s\n", evictedExisting, recent)
+
+	// Equivalent configuration using explicit options.
+	explicit := linkedhashset.New[string](
+		linkedhashset.WithAccessOrder(),
+		linkedhashset.WithMaxElements(2),
+	)
+	explicit.Add("a")
+	explicit.Add("b")
+	explicit.Add("a")
+	explicit.Add("c")
+	fmt.Printf("explicit=%s\n", explicit)
 	// Output:
-	// [a c]
+	// evicted=true (util.go) recent=[api.go main.go test.go]
+	// evicted existing=false recent=[main.go test.go api.go]
+	// explicit=[a c]
 }
 
-func ExampleNew() {
-	s := linkedhashset.New[string]()
-	s.Add("first")
-	s.Add("second")
-	fmt.Println(s)
+func ExampleLinkedHashSet_ends() {
+	focus := linkedhashset.New[string]()
+	focus.AddLast("docs")
+	focus.AddLast("release")
+	focus.AddFirst("hotfix")
+
+	first, _ := focus.First()
+	last, _ := focus.Last()
+	fmt.Printf("first=%s last=%s\n", first, last)
+
+	pf, _ := focus.PopFirst()
+	pl, _ := focus.PopLast()
+	fmt.Printf("popFirst=%s popLast=%s remaining=%s\n", pf, pl, focus)
+
+	// Popping the final element succeeds; the next pop returns empty.
+	_, ok1 := focus.PopFirst()
+	_, ok2 := focus.PopFirst()
+	fmt.Printf("popped=%v empty=%v\n", ok1, !ok2)
 	// Output:
-	// [first second]
+	// first=hotfix last=release
+	// popFirst=hotfix popLast=release remaining=[docs]
+	// popped=true empty=true
 }
 
-func ExampleNewLRU() {
-	s := linkedhashset.NewLRU[int](2)
-	s.Add(1)
-	s.Add(2)
-	s.Add(3)
-	fmt.Println(s)
-	// Output:
-	// [2 3]
-}
-
-func ExampleWithCapacity() {
-	s := linkedhashset.New[int](linkedhashset.WithCapacity(16))
-	s.Add(1)
-	fmt.Println(s)
-	// Output:
-	// [1]
-}
-
-func ExampleWithInsertionOrder() {
-	s := linkedhashset.New[string](linkedhashset.WithInsertionOrder())
-	s.Add("a")
-	s.Add("b")
-	s.Has("a")
-	fmt.Println(s)
-	// Output:
-	// [a b]
-}
-
-func ExampleWithAccessOrder() {
-	s := linkedhashset.New[string](linkedhashset.WithAccessOrder())
-	s.Add("a")
-	s.Add("b")
-	s.Add("a") // promotes "a" to the back
-	fmt.Println(s)
-	// Output:
-	// [b a]
-}
-
-func ExampleWithMaxElements() {
-	s := linkedhashset.New[string](linkedhashset.WithMaxElements(2))
-	s.Add("a")
-	s.Add("b")
-	s.Add("c")
-	fmt.Println(s)
-	// Output:
-	// [b c]
-}
-
-func ExampleLinkedHashSet_Add() {
-	s := linkedhashset.New[int]()
-	s.Add(2)
-	s.Add(1)
-	fmt.Println(s)
-	// Output:
-	// [2 1]
-}
-
-func ExampleLinkedHashSet_AddAll() {
+func ExampleLinkedHashSet_setAlgebra() {
 	s := linkedhashset.New[int]()
 	s.AddAll(slices.Values([]int{3, 1, 2}))
-	fmt.Println(s)
-	// Output:
-	// [3 1 2]
-}
 
-func ExampleLinkedHashSet_AddFirst() {
-	s := linkedhashset.New[int]()
-	s.Add(2)
-	s.AddFirst(1)
-	fmt.Println(s)
-	// Output:
-	// [1 2]
-}
+	extra := linkedhashset.New[int]()
+	extra.AddAll(slices.Values([]int{2, 4, 5}))
+	s.Union(extra)
+	fmt.Printf("union=%s\n", s)
 
-func ExampleLinkedHashSet_AddLast() {
-	s := linkedhashset.New[int]()
-	s.Add(1)
-	s.AddLast(2)
-	fmt.Println(s)
-	// Output:
-	// [1 2]
-}
+	s.DeleteAll(slices.Values([]int{1}))
+	s.DeleteFunc(func(v int) bool { return v == 5 })
+	s.RetainFunc(func(v int) bool { return v >= 2 })
+	fmt.Printf("filtered=%s\n", s)
 
-func ExampleLinkedHashSet_Delete() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	s.Delete(2)
-	fmt.Println(s)
-	// Output:
-	// [1 3]
-}
-
-func ExampleLinkedHashSet_DeleteAll() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	s.DeleteAll(slices.Values([]int{2}))
-	fmt.Println(s)
-	// Output:
-	// [1 3]
-}
-
-func ExampleLinkedHashSet_DeleteFunc() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
-	s.DeleteFunc(func(v int) bool { return v%2 == 0 })
-	fmt.Println(s)
-	// Output:
-	// [1 3]
-}
-
-func ExampleLinkedHashSet_RetainFunc() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3, 4}))
-	s.RetainFunc(func(v int) bool { return v >= 3 })
-	fmt.Println(s)
-	// Output:
-	// [3 4]
-}
-
-func ExampleLinkedHashSet_Union() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2}))
-	other := linkedhashset.New[int]()
-	other.AddAll(slices.Values([]int{2, 3}))
-	s.Union(other)
-	fmt.Println(s)
-	// Output:
-	// [1 2 3]
-}
-
-func ExampleLinkedHashSet_Intersect() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
 	keep := linkedhashset.New[int]()
-	keep.Add(2)
+	keep.AddAll(slices.Values([]int{3, 4}))
 	s.Intersect(keep)
-	fmt.Println(s)
-	// Output:
-	// [2]
-}
+	fmt.Printf("intersect=%s\n", s)
 
-func ExampleLinkedHashSet_Difference() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
 	rem := linkedhashset.New[int]()
-	rem.Add(2)
+	rem.Add(4)
 	s.Difference(rem)
-	fmt.Println(s)
-	// Output:
-	// [1 3]
-}
 
-func ExampleLinkedHashSet_Equal() {
-	a := linkedhashset.New[int]()
-	a.AddAll(slices.Values([]int{1, 2}))
-	b := linkedhashset.New[int]()
-	b.AddAll(slices.Values([]int{2, 1}))
-	fmt.Printf("%v == %v: %v\n", a, b, a.Equal(b))
+	expected := linkedhashset.New[int]()
+	expected.Add(3)
+	fmt.Printf("difference=%s equal=%v\n", s, s.Equal(expected))
 	// Output:
-	// [1 2] == [2 1]: true
-}
-
-func ExampleLinkedHashSet_Has() {
-	s := linkedhashset.New[string]()
-	s.Add("a")
-	fmt.Printf("a: %v, b: %v\n", s.Has("a"), s.Has("b"))
-	// Output:
-	// a: true, b: false
-}
-
-func ExampleLinkedHashSet_HasAll() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Printf("has [1 3]: %v\n", s.HasAll(slices.Values([]int{1, 3})))
-	// Output:
-	// has [1 3]: true
-}
-
-func ExampleLinkedHashSet_First() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(s.First())
-	// Output:
-	// 1 true
-}
-
-func ExampleLinkedHashSet_Last() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	fmt.Println(s.Last())
-	// Output:
-	// 3 true
-}
-
-func ExampleLinkedHashSet_PopFirst() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	v, ok := s.PopFirst()
-	fmt.Println(v, ok, s)
-	// Output:
-	// 1 true [2 3]
-}
-
-func ExampleLinkedHashSet_PopLast() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2, 3}))
-	v, ok := s.PopLast()
-	fmt.Println(v, ok, s)
-	// Output:
-	// 3 true [1 2]
-}
-
-func ExampleLinkedHashSet_Len() {
-	s := linkedhashset.New[int]()
-	s.Add(1)
-	fmt.Println(s.Len())
-	// Output:
-	// 1
-}
-
-func ExampleLinkedHashSet_Clear() {
-	s := linkedhashset.New[int]()
-	s.Add(1)
-	s.Clear()
-	fmt.Println(s.Len(), s)
-	// Output:
-	// 0 []
-}
-
-func ExampleLinkedHashSet_All() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2}))
-	for v := range s.All() {
-		fmt.Println(v)
-	}
-	// Output:
-	// 1
-	// 2
-}
-
-func ExampleLinkedHashSet_Backward() {
-	s := linkedhashset.New[int]()
-	s.AddAll(slices.Values([]int{1, 2}))
-	for v := range s.Backward() {
-		fmt.Println(v)
-	}
-	// Output:
-	// 2
-	// 1
-}
-
-func ExampleLinkedHashSet_String() {
-	s := linkedhashset.New[string]()
-	s.Add("a")
-	s.Add("b")
-	fmt.Println(s.String())
-	// Output:
-	// [a b]
-}
-
-func ExampleLinkedHashSet_AddEvict() {
-	s := linkedhashset.NewLRU[string](2)
-	s.Add("a")
-	s.Add("b")
-	ev, evicted := s.AddEvict("c")
-	fmt.Println(ev, evicted)
-	// Output:
-	// a true
+	// union=[3 1 2 4 5]
+	// filtered=[3 2 4]
+	// intersect=[3 4]
+	// difference=[3] equal=true
 }

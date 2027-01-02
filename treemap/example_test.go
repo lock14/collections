@@ -3,455 +3,166 @@ package treemap_test
 import (
 	"cmp"
 	"fmt"
+	"maps"
 
 	"github.com/lock14/collections/treemap"
 )
 
-func ExampleTreeMap_timeSeries() {
-	// Query a timestamp-indexed telemetry stream using Floor for
-	// point-in-time lookup and Between for half-open window scans.
-	metrics := treemap.New[int, string]()
-	metrics.Set(10, "ok")
-	metrics.Set(20, "warn")
-	metrics.Set(30, "ok")
-	metrics.Set(40, "crit")
-
-	ts, state, _ := metrics.Floor(25)
-	fmt.Printf("at t=25: %s (from t=%d)\n", state, ts)
-
-	for k, v := range metrics.Between(15, 35) {
-		fmt.Printf("window %d: %s\n", k, v)
-	}
-	// Output:
-	// at t=25: warn (from t=20)
-	// window 20: warn
-	// window 30: ok
-}
-
 func ExampleTreeMap() {
-	m := treemap.New[int, string]()
+	// Track timestamped service health states in sorted order.
+	status := treemap.New[int, string]()
+	status.Set(10, "ok")
+	status.Set(30, "ok")
+	status.SetAll(maps.All(map[int]string{
+		20: "warn",
+		40: "crit",
+	}))
 
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-	m.Set(40, "D")
-	m.Set(50, "E")
+	state, ok := status.Get(20)
+	fmt.Printf("t=20: %s (found=%t)\n", state, ok)
+	fmt.Printf("has t=25: %t, count: %d\n", status.Has(25), status.Len())
+	fmt.Printf("all: %s\n", status.String())
 
-	fmt.Println("Entries:")
-	for k, v := range m.All() {
-		fmt.Printf("- %d: %s\n", k, v)
-	}
+	status.Delete(40)
+	fmt.Printf("after delete t=40: %s\n", status)
 
-	k, v, _ := m.Floor(25)
-	fmt.Printf("Floor(25): %d -> %s\n", k, v)
-
-	k, v, _ = m.Ceiling(25)
-	fmt.Printf("Ceiling(25): %d -> %s\n", k, v)
-
+	status.Clear()
+	fmt.Printf("after clear len: %d\n", status.Len())
 	// Output:
-	// Entries:
-	// - 10: A
-	// - 20: B
-	// - 30: C
-	// - 40: D
-	// - 50: E
-	// Floor(25): 20 -> B
-	// Ceiling(25): 30 -> C
-}
-
-func ExampleNew() {
-	m := treemap.New[string, int]()
-	m.Set("b", 2)
-	m.Set("a", 1)
-	fmt.Println(m.String())
-	// Output:
-	// map[a:1 b:2]
+	// t=20: warn (found=true)
+	// has t=25: false, count: 4
+	// all: map[10:ok 20:warn 30:ok 40:crit]
+	// after delete t=40: map[10:ok 20:warn 30:ok]
+	// after clear len: 0
 }
 
 func ExampleNewFunc() {
-	m := treemap.NewFunc[int, string](
-		func(a, b int) int { return cmp.Compare(b, a) },
-	)
-	m.Set(1, "one")
-	m.Set(2, "two")
-	m.Set(3, "three")
-	fmt.Println(m.String())
+	// Order task priorities from highest to lowest using a custom comparator.
+	queue := treemap.NewFunc[int, string](func(a, b int) int {
+		return cmp.Compare(b, a)
+	})
+	queue.Set(1, "cleanup")
+	queue.Set(3, "page-oncall")
+	queue.Set(2, "retry-webhook")
+
+	firstK, firstV, _ := queue.First()
+	lastK, lastV, _ := queue.Last()
+	fmt.Printf("highest: %d=%s, lowest: %d=%s\n", firstK, firstV, lastK, lastV)
+
+	popFirstK, popFirstV, _ := queue.PopFirst()
+	popLastK, popLastV, _ := queue.PopLast()
+	fmt.Printf("popped highest: %d=%s\n", popFirstK, popFirstV)
+	fmt.Printf("popped lowest: %d=%s\n", popLastK, popLastV)
+	fmt.Printf("remaining: %s\n", queue)
 	// Output:
-	// map[3:three 2:two 1:one]
-}
-
-func ExampleTreeMap_Get() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-
-	v, ok := m.Get(1)
-	fmt.Printf("Get(1): %s, %t\n", v, ok)
-
-	v, ok = m.Get(2)
-	fmt.Printf("Get(2): %s, %t\n", v, ok)
-
-	// Output:
-	// Get(1): A, true
-	// Get(2): , false
-}
-
-func ExampleTreeMap_Set() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-
-	fmt.Println(m.Len())
-
-	// Output:
-	// 2
-}
-
-func ExampleTreeMap_SetAll() {
-	src := treemap.New[int, string]()
-	src.Set(3, "C")
-	src.Set(1, "A")
-
-	dst := treemap.New[int, string]()
-	dst.Set(2, "B")
-	dst.SetAll(src.All())
-
-	for k, v := range dst.All() {
-		fmt.Printf("%d: %s\n", k, v)
-	}
-
-	// Output:
-	// 1: A
-	// 2: B
-	// 3: C
-}
-
-func ExampleTreeMap_Delete() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-
-	m.Delete(1)
-	fmt.Printf("has 1: %v, len: %d\n", m.Has(1), m.Len())
-
-	// Output:
-	// has 1: false, len: 1
-}
-
-func ExampleTreeMap_Len() {
-	m := treemap.New[int, string]()
-	fmt.Println(m.Len())
-	m.Set(1, "A")
-	fmt.Println(m.Len())
-
-	// Output:
-	// 0
-	// 1
-}
-
-func ExampleTreeMap_Clear() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Clear()
-
-	fmt.Println(m.Len())
-
-	// Output:
-	// 0
-}
-
-func ExampleTreeMap_Has() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-
-	fmt.Printf("has 1: %v, has 2: %v\n", m.Has(1), m.Has(2))
-
-	// Output:
-	// has 1: true, has 2: false
-}
-
-func ExampleTreeMap_All() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for k, v := range m.All() {
-		fmt.Printf("%d: %s\n", k, v)
-	}
-
-	// Output:
-	// 1: A
-	// 2: B
-	// 3: C
-}
-
-func ExampleTreeMap_Keys() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for k := range m.Keys() {
-		fmt.Println(k)
-	}
-
-	// Output:
-	// 1
-	// 2
-	// 3
-}
-
-func ExampleTreeMap_Values() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for v := range m.Values() {
-		fmt.Println(v)
-	}
-
-	// Output:
-	// A
-	// B
-	// C
-}
-
-func ExampleTreeMap_First() {
-	m := treemap.New[int, string]()
-	m.Set(2, "B")
-	m.Set(1, "A")
-	m.Set(3, "C")
-
-	k, v, ok := m.First()
-	fmt.Printf("%d: %s (%t)\n", k, v, ok)
-
-	// Output:
-	// 1: A (true)
-}
-
-func ExampleTreeMap_Last() {
-	m := treemap.New[int, string]()
-	m.Set(2, "B")
-	m.Set(1, "A")
-	m.Set(3, "C")
-
-	k, v, ok := m.Last()
-	fmt.Printf("%d: %s (%t)\n", k, v, ok)
-
-	// Output:
-	// 3: C (true)
-}
-
-func ExampleTreeMap_PopFirst() {
-	m := treemap.New[int, string]()
-	m.Set(2, "B")
-	m.Set(1, "A")
-	m.Set(3, "C")
-
-	k, v, ok := m.PopFirst()
-	fmt.Printf("Popped %d: %s (%t)\n", k, v, ok)
-	nextK, _, _ := m.First()
-	fmt.Printf("New First: %d\n", nextK)
-
-	// Output:
-	// Popped 1: A (true)
-	// New First: 2
-}
-
-func ExampleTreeMap_PopLast() {
-	m := treemap.New[int, string]()
-	m.Set(2, "B")
-	m.Set(1, "A")
-	m.Set(3, "C")
-
-	k, v, ok := m.PopLast()
-	fmt.Printf("Popped %d: %s (%t)\n", k, v, ok)
-	nextK, _, _ := m.Last()
-	fmt.Printf("New Last: %d\n", nextK)
-
-	// Output:
-	// Popped 3: C (true)
-	// New Last: 2
-}
-
-func ExampleTreeMap_Lower() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-
-	k, v, ok := m.Lower(20)
-	fmt.Printf("Lower(20): %d -> %s, %t\n", k, v, ok)
-
-	k, v, ok = m.Lower(10)
-	fmt.Printf("Lower(10): %d -> %s, %t\n", k, v, ok)
-
-	// Output:
-	// Lower(20): 10 -> A, true
-	// Lower(10): 0 -> , false
+	// highest: 3=page-oncall, lowest: 1=cleanup
+	// popped highest: 3=page-oncall
+	// popped lowest: 1=cleanup
+	// remaining: map[2:retry-webhook]
 }
 
 func ExampleTreeMap_Floor() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
+	// Map request-volume thresholds to pricing tiers with proximity lookups.
+	tiers := treemap.New[int, string]()
+	tiers.Set(0, "free")
+	tiers.Set(1000, "starter")
+	tiers.Set(10000, "pro")
+	tiers.Set(50000, "enterprise")
 
-	k, v, ok := m.Floor(25)
-	fmt.Printf("Floor(25): %d -> %s, %t\n", k, v, ok)
+	loK, loV, _ := tiers.Lower(1000)
+	flK, flV, _ := tiers.Floor(2500)
+	ceK, ceV, _ := tiers.Ceiling(2500)
+	hiK, hiV, _ := tiers.Higher(1000)
 
-	k, v, ok = m.Floor(20)
-	fmt.Printf("Floor(20): %d -> %s, %t\n", k, v, ok)
-
+	fmt.Printf("lower(1000): %d=%s\n", loK, loV)
+	fmt.Printf("floor(2500): %d=%s\n", flK, flV)
+	fmt.Printf("ceiling(2500): %d=%s\n", ceK, ceV)
+	fmt.Printf("higher(1000): %d=%s\n", hiK, hiV)
 	// Output:
-	// Floor(25): 20 -> B, true
-	// Floor(20): 20 -> B, true
-}
-
-func ExampleTreeMap_Ceiling() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-
-	k, v, ok := m.Ceiling(25)
-	fmt.Printf("Ceiling(25): %d -> %s, %t\n", k, v, ok)
-
-	k, v, ok = m.Ceiling(30)
-	fmt.Printf("Ceiling(30): %d -> %s, %t\n", k, v, ok)
-
-	// Output:
-	// Ceiling(25): 30 -> C, true
-	// Ceiling(30): 30 -> C, true
-}
-
-func ExampleTreeMap_Higher() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-
-	k, v, ok := m.Higher(20)
-	fmt.Printf("Higher(20): %d -> %s, %t\n", k, v, ok)
-
-	k, v, ok = m.Higher(30)
-	fmt.Printf("Higher(30): %d -> %s, %t\n", k, v, ok)
-
-	// Output:
-	// Higher(20): 30 -> C, true
-	// Higher(30): 0 -> , false
-}
-
-func ExampleTreeMap_Backward() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for k, v := range m.Backward() {
-		fmt.Printf("%d: %s\n", k, v)
-	}
-
-	// Output:
-	// 3: C
-	// 2: B
-	// 1: A
-}
-
-func ExampleTreeMap_BackwardKeys() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for k := range m.BackwardKeys() {
-		fmt.Println(k)
-	}
-
-	// Output:
-	// 3
-	// 2
-	// 1
-}
-
-func ExampleTreeMap_BackwardValues() {
-	m := treemap.New[int, string]()
-	m.Set(1, "A")
-	m.Set(2, "B")
-	m.Set(3, "C")
-
-	for v := range m.BackwardValues() {
-		fmt.Println(v)
-	}
-
-	// Output:
-	// C
-	// B
-	// A
-}
-
-func ExampleTreeMap_From() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-	m.Set(40, "D")
-
-	for k, v := range m.From(20) {
-		fmt.Printf("%d: %s\n", k, v)
-	}
-
-	// Output:
-	// 20: B
-	// 30: C
-	// 40: D
-}
-
-func ExampleTreeMap_To() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-	m.Set(40, "D")
-
-	for k, v := range m.To(30) {
-		fmt.Printf("%d: %s\n", k, v)
-	}
-
-	// Output:
-	// 10: A
-	// 20: B
+	// lower(1000): 0=free
+	// floor(2500): 1000=starter
+	// ceiling(2500): 10000=pro
+	// higher(1000): 10000=pro
 }
 
 func ExampleTreeMap_Between() {
-	m := treemap.New[int, string]()
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-	m.Set(40, "D")
-	m.Set(50, "E")
+	// Scan half-open [from, to) time windows over recorded latency samples.
+	latencyMs := treemap.New[int, int]()
+	latencyMs.Set(10, 42)
+	latencyMs.Set(20, 85)
+	latencyMs.Set(30, 51)
+	latencyMs.Set(40, 120)
 
-	for k, v := range m.Between(20, 40) {
-		fmt.Printf("%d: %s\n", k, v)
+	fmt.Print("to(30):")
+	for ts, ms := range latencyMs.To(30) {
+		fmt.Printf(" %d=%dms", ts, ms)
 	}
+	fmt.Println()
 
+	fmt.Print("between(20,40):")
+	for ts, ms := range latencyMs.Between(20, 40) {
+		fmt.Printf(" %d=%dms", ts, ms)
+	}
+	fmt.Println()
+
+	fmt.Print("from(30):")
+	for ts, ms := range latencyMs.From(30) {
+		fmt.Printf(" %d=%dms", ts, ms)
+	}
+	fmt.Println()
 	// Output:
-	// 20: B
-	// 30: C
+	// to(30): 10=42ms 20=85ms
+	// between(20,40): 20=85ms 30=51ms
+	// from(30): 30=51ms 40=120ms
 }
 
-func ExampleTreeMap_String() {
-	m := treemap.New[int, string]()
-	fmt.Println(m.String())
+func ExampleTreeMap_Backward() {
+	// Iterate over versioned feature flags in ascending and descending order.
+	versions := treemap.New[int, string]()
+	versions.Set(1, "alpha")
+	versions.Set(2, "beta")
+	versions.Set(3, "ga")
 
-	m.Set(10, "A")
-	m.Set(20, "B")
-	m.Set(30, "C")
-	fmt.Println(m.String())
+	fmt.Print("all:")
+	for k, v := range versions.All() {
+		fmt.Printf(" %d:%s", k, v)
+	}
+	fmt.Println()
 
+	fmt.Print("keys:")
+	for k := range versions.Keys() {
+		fmt.Printf(" %d", k)
+	}
+	fmt.Println()
+
+	fmt.Print("values:")
+	for v := range versions.Values() {
+		fmt.Printf(" %s", v)
+	}
+	fmt.Println()
+
+	fmt.Print("backward:")
+	for k, v := range versions.Backward() {
+		fmt.Printf(" %d:%s", k, v)
+	}
+	fmt.Println()
+
+	fmt.Print("backwardKeys:")
+	for k := range versions.BackwardKeys() {
+		fmt.Printf(" %d", k)
+	}
+	fmt.Println()
+
+	fmt.Print("backwardValues:")
+	for v := range versions.BackwardValues() {
+		fmt.Printf(" %s", v)
+	}
+	fmt.Println()
 	// Output:
-	// map[]
-	// map[10:A 20:B 30:C]
+	// all: 1:alpha 2:beta 3:ga
+	// keys: 1 2 3
+	// values: alpha beta ga
+	// backward: 3:ga 2:beta 1:alpha
+	// backwardKeys: 3 2 1
+	// backwardValues: ga beta alpha
 }

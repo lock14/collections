@@ -1,17 +1,16 @@
 // Package linkedhashmap provides a generic hash map that preserves insertion
 // or access order.
 //
-// [LinkedHashMap] implements [fmt.Stringer] by pairing a Go hash map with a
-// paged, index-linked entry arena. Choose linkedhashmap for deterministic
-// encounter-order iteration or bounded least recently used (LRU) caching. For
-// unordered O(1) maps with lower per-entry overhead, use a built-in Go map;
-// for sorted key order, use package treemap.
+// [LinkedHashMap] implements [fmt.Stringer] with average O(1) lookups and
+// updates. Choose linkedhashmap for deterministic encounter-order iteration or
+// bounded least recently used (LRU) caching. For unordered O(1) maps with
+// lower per-entry overhead, use a built-in Go map; for sorted key order, use
+// package treemap.
 //
 // # Complexity
 //
 //   - Get, Peek, Set, SetEvict, SetFirst, SetLast, Delete, Has, PopFirst,
-//     PopLast: average O(1) (amortized O(1) on Delete/Pop when arena
-//     compaction runs)
+//     PopLast: average O(1) (amortized O(1) on Delete and Pop)
 //   - SetAll: average O(k) for k input entries
 //   - First, Last, Len, Clear: O(1)
 //   - All, Keys, Values, Backward, BackwardKeys, BackwardValues: O(n)
@@ -28,8 +27,8 @@
 // [LinkedHashMap.SetFirst], and [LinkedHashMap.SetLast] panic if key is NaN.
 // [LinkedHashMap.First], [LinkedHashMap.Last], [LinkedHashMap.PopFirst], and
 // [LinkedHashMap.PopLast] return (zero, zero, false) when empty. Evicting an
-// entry during bounded Set, SetEvict, SetFirst, or SetLast reuses the evicted
-// arena slot in place for zero-allocation steady-state LRU operation.
+// entry during bounded Set, SetEvict, SetFirst, or SetLast performs zero heap
+// allocations in steady state.
 //
 // # Concurrency
 //
