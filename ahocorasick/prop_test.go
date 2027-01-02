@@ -311,27 +311,36 @@ func fuzzMatcherCheck(t *testing.T, data []byte) (numPats, numMatches int) {
 	want := naiveByteMatches(pats, text)
 	sortMatches(want)
 
-	mb := NewBytes(pats)
-	gotB := slices.Collect(mb.FindAll(text))
-	sortMatches(gotB)
-	if !slices.Equal(gotB, want) || mb.Count(text) != len(want) || mb.Contains(text) != (len(want) > 0) {
-		t.Fatalf("NewBytes mismatch: got=%v want=%v", gotB, want)
-	}
-	stepCount := 0
-	st := mb.StartState()
-	for i, b := range text {
-		st = mb.Step(st, b)
-		if mb.HasMatch(st) {
-			mc := mb.MatchCount(st)
-			hits := slices.Collect(mb.MatchesAt(st, i+1))
-			if len(hits) != mc {
-				t.Fatalf("MatchesAt len=%d != MatchCount=%d", len(hits), mc)
-			}
-			stepCount += mc
+	for _, tc := range []struct {
+		name string
+		m    *Matcher
+	}{
+		{"dfa", NewBytes(pats)},
+		{"sparse", buildMatcher(pats, 0)},
+	} {
+		gotB := slices.Collect(tc.m.FindAll(text))
+		sortMatches(gotB)
+		if !slices.Equal(gotB, want) || tc.m.Count(text) != len(want) || tc.m.Contains(text) != (len(want) > 0) {
+			t.Fatalf("%s mismatch: got=%v want=%v", tc.name, gotB, want)
 		}
-	}
-	if stepCount != len(want) {
-		t.Fatalf("stepCount=%d != len(want)=%d", stepCount, len(want))
+		var gotStep []Match
+		st := tc.m.StartState()
+		for i, b := range text {
+			st = tc.m.Step(st, b)
+			mc := tc.m.MatchCount(st)
+			if tc.m.HasMatch(st) != (mc > 0) {
+				t.Fatalf("%s HasMatch mismatch at i=%d: mc=%d", tc.name, i, mc)
+			}
+			hits := slices.Collect(tc.m.MatchesAt(st, i+1))
+			if len(hits) != mc {
+				t.Fatalf("%s MatchesAt len=%d != MatchCount=%d", tc.name, len(hits), mc)
+			}
+			gotStep = append(gotStep, hits...)
+		}
+		sortMatches(gotStep)
+		if !slices.Equal(gotStep, want) {
+			t.Fatalf("%s step mismatch: got=%v want=%v", tc.name, gotStep, want)
+		}
 	}
 
 	ms := New(strPats)

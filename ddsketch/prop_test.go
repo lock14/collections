@@ -118,15 +118,22 @@ func drawValue(t *rapid.T, label string) float64 {
 func TestSketch_Properties(t *testing.T) {
 	t.Parallel()
 
-	w := proptest.NewWitness(t, "positive", "negative", "zero", "collapsed")
+	w := proptest.NewWitness(t, "positive", "negative", "zero", "collapsed", "uncollapsed")
 	proptest.Check(t, "Accuracy_Monotonicity_ExactBounds", func(t *rapid.T) {
 		alpha := 0.02
 		maxBins := 64
 		s := New(WithRelativeAccuracy(alpha), WithMaxBins(maxBins))
+		// Mix narrow and wide draws so both uncollapsed and collapsed regimes run.
+		narrow := rapid.Bool().Draw(t, "narrow")
 		n := rapid.IntRange(1, 150).Draw(t, "n")
 		vals := make([]float64, n)
 		for i := range n {
-			v := drawValue(t, "v")
+			var v float64
+			if narrow {
+				v = rapid.Float64Range(10, 100).Draw(t, "nv")
+			} else {
+				v = drawValue(t, "v")
+			}
 			vals[i] = v
 			s.Add(v)
 		}
@@ -140,8 +147,11 @@ func TestSketch_Properties(t *testing.T) {
 		if s.zeroCount > 0 {
 			w.Hit("zero")
 		}
-		if len(s.pos.bins) == maxBins || len(s.neg.bins) == maxBins {
+		collapsed := len(s.pos.bins) == maxBins || len(s.neg.bins) == maxBins
+		if collapsed {
 			w.Hit("collapsed")
+		} else {
+			w.Hit("uncollapsed")
 		}
 
 		slices.Sort(vals)
@@ -155,7 +165,6 @@ func TestSketch_Properties(t *testing.T) {
 
 		qs := []float64{0, 0.1, 0.25, 0.5, 0.75, 0.9, 0.95, 0.99, 1}
 		prev := math.Inf(-1)
-		collapsed := len(s.pos.bins) == maxBins || len(s.neg.bins) == maxBins
 		for _, q := range qs {
 			got, ok := s.Quantile(q)
 			proptest.True(t, "Quantile ok", ok)
@@ -296,6 +305,7 @@ func TestSketch_Complexity(t *testing.T) {
 	proptest.AssertZeroAllocs(t, "RelativeAccuracy", func() { sinkF = s.RelativeAccuracy() })
 	proptest.AssertZeroAllocs(t, "MaxBins", func() { sinkI = s.MaxBins() })
 	proptest.AssertZeroAllocs(t, "Compatible", func() { sinkB = s.Compatible(other) })
+	proptest.AssertZeroAllocs(t, "Clear", func() { other.Clear() })
 	_, _, _, _ = sinkF, sinkU, sinkI, sinkB
 }
 
@@ -381,6 +391,18 @@ func FuzzUnmarshalBinary(f *testing.F) {
 		cl.Union(&dec)
 		if !dec.Compatible(cl) {
 			t.Fatal("self-Union broke compatibility")
+		}
+		if got, want := cl.Count(), satAdd(dec.Count(), dec.Count()); got != want {
+			t.Fatalf("self-Union Count = %d, want %d", got, want)
+		}
+		if dec.Count() > 0 {
+			minD, _ := dec.Min()
+			maxD, _ := dec.Max()
+			minC, _ := cl.Min()
+			maxC, _ := cl.Max()
+			if minC != minD || maxC != maxD {
+				t.Fatalf("self-Union changed min/max: (%v,%v) != (%v,%v)", minC, maxC, minD, maxD)
+			}
 		}
 	})
 }

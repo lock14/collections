@@ -13,8 +13,9 @@
 // Let B be the configured maximum bins per sign store ([Sketch.MaxBins]):
 //
 //   - Add, AddN: amortized O(1), 0 allocs/op in steady state (O(B) when
-//     shifting or collapsing bins)
-//   - AddAll: amortized O(k) for k input values
+//     shifting, growing downward, or collapsing bins; O(B^2) worst case over
+//     a strictly descending sequence)
+//   - AddAll: amortized O(k) for k input values (O(k*B) if strictly descending)
 //   - Quantile: O(B), 0 allocs/op
 //   - Min, Max, Count, RelativeAccuracy, MaxBins, Compatible: O(1),
 //     0 allocs/op
@@ -29,10 +30,12 @@
 // or decode a serialized sketch with [Sketch.UnmarshalBinary].
 //
 // Values with absolute value below 2^-1022 are recorded in the zero bucket.
-// [Sketch.Add] and [Sketch.AddN] panic on NaN or infinite values.
-// [Sketch.Quantile] returns (0, false) on an empty sketch and panics if q is
-// NaN or outside [0, 1]. [New] panics on nil options or out-of-range
-// parameters. [Sketch.Union] panics if the sketches are incompatible.
+// Counts saturate at math.MaxUint64; once saturated, interior quantiles may
+// skew toward lower bins. [Sketch.Add] and [Sketch.AddN] panic on NaN or
+// infinite values. [Sketch.Quantile] returns (0, false) on an empty sketch and
+// panics if q is NaN or outside [0, 1]. [New] panics on nil options or
+// out-of-range parameters. [Sketch.Union] panics if the sketches are
+// incompatible.
 //
 // # Concurrency
 //
@@ -240,9 +243,6 @@ func (s *Sketch) valueOf(idx int32, logGamma, logMidOffset float64) float64 {
 }
 
 func (st *collapsingStore) add(idx int32, n uint64, maxBins int) {
-	if n == 0 {
-		return
-	}
 	if st.count == 0 {
 		st.bins = make([]uint64, 1)
 		st.bins[0] = n
@@ -268,12 +268,19 @@ func (st *collapsingStore) add(idx int32, n uint64, maxBins int) {
 			return
 		}
 		shift := int(curOff - target)
-		newLen := len(st.bins) + shift
-		newCap := min(max(newLen, cap(st.bins)*2), maxBins)
-		newBins := make([]uint64, newLen, newCap)
-		copy(newBins[shift:], st.bins)
-		newBins[0] = n
-		st.bins = newBins
+		oldLen := len(st.bins)
+		newLen := oldLen + shift
+		if newLen <= cap(st.bins) {
+			st.bins = st.bins[:newLen]
+			copy(st.bins[shift:], st.bins[:oldLen])
+			clear(st.bins[:shift])
+		} else {
+			newCap := min(max(newLen, cap(st.bins)*2), maxBins)
+			newBins := make([]uint64, newLen, newCap)
+			copy(newBins[shift:], st.bins)
+			st.bins = newBins
+		}
+		st.bins[0] = n
 		st.offset = int32(target)
 		st.count = satAdd(st.count, n)
 		return
@@ -602,7 +609,7 @@ func (s *Sketch) AppendBinary(b []byte) ([]byte, error) {
 		binary.LittleEndian.PutUint64(hdr[36:44], math.Float64bits(s.maxVal))
 	}
 
-	b = slices.Grow(b, wireHeaderSize+8+len(s.pos.bins)+len(s.neg.bins))
+	b = slices.Grow(b, wireHeaderSize+16+len(s.pos.bins)+len(s.neg.bins))
 	b = append(b, hdr[:]...)
 	b = appendStore(b, &s.pos)
 	b = appendStore(b, &s.neg)
@@ -673,28 +680,8 @@ func (s *Sketch) UnmarshalBinary(data []byte) error {
 		return fmt.Errorf("ddsketch: %d trailing bytes", len(rest))
 	}
 
-	total := satAdd(neg.count, satAdd(zeroCount, pos.count))
-	if total == 0 {
-		if minBits != 0 || maxBits != 0 {
-			return errors.New("ddsketch: empty sketch must have zero min/max")
-		}
-	} else {
-		if math.IsNaN(minVal) || math.IsInf(minVal, 0) ||
-			math.IsNaN(maxVal) || math.IsInf(maxVal, 0) {
-			return errors.New("ddsketch: non-finite min/max")
-		}
-		if minBits == negZeroBits || maxBits == negZeroBits {
-			return errors.New("ddsketch: non-canonical negative zero min/max")
-		}
-		if minVal > maxVal {
-			return errors.New("ddsketch: min exceeds max")
-		}
-		if pos.count > 0 && maxVal < minNormalFloat64 {
-			return errors.New("ddsketch: max inconsistent with non-empty positive store")
-		}
-		if neg.count > 0 && minVal > -minNormalFloat64 {
-			return errors.New("ddsketch: min inconsistent with non-empty negative store")
-		}
+	if err := validateDecodedBounds(minVal, maxVal, minBits, maxBits, zeroCount, pos.count, neg.count); err != nil {
+		return err
 	}
 
 	*s = Sketch{
@@ -708,6 +695,51 @@ func (s *Sketch) UnmarshalBinary(data []byte) error {
 		neg:          neg,
 		minVal:       minVal,
 		maxVal:       maxVal,
+	}
+	return nil
+}
+
+func validateDecodedBounds(minVal, maxVal float64, minBits, maxBits, zeroCount, posCount, negCount uint64) error {
+	total := satAdd(negCount, satAdd(zeroCount, posCount))
+	if total == 0 {
+		if minBits != 0 || maxBits != 0 {
+			return errors.New("ddsketch: empty sketch must have zero min/max")
+		}
+		return nil
+	}
+	if math.IsNaN(minVal) || math.IsInf(minVal, 0) ||
+		math.IsNaN(maxVal) || math.IsInf(maxVal, 0) {
+		return errors.New("ddsketch: non-finite min/max")
+	}
+	if minBits == negZeroBits || maxBits == negZeroBits {
+		return errors.New("ddsketch: non-canonical negative zero min/max")
+	}
+	if minVal > maxVal {
+		return errors.New("ddsketch: min exceeds max")
+	}
+	if posCount > 0 && maxVal < minNormalFloat64 {
+		return errors.New("ddsketch: max inconsistent with non-empty positive store")
+	}
+	if negCount > 0 && minVal > -minNormalFloat64 {
+		return errors.New("ddsketch: min inconsistent with non-empty negative store")
+	}
+	if posCount == 0 && maxVal >= minNormalFloat64 {
+		return errors.New("ddsketch: max inconsistent with empty positive store")
+	}
+	if negCount == 0 && minVal <= -minNormalFloat64 {
+		return errors.New("ddsketch: min inconsistent with empty negative store")
+	}
+	if posCount == 0 && zeroCount == 0 && maxVal > -minNormalFloat64 {
+		return errors.New("ddsketch: max inconsistent with negative-only sketch")
+	}
+	if negCount == 0 && zeroCount == 0 && minVal < minNormalFloat64 {
+		return errors.New("ddsketch: min inconsistent with positive-only sketch")
+	}
+	if zeroCount > 0 && (minVal >= minNormalFloat64 || maxVal <= -minNormalFloat64) {
+		return errors.New("ddsketch: min/max inconsistent with non-zero zero bucket")
+	}
+	if total == 1 && minVal != maxVal {
+		return errors.New("ddsketch: single observation must have min equal to max")
 	}
 	return nil
 }
@@ -732,6 +764,9 @@ func decodeStore(data []byte, maxBins int, loIdx, hiIdx int32) (collapsingStore,
 	maxIdx := int64(offset) + int64(length) - 1
 	if int64(offset) < int64(loIdx) || maxIdx > int64(hiIdx) {
 		return collapsingStore{}, nil, errors.New("store index range out of bounds")
+	}
+	if uint64(lengthU) > uint64(len(rest)) {
+		return collapsingStore{}, nil, errors.New("truncated store bins")
 	}
 	bins := make([]uint64, length)
 	var count uint64
