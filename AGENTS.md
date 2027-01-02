@@ -25,7 +25,7 @@ layout, contract, naming, and testing specifications live in [CONTRIBUTING.md](C
   at 80 columns and run `gofmt -s -w .` after edits.
 - **Timeless docs and illustrative examples**: Frame docs around current observable behavior without past-decision
   history or internal refactor mechanics. Keep `example_test.go` focused on domain-grounded scenarios and key methods
-  with labeled, human-verifiable outputs covering all exported symbols.
+  with labeled, human-verifiable outputs covering exported constructors, functions, and methods.
 - **Continuous learning**: Codify user corrections to architecture, style, or workflow rules in `AGENTS.md` or
   [CONTRIBUTING.md](CONTRIBUTING.md).
 

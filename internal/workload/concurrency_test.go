@@ -246,11 +246,13 @@ func TestConcurrentFrozenReads(t *testing.T) {
 					errs <- "ddsketch zero-value Max mismatch"
 					return
 				}
-				if ddsZero.Compatible(dds) {
-					if _, err := ddsZero.MarshalBinary(); err != nil {
-						errs <- "ddsketch zero-value MarshalBinary error"
-						return
-					}
+				if !ddsZero.Compatible(dds) {
+					errs <- "ddsketch zero-value Compatible mismatch"
+					return
+				}
+				if _, err := ddsZero.MarshalBinary(); err != nil {
+					errs <- "ddsketch zero-value MarshalBinary error"
+					return
 				}
 				if !ds.Has(1) || ds.Len() != 3 || ds.SetCount() != 2 || len(slices.Collect(ds.All())) != 3 {
 					errs <- "disjointset mismatch"
